@@ -446,21 +446,21 @@ impl Desktop {
             || before.file_name_editing != after.file_name_editing
             || before.file_name_len != after.file_name_len;
 
-        if terminal_changed || file_manager_changed {
-            if let Some(index) = self.active_window {
-                let window = self.windows[index];
-                if window.open && !window.minimized {
-                    Self::push_damage(
-                        &mut damage,
-                        DamageRect {
-                            x: window.x,
-                            y: window.y,
-                            width: window.width.saturating_add(8),
-                            height: window.height.saturating_add(9),
-                        },
-                    );
-                }
-            }
+        if (terminal_changed || file_manager_changed)
+            && let Some(index) = self.active_window
+            && self.windows[index].open
+            && !self.windows[index].minimized
+        {
+            let window = self.windows[index];
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: window.x,
+                    y: window.y,
+                    width: window.width.saturating_add(7),
+                    height: window.height.saturating_add(8),
+                },
+            );
         }
 
         if taskbar_changed {

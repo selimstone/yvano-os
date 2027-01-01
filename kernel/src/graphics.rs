@@ -172,9 +172,7 @@ impl Framebuffer {
         };
         let inverse = 255u16 - u16::from(alpha);
         let blend = |foreground: u8, background: u8| {
-            ((u16::from(foreground) * u16::from(alpha)
-                + u16::from(background) * inverse
-                + 127)
+            ((u16::from(foreground) * u16::from(alpha) + u16::from(background) * inverse + 127)
                 / 255) as u8
         };
         let red = blend(((color >> 16) & 0xff) as u8, background_red);

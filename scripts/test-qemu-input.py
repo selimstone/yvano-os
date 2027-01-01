@@ -261,16 +261,69 @@ def main() -> int:
         press_key(qmp, "esc")
 
         # Open System Information and Settings from their visible dock icons.
-        system_info_x = width // 2 - 84
-        settings_x = width // 2 - 16
-        move_to(system_info_x, dock_y)
+        files_x = width // 2 - 118
+        system_info_x = width // 2 - 50
+        settings_x = width // 2 + 18
+        # Open File Manager and exercise the RAM filesystem.
+        move_to(files_x, dock_y)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 1)
+        file_x, file_y = (width - 820) // 2, (height - 560 - 74) // 2
+
+        move_to(file_x + 78, file_y + 72)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 1)
+        move_to(file_x + 190, file_y + 72)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 2)
+        qmp.screendump(screenshot_dir / "08-file-manager.png")
+
+        def right_click_at(target_x: int, target_y: int) -> None:
+            move_to(target_x, target_y)
+            qmp.input_events([{"type": "btn", "data": {"down": True, "button": "right"}}])
+            time.sleep(0.12)
+            qmp.input_events([{"type": "btn", "data": {"down": False, "button": "right"}}])
+            time.sleep(0.2)
+
+        # Rename the newly created file from its right-click menu.
+        file_row_y = file_y + 130 + 4 * 30 + 14
+        right_click_at(file_x + 112, file_row_y)
+        qmp.screendump(screenshot_dir / "09-file-context-menu.png")
+        move_to(file_x + 80, file_row_y + 104)
+        left_click(qmp)
+        for key in ("r", "a", "p", "o", "r", "2"):
+            press_key(qmp, key)
+        press_key(qmp, "ret")
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 3)
+
+        # Copy the renamed file, then delete the new copy.
+        right_click_at(file_x + 112, file_row_y)
+        move_to(file_x + 80, file_row_y + 76)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 4)
+        copy_row_y = file_y + 130 + 5 * 30 + 14
+        right_click_at(file_x + 112, copy_row_y)
+        move_to(file_x + 80, copy_row_y + 132)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 5)
+
+        # Open the renamed file and verify its preview surface.
+        right_click_at(file_x + 112, file_row_y)
+        move_to(file_x + 80, file_row_y + 48)
+        left_click(qmp)
+        qmp.screendump(screenshot_dir / "10-file-preview.png")
+        move_to(file_x + 760, file_y + 72)
+        left_click(qmp)
+
+        # Open System Information and Settings from their visible dock icons.
+        move_to(system_info_x, dock_y)
+        left_click(qmp)
+        wait_for_log_count(log_path, "Desktop window open action: PASS", 2)
         qmp.screendump(screenshot_dir / "02-system-information.png")
 
         move_to(settings_x, dock_y)
         left_click(qmp)
-        wait_for_log_count(log_path, "Desktop window open action: PASS", 2)
+        wait_for_log_count(log_path, "Desktop window open action: PASS", 3)
         qmp.screendump(screenshot_dir / "03-two-windows.png")
 
         # Open Start again and select Terminal using the menu's real bounds.
@@ -278,14 +331,14 @@ def main() -> int:
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop Start menu click: PASS", 2)
 
-        menu_y = height - (74 + 244 + 12)
-        move_to(width // 2, menu_y + 199)
+        menu_y = height - (74 + 300 + 12)
+        move_to(width // 2, menu_y + 236)
         left_click(qmp)
-        wait_for_log_count(log_path, "Desktop window open action: PASS", 3)
+        wait_for_log_count(log_path, "Desktop window open action: PASS", 4)
 
         window_width = min(820, max(120, width - 80), max(120, width - 16))
         window_height = min(560, max(120, height - 74 - 80), max(120, height - 74 - 8))
-        offset = 2 * 56
+        offset = 3 * 56
         window_x = min((width - window_width) // 2 + offset, width - window_width)
         window_y = min((height - window_height - 74) // 2 + offset, height - window_height - 74)
 
@@ -343,7 +396,7 @@ def main() -> int:
         left_click(qmp)
         wait_for_log(log_path, "Desktop window minimize action: PASS")
 
-        terminal_dock_x = width // 2 + 52
+        terminal_dock_x = width // 2 + 86
         move_to(terminal_dock_x, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window restore action: PASS")

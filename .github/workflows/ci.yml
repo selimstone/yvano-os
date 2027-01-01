@@ -83,19 +83,11 @@ jobs:
 
           cp "$SHIM" "$SECURE_ESP/BOOTX64.EFI"
           cp "$MOK_MANAGER" "$SECURE_ESP/mmx64.efi"
-          cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi build/yvano-bootloader-sbat.efi
-          cp target/x86_64-unknown-uefi/release/yvano-kernel.efi build/yvano-kernel-sbat.efi
+          cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi "$SECURE_ESP/grubx64.efi"
+          cp target/x86_64-unknown-uefi/release/yvano-kernel.efi "$SECURE_ESP/YVANO.EFI"
 
-          objcopy --add-section .sbat=docs/sbat/yvano.csv \
-            --set-section-flags .sbat=contents,alloc,load,readonly,data \
-            build/yvano-bootloader-sbat.efi build/yvano-bootloader-sbat-added.efi
-          objcopy --add-section .sbat=docs/sbat/yvano.csv \
-            --set-section-flags .sbat=contents,alloc,load,readonly,data \
-            build/yvano-kernel-sbat.efi build/yvano-kernel-sbat-added.efi
-
-          mv build/yvano-bootloader-sbat-added.efi "$SECURE_ESP/grubx64.efi"
-          mv build/yvano-kernel-sbat-added.efi "$SECURE_ESP/YVANO.EFI"
-
+          # SBAT is linked into both PE/COFF images as a real allocated
+          # section; do not mutate section headers post-link with objcopy.
           objdump -h "$SECURE_ESP/grubx64.efi" | grep -F '.sbat'
           objdump -h "$SECURE_ESP/YVANO.EFI" | grep -F '.sbat'
 

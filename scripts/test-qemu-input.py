@@ -254,17 +254,15 @@ def main() -> int:
 
         # Capture a clean Start menu before any application windows are open.
         dock_y = height - 38
-        move_to(44, dock_y)
+        move_to(84, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop Start menu click: PASS")
         qmp.screendump(screenshot_dir / "04-start-menu.png")
         press_key(qmp, "esc")
 
-        # Open System Information and Settings from their visible dock icons.
-        files_x = width // 2 - 118
-        system_info_x = width // 2 - 50
-        settings_x = width // 2 + 18
         # Open File Manager and exercise the RAM filesystem.
+        files_x = width // 2 - 110
+        settings_x = width // 2 - 38
         move_to(files_x, dock_y)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 1)
@@ -327,8 +325,12 @@ def main() -> int:
         move_to(file_x + 760, file_y + 72)
         left_click(qmp)
 
-        # Open System Information and Settings from their visible dock icons.
-        move_to(system_info_x, dock_y)
+        # System Information stays in Start; the dock follows the chosen reference order.
+        move_to(84, dock_y)
+        left_click(qmp)
+        wait_for_log_count(log_path, "Desktop Start menu click: PASS", 2)
+        menu_y = height - (74 + 300 + 12)
+        move_to(width // 2, menu_y + 142)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 2)
         qmp.screendump(screenshot_dir / "02-system-information.png")

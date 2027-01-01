@@ -4,21 +4,48 @@
 //! First-stage UEFI application for YVANO OS.
 
 use log::info;
-use uefi::prelude::*;
+use uefi::{
+    boot::{self, LoadImageSource},
+    fs::FileSystem,
+    prelude::*,
+};
 
 /// UEFI application entry point.
-///
-/// This first milestone verifies that firmware can load and execute our
-/// Rust UEFI binary. Kernel loading and the boot-services handoff come next.
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().unwrap();
 
-    info!("================================");
-    info!("          YVANO OS");
-    info!("     Rust UEFI bootloader");
-    info!("================================");
-    info!("Bootloader started successfully.");
+    info!("YVANO OS bootloader starting.");
 
-    Status::SUCCESS
+    let filesystem = boot::get_image_file_system(boot::image_handle())
+        .expect("unable to open the boot device filesystem");
+    let mut filesystem = FileSystem::new(filesystem);
+
+    let kernel_bytes = filesystem
+        .read(cstr16!("\\EFI\\BOOT\\YVANO.EFI"))
+        .expect("kernel image not found at \\EFI\\BOOT\\YVANO.EFI");
+
+    if kernel_bytes.is_empty() {
+        panic!("kernel image is empty");
+    }
+
+    info!("Kernel image loaded from EFI system partition.");
+    uefi::println!("YVANO OS bootloader");
+    uefi::println!("Loading kernel...");
+
+    let kernel_handle = boot::load_image(
+        boot::image_handle(),
+        LoadImageSource::FromBuffer {
+            buffer: &kernel_bytes,
+            file_path: None,
+        },
+    )
+    .expect("UEFI could not load the YVANO kernel image");
+
+    uefi::println!("Starting YVANO kernel...");
+    boot::start_image(kernel_handle).expect("YVANO kernel returned unexpectedly");
+
+    // The kernel should never return: it exits boot services and halts.
+    uefi::println!("FATAL: kernel returned to the bootloader.");
+    Status::ABORTED
 }

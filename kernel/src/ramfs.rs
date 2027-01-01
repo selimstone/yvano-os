@@ -173,6 +173,30 @@ impl RamFs {
         self.create_directory(parent, name)
     }
 
+    pub(super) fn create_numbered_file(&mut self, parent: usize) -> Option<usize> {
+        let number = self.next_folder_number;
+        self.next_folder_number = self.next_folder_number.saturating_add(1);
+        let mut name = [0u8; NAME_CAPACITY];
+        let prefix = b"Yeni Dosya ";
+        name[..prefix.len()].copy_from_slice(prefix);
+        let (digits, digit_count) = decimal(number);
+        let start = prefix.len();
+        name[start..start + digit_count].copy_from_slice(&digits[..digit_count]);
+        let extension_start = start + digit_count;
+        let extension = b".txt";
+        name[extension_start..extension_start + extension.len()].copy_from_slice(extension);
+        let length = extension_start + extension.len();
+        let name = core::str::from_utf8(&name[..length]).ok()?;
+        self.create_file(parent, name, "Yeni dosya.");
+    }
+
+    pub(super) fn parent(&self, index: usize) -> Option<usize> {
+        if index == 0 || index >= MAX_ENTRIES || !self.entries[index].used {
+            return None;
+        }
+        Some(usize::from(self.entries[index].parent))
+    }
+
     pub(super) fn rename(&mut self, index: usize, name: &str) -> bool {
         if index == 0 || index >= MAX_ENTRIES || !self.entries[index].used || !valid_name(name) {
             return false;

@@ -591,6 +591,8 @@ impl Desktop {
             || before.file_name_len != after.file_name_len
             || before.clock != after.clock
             || before.top_window_size != after.top_window_size
+            || before.cursor.1 >= self.height.saturating_sub(TASKBAR_HEIGHT)
+            || after.cursor.1 >= self.height.saturating_sub(TASKBAR_HEIGHT)
         {
             return false;
         }

@@ -176,7 +176,6 @@ impl Framebuffer {
             }
         }
     }
-
 }
 
 fn glyph_for(character: u8) -> [u8; 7] {

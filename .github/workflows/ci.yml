@@ -154,12 +154,16 @@ jobs:
             -serial stdio \
             -monitor none \
             -no-reboot \
+            -d int,cpu_reset \
+            -D build/qemu-secure-debug.log \
             > build/qemu-secure-boot.log 2>&1
           qemu_status=$?
           set -e
 
           if [ "$qemu_status" -ne 124 ]; then
             cat build/qemu-secure-boot.log
+            echo "QEMU guest diagnostics:"
+            tail -n 160 build/qemu-secure-debug.log || true
             echo "Secure Boot QEMU exited unexpectedly (status $qemu_status)"
             exit 1
           fi

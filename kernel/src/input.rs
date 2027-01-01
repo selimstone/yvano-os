@@ -25,7 +25,7 @@ pub(super) enum InputEvent {
         scancode: u8,
         extended: bool,
         pressed: bool,
-        character: Option<u8>,
+        character: Option<char>,
     },
 }
 
@@ -212,7 +212,7 @@ impl Ps2Controller {
         }
 
         let character = if pressed && !extended {
-            ascii_for(scancode, self.shift, self.caps_lock)
+            turkish_q_for(scancode, self.shift, self.caps_lock)
         } else {
             None
         };
@@ -226,190 +226,64 @@ impl Ps2Controller {
     }
 }
 
-fn ascii_for(code: u8, shift: bool, caps: bool) -> Option<u8> {
+fn turkish_q_for(code: u8, shift: bool, caps: bool) -> Option<char> {
     let upper = shift ^ caps;
-    let letter = |lower: u8| {
-        if upper {
-            lower.to_ascii_uppercase()
-        } else {
-            lower
-        }
+    let letter = |lower: char| match (lower, upper) {
+        ('i', true) => 'İ',
+        ('ı', true) => 'I',
+        (value, true) => value.to_ascii_uppercase(),
+        (value, false) => value,
     };
+
     Some(match code {
-        0x02 => {
-            if shift {
-                b'!'
-            } else {
-                b'1'
-            }
-        }
-        0x03 => {
-            if shift {
-                b'@'
-            } else {
-                b'2'
-            }
-        }
-        0x04 => {
-            if shift {
-                b'#'
-            } else {
-                b'3'
-            }
-        }
-        0x05 => {
-            if shift {
-                b'$'
-            } else {
-                b'4'
-            }
-        }
-        0x06 => {
-            if shift {
-                b'%'
-            } else {
-                b'5'
-            }
-        }
-        0x07 => {
-            if shift {
-                b'^'
-            } else {
-                b'6'
-            }
-        }
-        0x08 => {
-            if shift {
-                b'&'
-            } else {
-                b'7'
-            }
-        }
-        0x09 => {
-            if shift {
-                b'*'
-            } else {
-                b'8'
-            }
-        }
-        0x0A => {
-            if shift {
-                b'('
-            } else {
-                b'9'
-            }
-        }
-        0x0B => {
-            if shift {
-                b')'
-            } else {
-                b'0'
-            }
-        }
-        0x0C => {
-            if shift {
-                b'_'
-            } else {
-                b'-'
-            }
-        }
-        0x0D => {
-            if shift {
-                b'+'
-            } else {
-                b'='
-            }
-        }
-        0x10 => letter(b'q'),
-        0x11 => letter(b'w'),
-        0x12 => letter(b'e'),
-        0x13 => letter(b'r'),
-        0x14 => letter(b't'),
-        0x15 => letter(b'y'),
-        0x16 => letter(b'u'),
-        0x17 => letter(b'i'),
-        0x18 => letter(b'o'),
-        0x19 => letter(b'p'),
-        0x1A => {
-            if shift {
-                b'{'
-            } else {
-                b'['
-            }
-        }
-        0x1B => {
-            if shift {
-                b'}'
-            } else {
-                b']'
-            }
-        }
-        0x1E => letter(b'a'),
-        0x1F => letter(b's'),
-        0x20 => letter(b'd'),
-        0x21 => letter(b'f'),
-        0x22 => letter(b'g'),
-        0x23 => letter(b'h'),
-        0x24 => letter(b'j'),
-        0x25 => letter(b'k'),
-        0x26 => letter(b'l'),
-        0x27 => {
-            if shift {
-                b':'
-            } else {
-                b';'
-            }
-        }
-        0x28 => {
-            if shift {
-                b'"'
-            } else {
-                b'\''
-            }
-        }
-        0x29 => {
-            if shift {
-                b'~'
-            } else {
-                0x60
-            }
-        }
-        0x2B => {
-            if shift {
-                b'|'
-            } else {
-                b'\\'
-            }
-        }
-        0x2C => letter(b'z'),
-        0x2D => letter(b'x'),
-        0x2E => letter(b'c'),
-        0x2F => letter(b'v'),
-        0x30 => letter(b'b'),
-        0x31 => letter(b'n'),
-        0x32 => letter(b'm'),
-        0x33 => {
-            if shift {
-                b'<'
-            } else {
-                b','
-            }
-        }
-        0x34 => {
-            if shift {
-                b'>'
-            } else {
-                b'.'
-            }
-        }
-        0x35 => {
-            if shift {
-                b'?'
-            } else {
-                b'/'
-            }
-        }
-        0x39 => b' ',
+        0x02 => if shift { '!' } else { '1' },
+        0x03 => if shift { '"' } else { '2' },
+        0x04 => if shift { '^' } else { '3' },
+        0x05 => if shift { '+' } else { '4' },
+        0x06 => if shift { '%' } else { '5' },
+        0x07 => if shift { '&' } else { '6' },
+        0x08 => if shift { '/' } else { '7' },
+        0x09 => if shift { '(' } else { '8' },
+        0x0A => if shift { ')' } else { '9' },
+        0x0B => if shift { '=' } else { '0' },
+        0x0C => if shift { '?' } else { '*' },
+        0x0D => if shift { '_' } else { '-' },
+        0x10 => letter('q'),
+        0x11 => letter('w'),
+        0x12 => letter('e'),
+        0x13 => letter('r'),
+        0x14 => letter('t'),
+        0x15 => letter('y'),
+        0x16 => letter('u'),
+        0x17 => letter('ı'),
+        0x18 => letter('o'),
+        0x19 => letter('p'),
+        0x1A => letter('ğ'),
+        0x1B => letter('ü'),
+        0x1E => letter('a'),
+        0x1F => letter('s'),
+        0x20 => letter('d'),
+        0x21 => letter('f'),
+        0x22 => letter('g'),
+        0x23 => letter('h'),
+        0x24 => letter('j'),
+        0x25 => letter('k'),
+        0x26 => letter('l'),
+        0x27 => letter('ş'),
+        0x28 => letter('i'),
+        0x29 => if shift { 'é' } else { '"' },
+        0x2B => if shift { ';' } else { ',' },
+        0x2C => letter('z'),
+        0x2D => letter('x'),
+        0x2E => letter('c'),
+        0x2F => letter('v'),
+        0x30 => letter('b'),
+        0x31 => letter('n'),
+        0x32 => letter('m'),
+        0x33 => letter('ö'),
+        0x34 => letter('ç'),
+        0x35 => if shift { ':' } else { '.' },
+        0x39 => ' ',
         _ => return None,
     })
 }

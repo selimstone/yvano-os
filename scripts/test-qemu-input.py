@@ -358,7 +358,9 @@ def main() -> int:
 
         window_width = min(820, max(120, width - 80), max(120, width - 16))
         window_height = min(560, max(120, height - 74 - 80), max(120, height - 74 - 8))
-        offset = 3 * 56
+        # File Manager was closed before opening these windows, so Terminal
+        # occupies the third slot (two prior windows), not the fourth.
+        offset = 2 * 56
         window_x = min((width - window_width) // 2 + offset, width - window_width)
         window_y = min((height - window_height - 74) // 2 + offset, height - window_height - 74)
 

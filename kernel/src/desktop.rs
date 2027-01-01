@@ -858,6 +858,12 @@ impl Desktop {
                 if !extended && scancode == 0x01 {
                     self.menu_open = false;
                     self.context_menu_open = false;
+                    if self.file_name_editing {
+                        self.file_name_editing = false;
+                        self.editing_entry = None;
+                        self.file_name_buffer.fill(0);
+                        self.file_name_len = 0;
+                    }
                     return true;
                 }
                 if self.file_name_editing && self.file_manager_is_active() {
@@ -1022,7 +1028,7 @@ impl Desktop {
         if self.context_menu_open {
             let menu_x = self.context_menu_x;
             let menu_y = self.context_menu_y;
-            let height = if self.context_menu_kind == 2 {
+            let height = if self.context_menu_kind == 2 || self.context_menu_kind == 3 {
                 160
             } else {
                 132

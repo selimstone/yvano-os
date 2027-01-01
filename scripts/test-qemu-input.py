@@ -226,13 +226,13 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "01-desktop.png")
 
         # Open System Information and Settings from the desktop app cards.
-        mouse_move(qmp, 150 - width // 2, 142 - height // 2)
+        mouse_move(qmp, 150 - width // 2, 168 - height // 2)
         wait_for_log(log_path, "PS/2 mouse motion event: PASS")
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 1)
         qmp.screendump(screenshot_dir / "02-system-information.png")
 
-        mouse_move(qmp, 150 - 150, 240 - 142)
+        mouse_move(qmp, 150 - 150, 266 - 168)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 2)
         qmp.screendump(screenshot_dir / "03-two-windows.png")

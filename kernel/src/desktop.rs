@@ -1,4 +1,4 @@
-//! Framebuffer desktop driven by decoded PS/2 events.
+//! Framebuffer desktop driven by decoded PS2 events.
 //!
 //! Applications expose only operations implemented by the kernel. Terminal
 //! commands are bounded built-ins; no persistent filesystem is claimed.
@@ -110,7 +110,7 @@ impl Desktop {
         framebuffer.fill_rect(0, 47, width, 1, 0x344357);
         framebuffer.fill_rect(0, 0, 5, height, 0x7595f5);
         framebuffer.draw_text(28, 17, "YVANO OS", 0xe8eef8, 2);
-        framebuffer.draw_text(width.saturating_sub(164), 20, "UEFI GOP | PS2", 0x9aacc5, 1);
+        framebuffer.draw_text(width.saturating_sub(164), 20, "UEFI GOP - PS2", 0x9aacc5, 1);
 
         framebuffer.draw_text(36, 76, "YOUR WORKSPACE", 0xe8eef8, 2);
         framebuffer.draw_text(36, 101, "A GRAPHITE KERNEL DESKTOP", 0x91a6c4, 2);
@@ -146,9 +146,13 @@ impl Desktop {
         let Some(app) = app_for_slot(slot) else {
             return;
         };
-        let step = (self.height.saturating_sub(190) / 3).clamp(64, 98);
+        let step = (self
+            .height
+            .saturating_sub(TASKBAR_HEIGHT + 136 + 64)
+            / 2)
+            .clamp(40, 98);
         let x = 32;
-        let y = 110 + slot * step;
+        let y = 136 + slot * step;
         let width = 320;
         let height = 64;
         framebuffer.fill_rect(x + 3, y + 4, width, height, 0x0c121a);
@@ -164,7 +168,7 @@ impl Desktop {
             return;
         }
         let x = 380;
-        let y = 110;
+        let y = 136;
         let width = self.width.saturating_sub(x + 32);
         let height = 252;
         framebuffer.fill_rect(x + 4, y + 5, width, height, 0x0c121a);
@@ -176,7 +180,7 @@ impl Desktop {
         let column_gap = 12;
         let column_width = width.saturating_sub(48 + 2 * column_gap) / 3;
         let labels = ["GRAPHICS", "INPUT", "STORAGE"];
-        let values = ["UEFI GOP READY", "PS/2 POLLING", "NO DRIVER"];
+        let values = ["UEFI GOP READY", "PS2 POLLING", "NO DRIVER"];
         let details = [
             "Framebuffer rendering",
             "Keyboard and mouse path",
@@ -256,7 +260,7 @@ impl Desktop {
         framebuffer.draw_text(
             self.width.saturating_sub(124),
             y + 24,
-            "PS2 | GOP",
+            "PS2 AND GOP",
             0x9aacc5,
             1,
         );
@@ -307,20 +311,20 @@ impl Desktop {
                     framebuffer.draw_text(
                         x + 22,
                         y + 130,
-                        "RUST NO_STD | x86_64 UEFI",
+                        "RUST NO-STD X86-64 UEFI",
                         0xe8eef8,
                         2,
                     );
                     framebuffer.draw_text(x + 22, y + 172, "DISPLAY", 0x91a6c4, 2);
                     framebuffer.draw_text(x + 22, y + 194, "UEFI GOP FRAMEBUFFER", 0xe8eef8, 2);
                     framebuffer.draw_text(x + 22, y + 236, "INPUT", 0x91a6c4, 2);
-                    framebuffer.draw_text(x + 22, y + 258, "LEGACY PS/2 POLLING", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 258, "LEGACY PS2 POLLING", 0xe8eef8, 2);
                     framebuffer.draw_text(x + 22, y + 300, "STORAGE", 0x91a6c4, 2);
                     framebuffer.draw_text(x + 22, y + 322, "NO KERNEL DISK DRIVER", 0xd6ad80, 2);
                 } else {
                     framebuffer.draw_text(x + 22, y + 100, "KERNEL: RUST NO_STD", 0xe8eef8, 2);
                     framebuffer.draw_text(x + 22, y + 124, "DISPLAY: UEFI GOP", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 148, "INPUT: PS/2 POLLING", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 148, "INPUT: PS2 POLLING", 0xe8eef8, 2);
                     if h >= 210 {
                         framebuffer.draw_text(x + 22, y + 172, "STORAGE: NO DRIVER", 0xd6ad80, 2);
                     }
@@ -328,7 +332,7 @@ impl Desktop {
             }
             App::Settings => {
                 framebuffer.draw_text(x + 22, y + 70, "DISPLAY: UEFI GOP", 0xe8eef8, 2);
-                framebuffer.draw_text(x + 22, y + 104, "INPUT: PS/2 POLLING", 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 104, "INPUT: PS2 POLLING", 0xe8eef8, 2);
                 framebuffer.draw_text(x + 22, y + 138, "THEME: GRAPHITE BLUE", 0xe8eef8, 2);
                 if h >= 240 {
                     framebuffer.draw_text(
@@ -545,9 +549,13 @@ impl Desktop {
         }
 
         for slot in 0..MAX_WINDOWS {
-            let step = self.height.saturating_sub(190).clamp(64, 98);
-            let card_y = 110 + slot * step;
-            if (32..270).contains(&x) && (card_y..card_y + 64).contains(&y) {
+            let step = (self
+                .height
+                .saturating_sub(TASKBAR_HEIGHT + 136 + 64)
+                / 2)
+                .clamp(40, 98);
+            let card_y = 136 + slot * step;
+            if (32..352).contains(&x) && (card_y..card_y + 64).contains(&y) {
                 if let Some(app) = app_for_slot(slot) {
                     self.open_app(app);
                 }
@@ -654,7 +662,7 @@ impl Desktop {
         } else if command.eq_ignore_ascii_case("about") {
             "YVANO 0.2.0 | Rust x86_64 UEFI kernel"
         } else if command.eq_ignore_ascii_case("status") {
-            "GOP + PS/2 polling | no USB or disk driver"
+            "GOP + PS2 polling | no USB or disk driver"
         } else if command.is_empty() {
             ""
         } else {

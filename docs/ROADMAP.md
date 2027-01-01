@@ -30,7 +30,7 @@ A milestone is complete only when its exit criterion is tested and documented. A
 
 ## M3 — Native kernel foundations
 - [ ] Replace the UEFI PE/COFF kernel image with a freestanding ELF kernel and custom loader
-- [ ] Establish GDT and IDT
+- [x] Establish ring-0 GDT and fail-safe IDT (all vectors halt; IRQs remain disabled)
 - [ ] Handle CPU exceptions and page faults
 - [ ] Establish a versioned boot information ABI
 - [x] Parse the final UEFI memory map and identify conventional-memory ranges

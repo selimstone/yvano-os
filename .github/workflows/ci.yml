@@ -368,23 +368,32 @@ jobs:
         shell: pwsh
         run: .\scripts\build.ps1
 
-      - name: Smoke-test Windows Authenticode signing for EFI files
+      - name: Smoke-test Windows Authenticode signing for both YVANO EFI images
         shell: pwsh
         run: |
-          $source = "build/esp/EFI/BOOT/BOOTX64.EFI"
-          $testFile = Join-Path $env:TEMP "yvano-authenticode-smoke.efi"
-          Copy-Item $source $testFile -Force
+          $sources = @(
+            "build/esp/EFI/BOOT/BOOTX64.EFI",
+            "build/esp/EFI/BOOT/YVANO.EFI"
+          )
+          $testFiles = @()
           $cert = New-SelfSignedCertificate -Subject "CN=YVANO CI Authenticode Smoke Test" -CertStoreLocation "Cert:\CurrentUser\My" -Type CodeSigningCert -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyUsage DigitalSignature -KeyExportPolicy Exportable
           try {
-            $signed = Set-AuthenticodeSignature -FilePath $testFile -Certificate $cert -HashAlgorithm SHA256
-            $verified = Get-AuthenticodeSignature -FilePath $testFile
-            if ($null -eq $verified.SignerCertificate -or $verified.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
-              throw "Windows could not read back the Authenticode signature from the EFI test image."
+            foreach ($source in $sources) {
+              $testFile = Join-Path $env:TEMP ("yvano-authenticode-" + [IO.Path]::GetFileName($source))
+              Copy-Item $source $testFile -Force
+              $testFiles += $testFile
+              $null = Set-AuthenticodeSignature -FilePath $testFile -Certificate $cert -HashAlgorithm SHA256
+              $verified = Get-AuthenticodeSignature -FilePath $testFile
+              if ($null -eq $verified.SignerCertificate -or $verified.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
+                throw "Windows could not verify the Authenticode signature for $source."
+              }
+              Write-Host "Windows EFI Authenticode signature: PASS ($source; $($verified.Status))"
             }
-            Write-Host "Windows EFI Authenticode signing smoke test: PASS ($($verified.Status))"
           }
           finally {
-            Remove-Item $testFile -Force -ErrorAction SilentlyContinue
+            foreach ($testFile in $testFiles) {
+              Remove-Item $testFile -Force -ErrorAction SilentlyContinue
+            }
             Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -Force -ErrorAction SilentlyContinue
           }
 

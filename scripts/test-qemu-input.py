@@ -243,11 +243,17 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "06-desktop-context-menu.png")
         press_key(qmp, "esc")
 
-        # Open System Information and Settings from their visible dock icons.
+        # Capture a clean Start menu before any application windows are open.
         dock_width = 4 * 56 + 3 * 12 + 24
         dock_x = (width - dock_width) // 2
         dock_y = height - 28
+        move_to(dock_x + 38, dock_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop Start menu click: PASS")
+        qmp.screendump(screenshot_dir / "04-start-menu.png")
+        press_key(qmp, "esc")
 
+        # Open System Information and Settings from their visible dock icons.
         system_info_x = dock_x + 12 + 68 + 26
         settings_x = dock_x + 12 + 2 * 68 + 26
         move_to(system_info_x, dock_y)
@@ -260,11 +266,10 @@ def main() -> int:
         wait_for_log_count(log_path, "Desktop window open action: PASS", 2)
         qmp.screendump(screenshot_dir / "03-two-windows.png")
 
-        # Open Start and select Terminal using the menu's real bounds.
+        # Open Start again and select Terminal using the menu's real bounds.
         move_to(dock_x + 38, dock_y)
         left_click(qmp)
-        wait_for_log(log_path, "Desktop Start menu click: PASS")
-        qmp.screendump(screenshot_dir / "04-start-menu.png")
+        wait_for_log_count(log_path, "Desktop Start menu click: PASS", 2)
 
         menu_y = height - (56 + 244 + 12)
         move_to(width // 2, menu_y + 199)

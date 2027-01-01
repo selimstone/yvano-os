@@ -12,7 +12,7 @@ mod memory;
 
 use desktop::Desktop;
 use graphics::{Framebuffer, PixelOrder};
-use input::{EventQueue, Ps2Controller};
+use input::{EventQueue, InputEvent, Ps2Controller};
 use uefi::{
     boot,
     prelude::*,

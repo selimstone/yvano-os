@@ -6,7 +6,7 @@
 
 use core::arch::{asm, global_asm};
 
-const GDT: [u64; 3] = [
+static GDT: [u64; 3] = [
     0,
     0x00AF_9A00_0000_FFFF, // Ring 0, 64-bit code.
     0x00CF_9200_0000_FFFF, // Ring 0 data.

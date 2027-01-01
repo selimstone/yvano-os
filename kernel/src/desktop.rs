@@ -86,6 +86,7 @@ pub(super) struct DesktopSnapshot {
     pub(super) top_window_maximized: Option<bool>,
     pub(super) notification_open: bool,
     pub(super) file_operations: u64,
+    pub(super) turkish_input_chars: u64,
 }
 
 pub(super) struct Desktop {
@@ -121,6 +122,7 @@ pub(super) struct Desktop {
     file_name_len: usize,
     editing_entry: Option<usize>,
     file_operations: u64,
+    turkish_input_chars: u64,
 }
 
 impl Desktop {
@@ -162,6 +164,7 @@ impl Desktop {
             file_name_len: 0,
             editing_entry: None,
             file_operations: 0,
+            turkish_input_chars: 0,
         }
     }
 
@@ -821,6 +824,7 @@ impl Desktop {
             top_window_maximized: top.map(|window| window.maximized),
             notification_open: self.notification_open,
             file_operations: self.file_operations,
+            turkish_input_chars: self.turkish_input_chars,
         }
     }
 
@@ -892,6 +896,9 @@ impl Desktop {
             } => {
                 if !pressed {
                     return false;
+                }
+                if character.is_some_and(is_turkish_character) {
+                    self.turkish_input_chars = self.turkish_input_chars.saturating_add(1);
                 }
                 if !extended && scancode == 0x01 {
                     self.menu_open = false;
@@ -1685,6 +1692,10 @@ fn window_title(app: App) -> &'static str {
         App::Settings => "AYARLAR",
         App::Terminal => "TERMİNAL",
     }
+}
+
+fn is_turkish_character(character: char) -> bool {
+    matches!(character, 'ğ' | 'Ğ' | 'ü' | 'Ü' | 'ş' | 'Ş' | 'ı' | 'İ' | 'ö' | 'Ö' | 'ç' | 'Ç')
 }
 
 fn clamp_add(value: usize, delta: i16, maximum: usize) -> usize {

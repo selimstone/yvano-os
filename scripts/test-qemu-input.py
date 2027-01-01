@@ -426,7 +426,7 @@ def main() -> int:
         close_y = moved_y + 16
         move_to(close_x, close_y)
         left_click(qmp)
-        wait_for_log(log_path, "Desktop window close action: PASS")
+        wait_for_log_count(log_path, "Desktop window close action: PASS", 2)
 
         print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
         return 0

@@ -645,9 +645,10 @@ impl Desktop {
                         }
                     }
                     2 => {
-                        if let Some(index) = self.context_menu_window {
-                            if self.windows[index].open {
-                                match row {
+                        if let Some(index) = self.context_menu_window
+                            && self.windows[index].open
+                        {
+                            match row {
                                     0 => self.raise_window(index),
                                     1 => {
                                         self.windows[index].minimized = true;
@@ -680,7 +681,6 @@ impl Desktop {
                                         self.refresh_active_window();
                                     }
                                     _ => {}
-                                }
                             }
                         }
                     }

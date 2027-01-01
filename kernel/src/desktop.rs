@@ -356,7 +356,15 @@ impl Desktop {
 
         if before.start_menu_open != after.start_menu_open {
             let (x, y, width, height) = self.start_menu_bounds();
-            Self::push_damage(&mut damage, DamageRect { x, y, width, height });
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            );
         }
 
         if before.context_menu_open {

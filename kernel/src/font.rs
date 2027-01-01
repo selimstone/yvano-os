@@ -3,6 +3,7 @@
 //! Fontdue allocates while parsing and rasterizing. This happens before
 //! ExitBootServices; only fixed-size glyph coverage bitmaps remain in the
 //! kernel after firmware memory services are gone.
+
 use fontdue::{Font, FontSettings};
 
 const ASCII_FIRST: u8 = 32;
@@ -26,9 +27,14 @@ pub(super) struct CachedGlyph {
     pub(super) advance: u8,
     pub(super) coverage: [u8; GLYPH_AREA],
 }
+
 impl CachedGlyph {
     const EMPTY: Self = Self {
-        width: 0, height: 0, offset_x: 0, offset_y: 0, advance: 0,
+        width: 0,
+        height: 0,
+        offset_x: 0,
+        offset_y: 0,
+        advance: 0,
         coverage: [0; GLYPH_AREA],
     };
 }
@@ -43,37 +49,59 @@ pub(super) fn initialize() -> bool {
     let Ok(font) = Font::from_bytes(INTER_FONT, FontSettings::default()) else {
         return false;
     };
+
     let atlas = core::ptr::addr_of_mut!(ATLAS).cast::<CachedGlyph>();
     let ascents = core::ptr::addr_of_mut!(ASCENTS);
     let mut index = 0usize;
 
     for (size_index, px) in FONT_SIZES.iter().copied().enumerate() {
-        let ascent = font.horizontal_line_metrics(px)
+        let ascent = font
+            .horizontal_line_metrics(px)
             .map(|metrics| metrics.ascent.round() as i16)
             .unwrap_or(px.round() as i16);
+
         // SAFETY: Initialization is single-threaded before ExitBootServices.
-        unsafe { (*ascents)[size_index] = ascent.clamp(0, u8::MAX as i16) as u8; }
+        unsafe {
+            (*ascents)[size_index] = ascent.clamp(0, u8::MAX as i16) as u8;
+        }
 
         for byte in ASCII_FIRST..=126 {
-            if !cache_glyph(&font, byte as char, px, atlas, &mut index) { return false; }
+            if !cache_glyph(&font, byte as char, px, atlas, &mut index) {
+                return false;
+            }
         }
+
         for character in TURKISH {
-            if !cache_glyph(&font, character, px, atlas, &mut index) { return false; }
+            if !cache_glyph(&font, character, px, atlas, &mut index) {
+                return false;
+            }
         }
     }
 
     // SAFETY: The complete atlas has been written and is immutable afterwards.
-    unsafe { core::ptr::addr_of_mut!(READY).write(true); }
+    unsafe {
+        core::ptr::addr_of_mut!(READY).write(true);
+    }
+
     true
 }
 
 fn cache_glyph(
-    font: &Font, character: char, px: f32,
-    atlas: *mut CachedGlyph, index: &mut usize,
+    font: &Font,
+    character: char,
+    px: f32,
+    atlas: *mut CachedGlyph,
+    index: &mut usize,
 ) -> bool {
-    if *index >= GLYPH_COUNT { return false; }
+    if *index >= GLYPH_COUNT {
+        return false;
+    }
+
     let (metrics, bitmap) = font.rasterize(character, px);
-    if metrics.width > GLYPH_STRIDE || metrics.height > GLYPH_STRIDE || bitmap.len() > GLYPH_AREA {
+    if metrics.width > GLYPH_STRIDE
+        || metrics.height > GLYPH_STRIDE
+        || bitmap.len() > GLYPH_AREA
+    {
         return false;
     }
 
@@ -87,7 +115,10 @@ fn cache_glyph(
     glyph.coverage[..bitmap.len()].copy_from_slice(&bitmap);
 
     // SAFETY: The caller supplies the atlas base and a checked index.
-    unsafe { atlas.add(*index).write(glyph); }
+    unsafe {
+        atlas.add(*index).write(glyph);
+    }
+
     *index += 1;
     true
 }
@@ -97,12 +128,18 @@ pub(super) fn glyph(character: char, size_index: usize) -> Option<&'static Cache
     if size_index >= SIZE_COUNT || !unsafe { core::ptr::addr_of!(READY).read() } {
         return None;
     }
+
     let character_index = if (ASCII_FIRST as u32..=126).contains(&(character as u32)) {
         character as usize - ASCII_FIRST as usize
     } else {
-        ASCII_COUNT + TURKISH.iter().position(|candidate| *candidate == character)?
+        ASCII_COUNT
+            + TURKISH
+                .iter()
+                .position(|candidate| *candidate == character)?
     };
+
     let index = size_index * CHARACTER_COUNT + character_index;
+
     // SAFETY: The atlas was fully initialized and is never mutated after READY.
     let pointer = unsafe { core::ptr::addr_of!(ATLAS).cast::<CachedGlyph>().add(index) };
     Some(unsafe { &*pointer })
@@ -112,6 +149,12 @@ pub(super) fn ascent(size_index: usize) -> usize {
     if size_index >= SIZE_COUNT || !unsafe { core::ptr::addr_of!(READY).read() } {
         return FONT_SIZES[size_index.min(SIZE_COUNT - 1)] as usize;
     }
+
     // SAFETY: The ascent table is immutable after initialization.
-    unsafe { core::ptr::addr_of!(ASCENTS).cast::<u8>().add(size_index).read() as usize }
+    unsafe {
+        core::ptr::addr_of!(ASCENTS)
+            .cast::<u8>()
+            .add(size_index)
+            .read() as usize
+    }
 }

@@ -37,7 +37,9 @@ fn main() -> Status {
     loop {
         // SAFETY: HLT is valid at this privilege level and the kernel owns the
         // machine after ExitBootServices.
-        unsafe { core::arch::asm!("hlt", options(nomem, nostack)); }
+        unsafe {
+            core::arch::asm!("hlt", options(nomem, nostack));
+        }
     }
 }
 
@@ -60,7 +62,9 @@ fn serial_write(bytes: &[u8]) {
         while spins < 1_000_000 {
             let ready = unsafe { port_read(0x3FD) } & 0x20 != 0;
             if ready {
-                unsafe { port_write(0x3F8, *byte); }
+                unsafe {
+                    port_write(0x3F8, *byte);
+                }
                 break;
             }
             spins += 1;

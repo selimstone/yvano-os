@@ -158,7 +158,7 @@ impl Desktop {
 
     fn draw_top_status(&self, framebuffer: &mut Framebuffer) {
         let label = "YVANO OS  -  MASAÜSTÜ";
-        let x = self.width.saturating_sub(label.len() * 12) / 2;
+        let x = self.width.saturating_sub(label.chars().count() * 12) / 2;
         framebuffer.draw_text(x, 9, label, 0xf0f0f0, 2);
     }
 

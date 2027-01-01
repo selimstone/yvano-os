@@ -141,6 +141,9 @@ fn main() -> Status {
                 redraw |= desktop.handle_event(event);
             }
             let after = desktop.snapshot();
+            if after.turkish_input_chars > before.turkish_input_chars {
+                serial_write(b"Turkish Q keyboard mapping: PASS\r\n");
+            }
             if before.cursor != after.cursor {
                 serial_write(b"PS/2 mouse motion event: PASS\r\n");
             }

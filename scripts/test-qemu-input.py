@@ -244,18 +244,16 @@ def main() -> int:
         press_key(qmp, "esc")
 
         # Capture a clean Start menu before any application windows are open.
-        dock_width = 4 * 56 + 3 * 12 + 24
-        dock_x = (width - dock_width) // 2
-        dock_y = height - 28
-        move_to(dock_x + 38, dock_y)
+        dock_y = height - 38
+        move_to(44, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop Start menu click: PASS")
         qmp.screendump(screenshot_dir / "04-start-menu.png")
         press_key(qmp, "esc")
 
         # Open System Information and Settings from their visible dock icons.
-        system_info_x = dock_x + 12 + 68 + 26
-        settings_x = dock_x + 12 + 2 * 68 + 26
+        system_info_x = width // 2 - 84
+        settings_x = width // 2 - 16
         move_to(system_info_x, dock_y)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 1)
@@ -267,20 +265,20 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "03-two-windows.png")
 
         # Open Start again and select Terminal using the menu's real bounds.
-        move_to(dock_x + 38, dock_y)
+        move_to(44, dock_y)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop Start menu click: PASS", 2)
 
-        menu_y = height - (56 + 244 + 12)
+        menu_y = height - (74 + 244 + 12)
         move_to(width // 2, menu_y + 199)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 3)
 
         window_width = min(820, max(120, width - 80), max(120, width - 16))
-        window_height = min(560, max(120, height - 56 - 80), max(120, height - 56 - 8))
+        window_height = min(560, max(120, height - 74 - 80), max(120, height - 74 - 8))
         offset = 2 * 56
         window_x = min((width - window_width) // 2 + offset, width - window_width)
-        window_y = min((height - window_height - 56) // 2 + offset, height - window_height - 56)
+        window_y = min((height - window_height - 74) // 2 + offset, height - window_height - 74)
 
         # Drag the Terminal title bar down and right.
         drag_start = (window_x + 80, window_y + 15)
@@ -336,7 +334,7 @@ def main() -> int:
         left_click(qmp)
         wait_for_log(log_path, "Desktop window minimize action: PASS")
 
-        terminal_dock_x = dock_x + 12 + 3 * 68 + 26
+        terminal_dock_x = width // 2 + 52
         move_to(terminal_dock_x, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window restore action: PASS")

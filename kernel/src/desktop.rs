@@ -12,6 +12,10 @@ const WINDOW_HEADER: usize = 42;
 const MIN_WINDOW_WIDTH: usize = 240;
 const MIN_WINDOW_HEIGHT: usize = 170;
 
+fn two_digits(value: u8) -> [u8; 2] {
+    [b'0' + (value / 10), b'0' + (value % 10)]
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum App {
     SystemInfo,
@@ -99,6 +103,7 @@ pub(super) struct Desktop {
     terminal_len: usize,
     terminal_output: &'static str,
     terminal_commands: u64,
+    clock: Option<crate::rtc::RtcTime>,
 }
 
 impl Desktop {
@@ -123,7 +128,16 @@ impl Desktop {
             terminal_len: 0,
             terminal_output: "Komutlar için yardim yazın.",
             terminal_commands: 0,
+            clock: None,
         }
+    }
+
+    pub(super) fn update_clock(&mut self, time: Option<crate::rtc::RtcTime>) -> bool {
+        if self.clock == time {
+            return false;
+        }
+        self.clock = time;
+        true
     }
 
     pub(super) fn draw(&self, framebuffer: &mut Framebuffer) {
@@ -223,6 +237,32 @@ impl Desktop {
                     0x777777
                 };
                 framebuffer.fill_rect(x + 18, dock_y + 56, 16, 2, marker);
+            }
+        }
+
+        if let Some(time) = self.clock {
+            let hour = two_digits(time.hour);
+            let minute = two_digits(time.minute);
+            let day = two_digits(time.day);
+            let month = two_digits(time.month);
+            let year = [
+                b'0' + ((time.year / 1000) % 10) as u8,
+                b'0' + ((time.year / 100) % 10) as u8,
+                b'0' + ((time.year / 10) % 10) as u8,
+                b'0' + (time.year % 10) as u8,
+            ];
+            let clock_text = [hour[0], hour[1], b':', minute[0], minute[1]];
+            let date_text = [
+                day[0], day[1], b'.', month[0], month[1], b'.', year[0], year[1], year[2],
+                year[3],
+            ];
+            if let (Ok(clock_text), Ok(date_text)) = (
+                core::str::from_utf8(&clock_text),
+                core::str::from_utf8(&date_text),
+            ) {
+                let clock_x = self.width.saturating_sub(100);
+                framebuffer.draw_text(clock_x, self.height.saturating_sub(47), clock_text, 0xf2f5fb, 2);
+                framebuffer.draw_text(clock_x, self.height.saturating_sub(24), date_text, 0xaab8cc, 1);
             }
         }
     }

@@ -83,7 +83,6 @@ pub(super) struct DesktopSnapshot {
     pub(super) top_window_size: Option<(usize, usize)>,
     pub(super) top_window_maximized: Option<bool>,
     pub(super) notification_open: bool,
-    pub(super) unread_notifications: usize,
 }
 
 pub(super) struct Desktop {
@@ -147,6 +146,13 @@ impl Desktop {
         if self.clock == time {
             return false;
         }
+
+        if self.clock.is_none() && time.is_some() {
+            self.notifications.push("Saat/tarih kaynagi hazir");
+        } else if self.clock.is_some() && time.is_none() {
+            self.notifications.push("RTC saat servisi kullanilamiyor");
+        }
+
         self.clock = time;
         true
     }
@@ -650,7 +656,6 @@ impl Desktop {
             top_window_size: top.map(|window| (window.width, window.height)),
             top_window_maximized: top.map(|window| window.maximized),
             notification_open: self.notification_open,
-            unread_notifications: self.notifications.unread_count(),
         }
     }
 

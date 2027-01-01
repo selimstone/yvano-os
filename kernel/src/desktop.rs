@@ -1229,14 +1229,27 @@ impl Desktop {
             self.menu_open = false;
         }
 
-        for slot in 0..MAX_WINDOWS {
-            let step = (self.height.saturating_sub(TASKBAR_HEIGHT + 136 + 64) / 2).clamp(40, 98);
-            let card_y = 136 + slot * step;
-            if (32..352).contains(&x) && (card_y..card_y + 64).contains(&y) {
-                if let Some(app) = app_for_slot(slot) {
-                    self.open_app(app);
+        // Desktop launcher cards are a background hit target. They must not
+        // consume clicks intended for controls inside an open application window.
+        let pointer_over_window = self.windows.iter().any(|window| {
+            window.open
+                && !window.minimized
+                && x >= window.x
+                && x < window.x + window.width
+                && y >= window.y
+                && y < window.y + window.height
+        });
+        if !pointer_over_window {
+            for slot in 0..MAX_WINDOWS {
+                let step =
+                    (self.height.saturating_sub(TASKBAR_HEIGHT + 136 + 64) / 2).clamp(40, 98);
+                let card_y = 136 + slot * step;
+                if (32..352).contains(&x) && (card_y..card_y + 64).contains(&y) {
+                    if let Some(app) = app_for_slot(slot) {
+                        self.open_app(app);
+                    }
+                    return;
                 }
-                return;
             }
         }
 

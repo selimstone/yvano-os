@@ -671,10 +671,10 @@ impl Desktop {
         let y = window.y;
         let w = window.width;
         let h = window.height;
-        framebuffer.fill_rect(x + 6, y + 7, w, h, 0x050505);
-        framebuffer.fill_rect(x, y, w, h, 0x252525);
-        framebuffer.fill_rect(x, y, w, WINDOW_HEADER, 0x303030);
-        framebuffer.fill_rect(x, y, w, 2, 0x777777);
+        framebuffer.fill_rect(x + 7, y + 8, w, h, 0x050911);
+        framebuffer.fill_rect(x, y, w, h, 0x1b2737);
+        framebuffer.fill_rect(x, y, w, WINDOW_HEADER, 0x253449);
+        framebuffer.fill_rect(x, y, w, 2, 0x6687bd);
         framebuffer.draw_text(x + 18, y + 16, window_title(window.app), 0xf0f4fa, 2);
 
         let minimize_x = x + w.saturating_sub(102);
@@ -691,7 +691,7 @@ impl Desktop {
             y + 10,
             26,
             22,
-            if minimize_hover { 0x536783 } else { 0x3b4657 },
+            if minimize_hover { 0x536783 } else { 0x34465f },
         );
         framebuffer.draw_text(minimize_x + 9, y + 17, "-", 0xe7edf7, 1);
         framebuffer.fill_rect(
@@ -699,10 +699,10 @@ impl Desktop {
             y + 10,
             26,
             22,
-            if maximize_hover { 0x536783 } else { 0x3b4657 },
+            if maximize_hover { 0x536783 } else { 0x34465f },
         );
         framebuffer.fill_rect(maximize_x + 7, y + 15, 12, 11, 0xb9c9df);
-        framebuffer.fill_rect(maximize_x + 9, y + 17, 8, 7, 0x3b4657);
+        framebuffer.fill_rect(maximize_x + 9, y + 17, 8, 7, 0x34465f);
         framebuffer.fill_rect(
             close_x,
             y + 10,

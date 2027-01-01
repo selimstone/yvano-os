@@ -134,6 +134,7 @@ fn main() -> Status {
         let mut window_move_fast_path_reported = false;
         let mut window_drag_action_reported = false;
         let mut cursor_redraw_reported = false;
+        let mut taskbar_switches = 0u8;
 
         loop {
             controller.poll(&mut events);
@@ -233,6 +234,14 @@ fn main() -> Status {
                 });
             }
 
+            if left_click_seen
+                && before.cursor_on_taskbar
+                && after.cursor_on_taskbar
+                && before.active_window != after.active_window
+            {
+                taskbar_switches = taskbar_switches.saturating_add(1);
+                serial_write(b"Taskbar window switch: PASS\r\n");
+            }
             if left_click_seen && before == after && !focused_click_reported {
                 serial_write(b"Focused window click avoided redraw: PASS\r\n");
                 focused_click_reported = true;

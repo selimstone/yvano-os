@@ -73,8 +73,11 @@ jobs:
           echo "Using shim: $SHIM"
           echo "Using MokManager: $MOK_MANAGER"
 
+          # Publish an unsigned template. The user's local MOK signs
+          # YVANO's two images; CI uses a separate signed copy for QEMU.
           SECURE_ESP=build/secure-boot/EFI/BOOT
-          mkdir -p "$SECURE_ESP"
+          SECURE_TEST_ESP=build/secure-boot-test/EFI/BOOT
+          mkdir -p "$SECURE_ESP" "$SECURE_TEST_ESP"
 
           sbverify --list "$SHIM" | tee build/shim-signature.txt
           grep -Eq 'Microsoft Corporation UEFI CA 2011|Microsoft UEFI CA 2023' build/shim-signature.txt
@@ -91,23 +94,26 @@ jobs:
           objdump -h "$SECURE_ESP/grubx64.efi" | grep -F '.sbat'
           objdump -h "$SECURE_ESP/YVANO.EFI" | grep -F '.sbat'
 
-          # Smoke-test the EFI Authenticode signing format with an ephemeral
-          # CI-only key. This key is never published or reused.
+          # Keep the downloadable template unsigned so the Windows
+          # preparation script can sign it with the user's private MOK.
+          # CI's ephemeral key and signed images stay outside the artifact.
+          cp -a "$SECURE_ESP/." "$SECURE_TEST_ESP/"
+
           openssl req -new -x509 -newkey rsa:2048 -nodes -keyout build/ci-mok.key \
             -out build/ci-mok.crt -days 2 -subj "/CN=YVANO CI Secure Boot Test/"
           sbsign --key build/ci-mok.key --cert build/ci-mok.crt \
-            --output build/ci-signed-grubx64.efi "$SECURE_ESP/grubx64.efi"
-          sbverify --cert build/ci-mok.crt build/ci-signed-grubx64.efi
-          mv build/ci-signed-grubx64.efi "$SECURE_ESP/grubx64.efi"
+            --output "$SECURE_TEST_ESP/grubx64.efi.signed" "$SECURE_TEST_ESP/grubx64.efi"
+          sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/grubx64.efi.signed"
+          mv "$SECURE_TEST_ESP/grubx64.efi.signed" "$SECURE_TEST_ESP/grubx64.efi"
 
           sbsign --key build/ci-mok.key --cert build/ci-mok.crt \
-            --output build/ci-signed-kernel.efi "$SECURE_ESP/YVANO.EFI"
-          sbverify --cert build/ci-mok.crt build/ci-signed-kernel.efi
-          mv build/ci-signed-kernel.efi "$SECURE_ESP/YVANO.EFI"
+            --output "$SECURE_TEST_ESP/YVANO.EFI.signed" "$SECURE_TEST_ESP/YVANO.EFI"
+          sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/YVANO.EFI.signed"
+          mv "$SECURE_TEST_ESP/YVANO.EFI.signed" "$SECURE_TEST_ESP/YVANO.EFI"
 
-          sbverify --cert build/ci-mok.crt "$SECURE_ESP/grubx64.efi"
-          sbverify --cert build/ci-mok.crt "$SECURE_ESP/YVANO.EFI"
-          echo "Secure Boot shim 16.1, SBAT and both installed YVANO PE signatures: PASS"
+          sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/grubx64.efi"
+          sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/YVANO.EFI"
+          echo "Secure Boot shim 16.1, SBAT and both isolated CI PE signatures: PASS"
 
       - name: Install QEMU and OVMF
         run: |
@@ -148,7 +154,7 @@ jobs:
             -drive if=pflash,format=raw,unit=0,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,unit=1,file=build/OVMF_SECURE_VARS.fd \
             -device qemu-xhci,id=xhci \
-            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/secure-boot \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/secure-boot-test \
             -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
             -display none \
             -serial stdio \

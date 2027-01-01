@@ -13,6 +13,8 @@ const MAX_WINDOWS: usize = 4;
 const WINDOW_HEADER: usize = 42;
 const MIN_WINDOW_WIDTH: usize = 240;
 const MIN_WINDOW_HEIGHT: usize = 170;
+const CURSOR_WIDTH: usize = 9;
+const CURSOR_HEIGHT: usize = 18;
 
 fn two_digits(value: u8) -> [u8; 2] {
     [b'0' + (value / 10), b'0' + (value % 10)]
@@ -73,9 +75,42 @@ enum WindowGesture {
     },
 }
 
+
+#[derive(Clone, Copy, PartialEq)]
+struct WindowSnapshot {
+    app: App,
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+    z: u32,
+    open: bool,
+    minimized: bool,
+    maximized: bool,
+}
+
+impl WindowSnapshot {
+    fn visible(self) -> bool {
+        self.open && !self.minimized
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct DamageRect {
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct DesktopSnapshot {
     pub(super) start_menu_open: bool,
+    context_menu_open: bool,
+    context_menu_position: (usize, usize),
+    context_menu_kind: u8,
+    active_window: Option<usize>,
+    windows: [WindowSnapshot; MAX_WINDOWS],
     pub(super) open_windows: usize,
     pub(super) minimized_windows: usize,
     pub(super) terminal_len: usize,
@@ -85,8 +120,39 @@ pub(super) struct DesktopSnapshot {
     pub(super) top_window_size: Option<(usize, usize)>,
     pub(super) top_window_maximized: Option<bool>,
     pub(super) notification_open: bool,
+    notification_len: usize,
+    notification_unread: usize,
     pub(super) file_operations: u64,
+    current_directory: usize,
+    selected_entry: Option<usize>,
+    file_preview: Option<usize>,
+    file_name_editing: bool,
+    file_name_len: usize,
+    clock: Option<crate::rtc::RtcTime>,
     pub(super) turkish_input_chars: u64,
+}
+
+impl DesktopSnapshot {
+    pub(super) fn interaction_changed(self, other: Self) -> bool {
+        self.start_menu_open != other.start_menu_open
+            || self.context_menu_open != other.context_menu_open
+            || self.context_menu_position != other.context_menu_position
+            || self.context_menu_kind != other.context_menu_kind
+            || self.active_window != other.active_window
+            || self.windows != other.windows
+            || self.terminal_len != other.terminal_len
+            || self.terminal_commands != other.terminal_commands
+            || self.notification_open != other.notification_open
+            || self.notification_len != other.notification_len
+            || self.notification_unread != other.notification_unread
+            || self.file_operations != other.file_operations
+            || self.current_directory != other.current_directory
+            || self.selected_entry != other.selected_entry
+            || self.file_preview != other.file_preview
+            || self.file_name_editing != other.file_name_editing
+            || self.file_name_len != other.file_name_len
+            || self.clock != other.clock
+    }
 }
 
 pub(super) struct Desktop {
@@ -183,7 +249,523 @@ impl Desktop {
         true
     }
 
+
     pub(super) fn draw(&self, framebuffer: &mut Framebuffer) {
+        self.draw_scene(framebuffer, true);
+    }
+
+    /// Recompose only the framebuffer regions affected by a state transition.
+    /// Every damaged region is rebuilt from the wallpaper upwards so window
+    /// stacking, rounded shadows and overlays remain visually consistent.
+    pub(super) fn redraw_changes(
+        &self,
+        framebuffer: &mut Framebuffer,
+        before: DesktopSnapshot,
+        after: DesktopSnapshot,
+    ) -> bool {
+        if before == after {
+            return false;
+        }
+
+        if self.redraw_window_move(framebuffer, before, after) {
+            return true;
+        }
+        if self.redraw_window_raise(framebuffer, before, after) {
+            return false;
+        }
+
+        let mut damage: [Option<DamageRect>; 24] = [None; 24];
+        let cursor_changed = before.cursor != after.cursor;
+        let mut taskbar_changed = before.active_window != after.active_window
+            || before.open_windows != after.open_windows
+            || before.minimized_windows != after.minimized_windows
+            || before.clock != after.clock
+            || before.notification_unread != after.notification_unread
+            || before.notification_len != after.notification_len;
+
+        if cursor_changed {
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: before.cursor.0,
+                    y: before.cursor.1,
+                    width: CURSOR_WIDTH,
+                    height: CURSOR_HEIGHT,
+                },
+            );
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: after.cursor.0,
+                    y: after.cursor.1,
+                    width: CURSOR_WIDTH,
+                    height: CURSOR_HEIGHT,
+                },
+            );
+
+            let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
+            if before.cursor.1 >= taskbar_y || after.cursor.1 >= taskbar_y {
+                taskbar_changed = true;
+            }
+
+            // Hover feedback is limited to the actual interactive surface:
+            // the taskbar, a window title bar, or the open launcher.
+            for window in self.windows.iter().filter(|window| window.open && !window.minimized) {
+                let in_old_header = before.cursor.0 >= window.x
+                    && before.cursor.0 < window.x.saturating_add(window.width)
+                    && before.cursor.1 >= window.y
+                    && before.cursor.1 < window.y.saturating_add(WINDOW_HEADER);
+                let in_new_header = after.cursor.0 >= window.x
+                    && after.cursor.0 < window.x.saturating_add(window.width)
+                    && after.cursor.1 >= window.y
+                    && after.cursor.1 < window.y.saturating_add(WINDOW_HEADER);
+                if in_old_header || in_new_header {
+                    Self::push_damage(&mut damage, Self::window_damage(WindowSnapshot {
+                        app: window.app,
+                        x: window.x,
+                        y: window.y,
+                        width: window.width,
+                        height: WINDOW_HEADER,
+                        z: window.z,
+                        open: true,
+                        minimized: false,
+                        maximized: window.maximized,
+                    }));
+                }
+            }
+            if self.menu_open {
+                let (x, y, width, height) = self.start_menu_bounds();
+                Self::push_damage(&mut damage, DamageRect { x, y, width, height });
+            }
+        }
+
+        if before.start_menu_open != after.start_menu_open {
+            let (x, y, width, height) = self.start_menu_bounds();
+            Self::push_damage(&mut damage, DamageRect { x, y, width, height });
+        }
+
+        if before.context_menu_open {
+            Self::push_damage(
+                &mut damage,
+                self.context_menu_bounds(
+                    before.context_menu_position,
+                    before.context_menu_kind,
+                ),
+            );
+        }
+        if after.context_menu_open {
+            Self::push_damage(
+                &mut damage,
+                self.context_menu_bounds(
+                    after.context_menu_position,
+                    after.context_menu_kind,
+                ),
+            );
+        }
+
+        if before.notification_open || after.notification_open {
+            if before.notification_open {
+                let (x, y, width, height) = self.notification_bounds();
+                Self::push_damage(&mut damage, DamageRect { x, y, width, height });
+            }
+            if after.notification_open {
+                let (x, y, width, height) = self.notification_bounds();
+                Self::push_damage(&mut damage, DamageRect { x, y, width, height });
+            }
+        }
+
+        for index in 0..MAX_WINDOWS {
+            let old = before.windows[index];
+            let new = after.windows[index];
+            if old == new {
+                continue;
+            }
+            if old.visible() {
+                Self::push_damage(&mut damage, Self::window_damage(old));
+            }
+            if new.visible() {
+                Self::push_damage(&mut damage, Self::window_damage(new));
+            }
+            taskbar_changed |= old.app != new.app
+                || old.z != new.z
+                || old.open != new.open
+                || old.minimized != new.minimized;
+        }
+
+        let terminal_changed = before.terminal_len != after.terminal_len
+            || before.terminal_commands != after.terminal_commands;
+        let file_manager_changed = before.file_operations != after.file_operations
+            || before.current_directory != after.current_directory
+            || before.selected_entry != after.selected_entry
+            || before.file_preview != after.file_preview
+            || before.file_name_editing != after.file_name_editing
+            || before.file_name_len != after.file_name_len;
+
+        if terminal_changed || file_manager_changed {
+            if let Some(index) = self.active_window {
+                let window = self.windows[index];
+                if window.open && !window.minimized {
+                    Self::push_damage(
+                        &mut damage,
+                        DamageRect {
+                            x: window.x,
+                            y: window.y,
+                            width: window.width.saturating_add(8),
+                            height: window.height.saturating_add(9),
+                        },
+                    );
+                }
+            }
+        }
+
+        if taskbar_changed {
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: 0,
+                    y: self.height.saturating_sub(TASKBAR_HEIGHT),
+                    width: self.width,
+                    height: TASKBAR_HEIGHT,
+                },
+            );
+        }
+
+        for rect in damage.into_iter().flatten() {
+            framebuffer.set_clip(rect.x, rect.y, rect.width, rect.height);
+            self.draw_scene(framebuffer, false);
+        }
+
+        framebuffer.clear_clip();
+        self.draw_cursor(framebuffer);
+        false
+    }
+
+    fn redraw_taskbar(&self, framebuffer: &mut Framebuffer) {
+        framebuffer.set_clip(
+            0,
+            self.height.saturating_sub(TASKBAR_HEIGHT),
+            self.width,
+            TASKBAR_HEIGHT,
+        );
+        self.draw_taskbar(framebuffer);
+        framebuffer.clear_clip();
+    }
+
+    fn redraw_window_raise(
+        &self,
+        framebuffer: &mut Framebuffer,
+        before: DesktopSnapshot,
+        after: DesktopSnapshot,
+    ) -> bool {
+        if before.start_menu_open
+            || after.start_menu_open
+            || before.context_menu_open
+            || after.context_menu_open
+            || before.notification_open
+            || after.notification_open
+            || before.context_menu_position != after.context_menu_position
+            || before.active_window == after.active_window
+            || before.cursor != after.cursor
+            || before.open_windows != after.open_windows
+            || before.minimized_windows != after.minimized_windows
+            || before.terminal_len != after.terminal_len
+            || before.terminal_commands != after.terminal_commands
+            || before.notification_len != after.notification_len
+            || before.notification_unread != after.notification_unread
+            || before.file_operations != after.file_operations
+            || before.current_directory != after.current_directory
+            || before.selected_entry != after.selected_entry
+            || before.file_preview != after.file_preview
+            || before.file_name_editing != after.file_name_editing
+            || before.file_name_len != after.file_name_len
+            || before.clock != after.clock
+        {
+            return false;
+        }
+
+        let mut raised_index = None;
+        for index in 0..MAX_WINDOWS {
+            let old = before.windows[index];
+            let new = after.windows[index];
+            if old == new {
+                continue;
+            }
+            if raised_index.is_some()
+                || !old.visible()
+                || !new.visible()
+                || old.app != new.app
+                || old.x != new.x
+                || old.y != new.y
+                || old.width != new.width
+                || old.height != new.height
+                || old.open != new.open
+                || old.minimized != new.minimized
+                || old.maximized != new.maximized
+                || old.z == new.z
+            {
+                return false;
+            }
+            raised_index = Some(index);
+        }
+
+        let Some(index) = raised_index else {
+            return false;
+        };
+        if after.active_window != Some(index)
+            || after.windows.iter().enumerate().any(|(other, window)| {
+                other != index && window.visible() && window.z >= after.windows[index].z
+            })
+        {
+            return false;
+        }
+
+        let window = after.windows[index];
+        let bounds = Self::window_damage(window);
+        framebuffer.set_clip(bounds.x, bounds.y, bounds.width, bounds.height);
+        self.draw_window(framebuffer, &self.windows[index]);
+        framebuffer.clear_clip();
+        self.redraw_taskbar(framebuffer);
+        framebuffer.clear_clip();
+        self.draw_cursor(framebuffer);
+        true
+    }
+
+    fn redraw_window_move(
+        &self,
+        framebuffer: &mut Framebuffer,
+        before: DesktopSnapshot,
+        after: DesktopSnapshot,
+    ) -> bool {
+        if before.start_menu_open
+            || after.start_menu_open
+            || before.context_menu_open
+            || after.context_menu_open
+            || before.notification_open
+            || after.notification_open
+            || before.context_menu_position != after.context_menu_position
+            || before.active_window != after.active_window
+            || before.open_windows != after.open_windows
+            || before.minimized_windows != after.minimized_windows
+            || before.terminal_len != after.terminal_len
+            || before.terminal_commands != after.terminal_commands
+            || before.notification_len != after.notification_len
+            || before.notification_unread != after.notification_unread
+            || before.file_operations != after.file_operations
+            || before.current_directory != after.current_directory
+            || before.selected_entry != after.selected_entry
+            || before.file_preview != after.file_preview
+            || before.file_name_editing != after.file_name_editing
+            || before.file_name_len != after.file_name_len
+            || before.clock != after.clock
+            || before.top_window_size != after.top_window_size
+        {
+            return false;
+        }
+
+        let mut moved_index = None;
+        for index in 0..MAX_WINDOWS {
+            let old = before.windows[index];
+            let new = after.windows[index];
+            if old == new {
+                continue;
+            }
+            if moved_index.is_some()
+                || !old.visible()
+                || !new.visible()
+                || old.app != new.app
+                || old.width != new.width
+                || old.height != new.height
+                || old.z != new.z
+                || old.maximized != new.maximized
+                || (old.x == new.x && old.y == new.y)
+            {
+                return false;
+            }
+            moved_index = Some(index);
+        }
+
+        let Some(index) = moved_index else {
+            return false;
+        };
+        let old_window = before.windows[index];
+        let new_window = after.windows[index];
+
+        // Only the topmost opaque window can use the paint-new-first path.
+        // Otherwise a higher window could be damaged by the fast repaint.
+        if before.windows.iter().enumerate().any(|(other_index, window)| {
+            other_index != index && window.visible() && window.z > old_window.z
+        }) {
+            return false;
+        }
+
+        let old_bounds = Self::window_damage(old_window);
+        let new_bounds = Self::window_damage(new_window);
+
+        // Paint the destination before restoring the exposed old area. This
+        // prevents the GOP framebuffer from briefly exposing a cleared region.
+        framebuffer.set_clip(
+            new_bounds.x,
+            new_bounds.y,
+            new_bounds.width,
+            new_bounds.height,
+        );
+        self.draw_window(framebuffer, &self.windows[index]);
+
+        for exposed in Self::subtract_damage(old_bounds, new_bounds)
+            .into_iter()
+            .flatten()
+        {
+            framebuffer.set_clip(exposed.x, exposed.y, exposed.width, exposed.height);
+            self.draw_scene(framebuffer, false);
+        }
+
+        if before.cursor != after.cursor {
+            framebuffer.set_clip(
+                before.cursor.0,
+                before.cursor.1,
+                CURSOR_WIDTH,
+                CURSOR_HEIGHT,
+            );
+            self.draw_scene(framebuffer, false);
+        }
+
+        framebuffer.clear_clip();
+        self.draw_cursor(framebuffer);
+        true
+    }
+
+    fn subtract_damage(rect: DamageRect, cut: DamageRect) -> [Option<DamageRect>; 4] {
+        let rect_right = rect.x.saturating_add(rect.width);
+        let rect_bottom = rect.y.saturating_add(rect.height);
+        let cut_right = cut.x.saturating_add(cut.width);
+        let cut_bottom = cut.y.saturating_add(cut.height);
+
+        let left = rect.x.max(cut.x);
+        let top = rect.y.max(cut.y);
+        let right = rect_right.min(cut_right);
+        let bottom = rect_bottom.min(cut_bottom);
+
+        if left >= right || top >= bottom {
+            return [Some(rect), None, None, None];
+        }
+
+        let mut pieces = [None; 4];
+        if rect.y < top {
+            pieces[0] = Some(DamageRect {
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: top - rect.y,
+            });
+        }
+        if bottom < rect_bottom {
+            pieces[1] = Some(DamageRect {
+                x: rect.x,
+                y: bottom,
+                width: rect.width,
+                height: rect_bottom - bottom,
+            });
+        }
+        if rect.x < left {
+            pieces[2] = Some(DamageRect {
+                x: rect.x,
+                y: top,
+                width: left - rect.x,
+                height: bottom - top,
+            });
+        }
+        if right < rect_right {
+            pieces[3] = Some(DamageRect {
+                x: right,
+                y: top,
+                width: rect_right - right,
+                height: bottom - top,
+            });
+        }
+        pieces
+    }
+
+    fn push_damage(damage: &mut [Option<DamageRect>; 24], mut rect: DamageRect) {
+        if rect.width == 0 || rect.height == 0 {
+            return;
+        }
+
+        // Merge overlapping/touching areas so each pixel is recomposited once.
+        let mut index = 0;
+        while index < damage.len() {
+            if let Some(existing) = damage[index] {
+                let rect_right = rect.x.saturating_add(rect.width);
+                let rect_bottom = rect.y.saturating_add(rect.height);
+                let existing_right = existing.x.saturating_add(existing.width);
+                let existing_bottom = existing.y.saturating_add(existing.height);
+                let overlaps = rect.x <= existing_right
+                    && existing.x <= rect_right
+                    && rect.y <= existing_bottom
+                    && existing.y <= rect_bottom;
+                if overlaps {
+                    let left = rect.x.min(existing.x);
+                    let top = rect.y.min(existing.y);
+                    let right = rect_right.max(existing_right);
+                    let bottom = rect_bottom.max(existing_bottom);
+                    rect = DamageRect {
+                        x: left,
+                        y: top,
+                        width: right.saturating_sub(left),
+                        height: bottom.saturating_sub(top),
+                    };
+                    damage[index] = None;
+                    index = 0;
+                    continue;
+                }
+            }
+            index += 1;
+        }
+
+        if let Some(slot) = damage.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(rect);
+        }
+    }
+
+    fn window_damage(window: WindowSnapshot) -> DamageRect {
+        DamageRect {
+            x: window.x,
+            y: window.y,
+            width: window.width.saturating_add(8),
+            height: window.height.saturating_add(9),
+        }
+    }
+
+    fn start_menu_bounds(&self) -> (usize, usize, usize, usize) {
+        let width = 320usize.min(self.width.saturating_sub(24));
+        let height = 300usize;
+        let x = self.width.saturating_sub(width) / 2;
+        let y = self.height.saturating_sub(TASKBAR_HEIGHT + height + 12);
+        (x, y, width.saturating_add(7), height.saturating_add(8))
+    }
+
+    fn context_menu_bounds(
+        &self,
+        position: (usize, usize),
+        kind: u8,
+    ) -> DamageRect {
+        let height = if kind == 2 || kind == 3 { 160 } else { 132 };
+        DamageRect {
+            x: position.0,
+            y: position.1,
+            width: 210,
+            height: height + 6,
+        }
+    }
+
+    fn notification_bounds(&self) -> (usize, usize, usize, usize) {
+        let width = 308usize.min(self.width.saturating_sub(24));
+        let height = 252usize.min(self.height.saturating_sub(TASKBAR_HEIGHT + 20));
+        let x = self.width.saturating_sub(width + 16);
+        let y = self.height.saturating_sub(TASKBAR_HEIGHT + height + 12);
+        (x, y, width.saturating_add(6), height.saturating_add(7))
+    }
+
+    fn draw_scene(&self, framebuffer: &mut Framebuffer, include_cursor: bool) {
         let (width, height) = framebuffer.dimensions();
         draw_wallpaper(framebuffer, width, height);
 
@@ -213,7 +795,9 @@ impl Desktop {
         if self.notification_open {
             self.draw_notifications(framebuffer);
         }
-        self.draw_cursor(framebuffer);
+        if include_cursor {
+            self.draw_cursor(framebuffer);
+        }
     }
 
     fn draw_top_status(&self, framebuffer: &mut Framebuffer) {
@@ -799,6 +1383,7 @@ impl Desktop {
         framebuffer.fill_rect(x + 4, y + 10, 5, 8, 0x7595f5);
     }
 
+
     pub(super) fn snapshot(&self) -> DesktopSnapshot {
         let open_windows = self.windows.iter().filter(|window| window.open).count();
         let minimized_windows = self
@@ -814,6 +1399,24 @@ impl Desktop {
 
         DesktopSnapshot {
             start_menu_open: self.menu_open,
+            context_menu_open: self.context_menu_open,
+            context_menu_position: (self.context_menu_x, self.context_menu_y),
+            context_menu_kind: self.context_menu_kind,
+            active_window: self.active_window,
+            windows: core::array::from_fn(|index| {
+                let window = self.windows[index];
+                WindowSnapshot {
+                    app: window.app,
+                    x: window.x,
+                    y: window.y,
+                    width: window.width,
+                    height: window.height,
+                    z: window.z,
+                    open: window.open,
+                    minimized: window.minimized,
+                    maximized: window.maximized,
+                }
+            }),
             open_windows,
             minimized_windows,
             terminal_len: self.terminal_len,
@@ -823,7 +1426,15 @@ impl Desktop {
             top_window_size: top.map(|window| (window.width, window.height)),
             top_window_maximized: top.map(|window| window.maximized),
             notification_open: self.notification_open,
+            notification_len: self.notifications.len(),
+            notification_unread: self.notifications.unread_count(),
             file_operations: self.file_operations,
+            current_directory: self.current_directory,
+            selected_entry: self.selected_entry,
+            file_preview: self.file_preview,
+            file_name_editing: self.file_name_editing,
+            file_name_len: self.file_name_len,
+            clock: self.clock,
             turkish_input_chars: self.turkish_input_chars,
         }
     }
@@ -1529,6 +2140,16 @@ impl Desktop {
     }
 
     fn raise_window(&mut self, index: usize) {
+        let already_front = self.active_window == Some(index)
+            && self.windows[index].open
+            && !self.windows[index].minimized
+            && !self.windows.iter().enumerate().any(|(other, window)| {
+                other != index && window.open && !window.minimized && window.z > self.windows[index].z
+            });
+        if already_front {
+            return;
+        }
+
         let z = self.next_z();
         self.windows[index].z = z;
         self.windows[index].minimized = false;

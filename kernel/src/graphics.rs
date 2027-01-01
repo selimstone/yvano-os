@@ -42,7 +42,7 @@ impl Framebuffer {
         order: PixelOrder,
     ) -> Option<Self> {
         if base.is_null()
-            || (base as usize) % core::mem::align_of::<u32>() != 0
+            || !(base as usize).is_multiple_of(core::mem::align_of::<u32>())
             || width == 0
             || height == 0
             || stride < width

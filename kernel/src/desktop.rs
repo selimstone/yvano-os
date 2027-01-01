@@ -104,7 +104,7 @@ impl Desktop {
             active_window: None,
             terminal_buffer: [0; 64],
             terminal_len: 0,
-            terminal_output: "Type help for available commands.",
+            terminal_output: "Komutlar için yardim yazın.",
             terminal_commands: 0,
         }
     }
@@ -171,13 +171,18 @@ impl Desktop {
         let dock_width = 4 * 56 + 3 * 12 + 24;
         let dock_x = self.width.saturating_sub(dock_width) / 2;
         let dock_y = self.height.saturating_sub(TASKBAR_HEIGHT - 4);
-        framebuffer.fill_rect(0, self.height.saturating_sub(48), self.width, 48, 0x080808);
-        framebuffer.fill_rect(dock_x, dock_y, dock_width, 58, 0x171717);
-        framebuffer.fill_rect(dock_x, dock_y, dock_width, 1, 0x303030);
+        // Layered graphite desktop shelf with a subtle blue top edge.
+        framebuffer.fill_rect(0, self.height.saturating_sub(18), self.width, 18, 0x101722);
+        framebuffer.fill_rect(0, self.height.saturating_sub(18), self.width, 1, 0x28384d);
+        framebuffer.fill_rect(dock_x + 4, dock_y + 5, dock_width, 58, 0x0b1018);
+        framebuffer.fill_rect(dock_x, dock_y, dock_width, 58, 0x202a38);
+        framebuffer.fill_rect(dock_x + 1, dock_y + 1, dock_width - 2, 1, 0x46556a);
+        framebuffer.fill_rect(dock_x + 1, dock_y + 56, dock_width - 2, 1, 0x111923);
 
-        // Launcher tile.
-        framebuffer.fill_rect(dock_x + 12, dock_y + 3, 52, 52, 0x83a33b);
-        framebuffer.draw_text(dock_x + 22, dock_y + 18, "Y", 0xffffff, 3);
+        // YVANO launcher tile.
+        framebuffer.fill_rect(dock_x + 12, dock_y + 3, 52, 52, 0x385d9c);
+        framebuffer.fill_rect(dock_x + 17, dock_y + 8, 42, 42, 0x5078ba);
+        framebuffer.draw_text(dock_x + 28, dock_y + 20, "Y", 0xffffff, 2);
 
         for slot in 0..MAX_WINDOWS {
             let app = app_for_slot(slot).unwrap();
@@ -199,31 +204,33 @@ impl Desktop {
         let menu_width = 320usize.min(self.width.saturating_sub(24));
         let menu_height = 244usize;
         let menu_x = self.width.saturating_sub(menu_width) / 2;
-        let menu_y = self
-            .height
-            .saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
-        framebuffer.fill_rect(menu_x + 5, menu_y + 6, menu_width, menu_height, 0x080808);
-        framebuffer.fill_rect(menu_x, menu_y, menu_width, menu_height, 0x202020);
-        framebuffer.fill_rect(menu_x, menu_y, menu_width, 1, 0x555555);
-        framebuffer.draw_text(menu_x + 22, menu_y + 18, "YVANO", 0xffffff, 3);
-        framebuffer.draw_text(menu_x + 22, menu_y + 52, "APPLICATIONS", 0xbcbcbc, 2);
-        framebuffer.fill_rect(menu_x + 20, menu_y + 76, menu_width - 40, 1, 0x494949);
-        self.draw_menu_item(framebuffer, menu_x, menu_y + 91, App::SystemInfo);
-        self.draw_menu_item(framebuffer, menu_x, menu_y + 137, App::Settings);
-        self.draw_menu_item(framebuffer, menu_x, menu_y + 183, App::Terminal);
+        let menu_y = self.height.saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
+        framebuffer.fill_rect(menu_x + 6, menu_y + 7, menu_width, menu_height, 0x070a10);
+        framebuffer.fill_rect(menu_x, menu_y, menu_width, menu_height, 0x202a38);
+        framebuffer.fill_rect(menu_x, menu_y, menu_width, 2, 0x6687bd);
+        framebuffer.fill_rect(menu_x + 1, menu_y + 2, menu_width - 2, menu_height - 3, 0x202a38);
+        framebuffer.draw_text(menu_x + 20, menu_y + 14, "YVANO OS", 0xf4f7fc, 2);
+        framebuffer.draw_text(menu_x + 20, menu_y + 42, "UYGULAMALAR", 0x9fb5d7, 1);
+        framebuffer.fill_rect(menu_x + 16, menu_y + 62, menu_width - 32, 1, 0x46556a);
+        framebuffer.fill_rect(menu_x + 14, menu_y + 70, menu_width - 28, 1, 0x2b394c);
+        self.draw_menu_item(framebuffer, menu_x, menu_y + 79, App::SystemInfo);
+        self.draw_menu_item(framebuffer, menu_x, menu_y + 125, App::Settings);
+        self.draw_menu_item(framebuffer, menu_x, menu_y + 171, App::Terminal);
+        framebuffer.fill_rect(menu_x + 16, menu_y + 226, menu_width - 32, 1, 0x46556a);
+        framebuffer.draw_text(menu_x + 20, menu_y + 232, "OTURUM  •  YVANO", 0xaab8cc, 1);
     }
 
     fn draw_context_menu(&self, framebuffer: &mut Framebuffer) {
         let x = self.context_menu_x;
         let y = self.context_menu_y;
-        framebuffer.fill_rect(x + 4, y + 5, 196, 126, 0x050505);
-        framebuffer.fill_rect(x, y, 196, 126, 0x242424);
-        framebuffer.fill_rect(x, y, 196, 1, 0x606060);
-        framebuffer.draw_text(x + 14, y + 12, "DESKTOP", 0xaaaaaa, 1);
-        framebuffer.fill_rect(x + 10, y + 32, 176, 1, 0x484848);
-        framebuffer.draw_text(x + 14, y + 44, "Refresh", 0xf0f0f0, 2);
-        framebuffer.draw_text(x + 14, y + 72, "System Information", 0xf0f0f0, 1);
-        framebuffer.draw_text(x + 14, y + 98, "Settings", 0xf0f0f0, 1);
+        framebuffer.fill_rect(x + 4, y + 5, 204, 132, 0x070a10);
+        framebuffer.fill_rect(x, y, 204, 132, 0x202a38);
+        framebuffer.fill_rect(x, y, 204, 2, 0x6687bd);
+        framebuffer.draw_text(x + 14, y + 11, "MASAÜSTÜ", 0xaec1df, 1);
+        framebuffer.fill_rect(x + 10, y + 30, 184, 1, 0x46556a);
+        framebuffer.draw_text(x + 14, y + 42, "Yenile", 0xf0f4fa, 2);
+        framebuffer.draw_text(x + 14, y + 70, "Sistem Bilgisi", 0xf0f4fa, 1);
+        framebuffer.draw_text(x + 14, y + 98, "Ayarlar", 0xf0f4fa, 1);
     }
 
     fn draw_menu_item(&self, framebuffer: &mut Framebuffer, menu_x: usize, y: usize, app: App) {
@@ -243,62 +250,66 @@ impl Desktop {
         framebuffer.fill_rect(x, y, w, 2, 0x777777);
         framebuffer.draw_text(x + 18, y + 16, window_title(window.app), 0xf0f4fa, 2);
 
-        let minimize_x = x + w.saturating_sub(66);
+        let minimize_x = x + w.saturating_sub(102);
+        let maximize_x = x + w.saturating_sub(68);
         let close_x = x + w.saturating_sub(34);
-        framebuffer.fill_rect(minimize_x, y + 10, 24, 22, 0x555555);
-        framebuffer.draw_text(minimize_x + 8, y + 18, "-", 0xffffff, 1);
-        framebuffer.fill_rect(close_x, y + 10, 24, 22, 0x9b3434);
-        framebuffer.draw_text(close_x + 8, y + 18, "X", 0xffffff, 1);
+        framebuffer.fill_rect(minimize_x, y + 10, 26, 22, 0x3b4657);
+        framebuffer.draw_text(minimize_x + 9, y + 17, "-", 0xe7edf7, 1);
+        framebuffer.fill_rect(maximize_x, y + 10, 26, 22, 0x3b4657);
+        framebuffer.fill_rect(maximize_x + 7, y + 15, 12, 11, 0xb9c9df);
+        framebuffer.fill_rect(maximize_x + 9, y + 17, 8, 7, 0x3b4657);
+        framebuffer.fill_rect(close_x, y + 10, 26, 22, 0x9c4652);
+        framebuffer.draw_text(close_x + 9, y + 17, "X", 0xffffff, 1);
 
         match window.app {
             App::SystemInfo => {
-                framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.2.0", 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.3.0", 0xe8eef8, 2);
                 if h >= 340 {
-                    framebuffer.draw_text(x + 22, y + 108, "KERNEL", 0x91a6c4, 2);
+                    framebuffer.draw_text(x + 22, y + 108, "ÇEKİRDEK", 0x91a6c4, 2);
                     framebuffer.draw_text(x + 22, y + 130, "RUST NO-STD X86-64 UEFI", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 172, "DISPLAY", 0x91a6c4, 2);
+                    framebuffer.draw_text(x + 22, y + 172, "EKRAN", 0x91a6c4, 2);
                     framebuffer.draw_text(x + 22, y + 194, "UEFI GOP FRAMEBUFFER", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 236, "INPUT", 0x91a6c4, 2);
-                    framebuffer.draw_text(x + 22, y + 258, "LEGACY PS2 POLLING", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 300, "STORAGE", 0x91a6c4, 2);
-                    framebuffer.draw_text(x + 22, y + 322, "NO KERNEL DISK DRIVER", 0xd6ad80, 2);
+                    framebuffer.draw_text(x + 22, y + 236, "GİRDİ", 0x91a6c4, 2);
+                    framebuffer.draw_text(x + 22, y + 258, "PS2 KLAVYE / FARE", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 300, "DEPOLAMA", 0x91a6c4, 2);
+                    framebuffer.draw_text(x + 22, y + 322, "ÇEKİRDEK DİSK SÜRÜCÜSÜ YOK", 0xd6ad80, 2);
                 } else {
-                    framebuffer.draw_text(x + 22, y + 100, "KERNEL: RUST NO_STD", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 124, "DISPLAY: UEFI GOP", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 148, "INPUT: PS2 POLLING", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 100, "ÇEKİRDEK: RUST NO_STD", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 124, "EKRAN: UEFI GOP", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 148, "GİRDİ: PS2 POLLING", 0xe8eef8, 2);
                     if h >= 210 {
-                        framebuffer.draw_text(x + 22, y + 172, "STORAGE: NO DRIVER", 0xd6ad80, 2);
+                        framebuffer.draw_text(x + 22, y + 172, "DEPOLAMA: SÜRÜCÜ YOK", 0xd6ad80, 2);
                     }
                 }
             }
             App::Settings => {
-                framebuffer.draw_text(x + 22, y + 70, "DISPLAY: UEFI GOP", 0xe8eef8, 2);
-                framebuffer.draw_text(x + 22, y + 104, "INPUT: PS2 POLLING", 0xe8eef8, 2);
-                framebuffer.draw_text(x + 22, y + 138, "THEME: GRAPHITE BLUE", 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 70, "EKRAN: UEFI GOP", 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 104, "GİRDİ: PS2 POLLING", 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 138, "TEMA: ANTRASİT MAVİ", 0xe8eef8, 2);
                 if h >= 240 {
                     framebuffer.draw_text(
                         x + 22,
                         y + 184,
-                        "HARDWARE SETTINGS ARE READ-ONLY",
+                        "DONANIM AYARLARI SALT OKUNUR",
                         0xd6ad80,
                         2,
                     );
                 }
             }
             App::Terminal => {
-                framebuffer.draw_text(x + 22, y + 64, "KERNEL BUILT-IN CONSOLE", 0x91a6c4, 2);
+                framebuffer.draw_text(x + 22, y + 64, "ÇEKİRDEK KONSOLU", 0x91a6c4, 2);
                 framebuffer.fill_rect(x + 18, y + 86, w.saturating_sub(36), 66, 0x111923);
                 framebuffer.draw_text(x + 28, y + 98, self.terminal_output, 0xb4c2d5, 2);
                 framebuffer.draw_text(x + 28, y + 128, ">", 0x7595f5, 2);
                 let text =
                     core::str::from_utf8(&self.terminal_buffer[..self.terminal_len]).unwrap_or("");
                 framebuffer.draw_text(x + 42, y + 128, text, 0xe8eef8, 2);
-                framebuffer.draw_text(x + 22, y + 164, "HELP CLEAR ABOUT STATUS", 0x91a6c4, 2);
+                framebuffer.draw_text(x + 22, y + 164, "YARDIM TEMİZLE HAKKINDA DURUM", 0x91a6c4, 2);
                 if h >= 230 {
                     framebuffer.draw_text(
                         x + 22,
                         y + 190,
-                        "NO SHELL OR FILESYSTEM COMMANDS",
+                        "KABUK VE DOSYA SİSTEMİ YOK",
                         0xd6ad80,
                         2,
                     );
@@ -640,17 +651,17 @@ impl Desktop {
         let command =
             core::str::from_utf8(&self.terminal_buffer[..self.terminal_len]).unwrap_or("");
         self.terminal_output = if command.eq_ignore_ascii_case("help") {
-            "help  clear  about  status"
+            "yardim  temizle  hakkinda  durum"
         } else if command.eq_ignore_ascii_case("clear") {
             ""
         } else if command.eq_ignore_ascii_case("about") {
-            "YVANO 0.2.0 | Rust x86_64 UEFI kernel"
+            "YVANO 0.3.0 | Rust x86_64 UEFI cekirdegi"
         } else if command.eq_ignore_ascii_case("status") {
-            "GOP + PS2 polling | no USB or disk driver"
+            "GOP + PS2 | USB veya disk surucusu yok"
         } else if command.is_empty() {
             ""
         } else {
-            "Unknown command. Type help."
+            "Bilinmeyen komut. yardim yazin."
         };
         self.terminal_len = 0;
         self.terminal_buffer.fill(0);
@@ -815,25 +826,25 @@ fn app_color(app: App) -> u32 {
 
 fn app_card_subtitle(app: App) -> &'static str {
     match app {
-        App::SystemInfo => "Kernel and device status",
-        App::Settings => "Current display and input",
-        App::Terminal => "Built-in kernel commands",
+        App::SystemInfo => "Çekirdek ve aygıt durumu",
+        App::Settings => "Ekran ve girdi durumu",
+        App::Terminal => "Yerleşik çekirdek komutları",
     }
 }
 
 fn menu_item_title(app: App) -> &'static str {
     match app {
-        App::SystemInfo => "SYSTEM INFO",
-        App::Settings => "SETTINGS",
-        App::Terminal => "TERMINAL",
+        App::SystemInfo => "SİSTEM BİLGİSİ",
+        App::Settings => "AYARLAR",
+        App::Terminal => "TERMİNAL",
     }
 }
 
 fn window_title(app: App) -> &'static str {
     match app {
-        App::SystemInfo => "SYSTEM INFORMATION",
-        App::Settings => "SETTINGS",
-        App::Terminal => "TERMINAL",
+        App::SystemInfo => "SİSTEM BİLGİSİ",
+        App::Settings => "AYARLAR",
+        App::Terminal => "TERMİNAL",
     }
 }
 

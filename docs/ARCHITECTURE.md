@@ -23,6 +23,10 @@ Kararlı temel, x86-64 için iki imajlı UEFI açılış zinciridir:
 
 Framebuffer, genel amaçlı RAM değil aygıt belleğidir. Kernel henüz kendi page table'larını veya PCI/GPU sürücüsünü kurmaz. Bu nedenle doğrudan erişim, firmware'in bıraktığı modun ve bellek eşlemesinin korunmasına bağlıdır. Bitmask ve BltOnly piksel biçimleri desteklenmez.
 
+## GDT ve IDT
+
+Kernel, ring-0 code/data segmentlerinden oluşan kendi GDT'sini yükler, CS/DS/ES/SS segmentlerini yeniler ve 256 girişli IDT kurar. Şimdilik tüm vektörler aynı fail-safe halt stub'ına gider; maskable interrupts kapalı kalır. Exception kodu/hata adresi çözümleme, PIC/APIC, timer ve gerçek IRQ handler'ları henüz yoktur. QEMU seri çıktısı kurulumun tamamlandığını doğrular. Ayrıntılar [INTERRUPTS.md](INTERRUPTS.md) içinde.
+
 ## Fiziksel bellek çerçeve ayırıcı
 
 0.2.0 geliştirme dalı, `ExitBootServices` sonrasında alınan son UEFI bellek haritasından yalnızca conventional memory bölgelerini toplar. İlk 1 MiB alanı atlar ve sabit kapasiteli bir bölge dizisinden 4 KiB fiziksel frame adresleri döndürür.

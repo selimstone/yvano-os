@@ -9,6 +9,7 @@
 //! milestones and are not claimed by this graphics preview.
 
 mod graphics;
+mod interrupts;
 mod memory;
 
 use graphics::{Framebuffer, PixelOrder};
@@ -41,6 +42,9 @@ fn main() -> Status {
     let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
+    serial_write(b"Installing GDT and IDT...\r\n");
+    unsafe { interrupts::initialize() };
+    serial_write(b"GDT/IDT initialization: PASS\r\n");
     serial_write(b"YVANO OS\r\n");
     serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");

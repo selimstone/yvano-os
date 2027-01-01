@@ -6,9 +6,10 @@
 use crate::graphics::Framebuffer;
 use crate::input::InputEvent;
 use crate::notifications::NotificationCenter;
+use crate::ramfs::{EntryKind, RamFs};
 
 const TASKBAR_HEIGHT: usize = 74;
-const MAX_WINDOWS: usize = 3;
+const MAX_WINDOWS: usize = 4;
 const WINDOW_HEADER: usize = 42;
 const MIN_WINDOW_WIDTH: usize = 240;
 const MIN_WINDOW_HEIGHT: usize = 170;
@@ -19,6 +20,7 @@ fn two_digits(value: u8) -> [u8; 2] {
 
 #[derive(Clone, Copy, PartialEq)]
 enum App {
+    Files,
     SystemInfo,
     Settings,
     Terminal,
@@ -98,6 +100,7 @@ pub(super) struct Desktop {
     context_menu_kind: u8,
     context_menu_window: Option<usize>,
     context_menu_app: Option<App>,
+    context_menu_file: Option<usize>,
     windows: [Window; MAX_WINDOWS],
     gesture: Option<WindowGesture>,
     active_window: Option<usize>,
@@ -108,6 +111,14 @@ pub(super) struct Desktop {
     clock: Option<crate::rtc::RtcTime>,
     notifications: NotificationCenter,
     notification_open: bool,
+    ramfs: RamFs,
+    current_directory: usize,
+    selected_entry: Option<usize>,
+    file_preview: Option<usize>,
+    file_name_editing: bool,
+    file_name_buffer: [u8; 32],
+    file_name_len: usize,
+    editing_entry: Option<usize>,
 }
 
 impl Desktop {
@@ -125,6 +136,7 @@ impl Desktop {
             context_menu_kind: 0,
             context_menu_window: None,
             context_menu_app: None,
+            context_menu_file: None,
             windows: [Window::EMPTY; MAX_WINDOWS],
             gesture: None,
             active_window: None,
@@ -139,6 +151,14 @@ impl Desktop {
                 center
             },
             notification_open: false,
+            ramfs: RamFs::new(),
+            current_directory: 0,
+            selected_entry: None,
+            file_preview: None,
+            file_name_editing: false,
+            file_name_buffer: [0; 32],
+            file_name_len: 0,
+            editing_entry: None,
         }
     }
 
@@ -200,6 +220,12 @@ impl Desktop {
         let color = app_color(app);
         framebuffer.fill_rect(x, y, 52, 52, color);
         match app {
+            App::Files => {
+                framebuffer.fill_rect(x + 8, y + 11, 36, 30, 0xe4b85d);
+                framebuffer.fill_rect(x + 11, y + 7, 17, 8, 0xf0cd7b);
+                framebuffer.fill_rect(x + 11, y + 18, 30, 20, 0xf5d58d);
+                framebuffer.fill_rect(x + 14, y + 22, 24, 12, 0xdcae51);
+            }
             App::SystemInfo => {
                 framebuffer.fill_rect(x + 11, y + 10, 30, 30, 0xf4f4f4);
                 framebuffer.fill_rect(x + 16, y + 15, 20, 20, 0x7597a8);
@@ -219,7 +245,7 @@ impl Desktop {
     }
 
     fn taskbar_app_x(&self, slot: usize) -> usize {
-        self.width / 2 - 110 + slot * 68
+        self.width / 2 - 144 + slot * 68
     }
 
     fn draw_taskbar(&self, framebuffer: &mut Framebuffer) {
@@ -287,7 +313,7 @@ impl Desktop {
         }
 
         // App-grid launcher.
-        let grid_x = self.width / 2 + 94;
+        let grid_x = self.width / 2 + 132;
         let grid_hover = self.cursor_x >= grid_x.saturating_sub(4)
             && self.cursor_x < grid_x + 56
             && self.cursor_y >= control_y.saturating_sub(3)
@@ -417,9 +443,84 @@ impl Desktop {
         framebuffer.draw_text(x + 18, y + panel_height - 25, "Tumunu temizle", 0x9fb5d7, 1);
     }
 
+    fn draw_file_manager(&self, framebuffer: &mut Framebuffer, window: &Window) {
+        let x = window.x;
+        let y = window.y;
+        let width = window.width;
+        let height = window.height;
+
+        framebuffer.fill_rect(x + 14, y + 52, width.saturating_sub(28), 40, 0x1b2635);
+        let button_y = y + 57;
+        framebuffer.fill_rect(x + 20, button_y, 116, 30, 0x344b70);
+        framebuffer.draw_text(x + 32, button_y + 10, "Yeni klasor", 0xf0f4fa, 1);
+        framebuffer.fill_rect(x + 144, button_y, 104, 30, 0x344b70);
+        framebuffer.draw_text(x + 155, button_y + 10, "Yeni dosya", 0xf0f4fa, 1);
+        framebuffer.fill_rect(width + x - 108, button_y, 88, 30, 0x2b394c);
+        framebuffer.draw_text(width + x - 91, button_y + 10, "Yukari", 0xb8c7dc, 1);
+
+        if self.file_name_editing {
+            framebuffer.fill_rect(x + 264, button_y, width.saturating_sub(390), 30, 0x101722);
+            let name = core::str::from_utf8(&self.file_name_buffer[..self.file_name_len]).unwrap_or("");
+            framebuffer.draw_text(x + 274, button_y + 10, name, 0xf0f4fa, 1);
+            framebuffer.draw_text(x + width.saturating_sub(126), button_y + 10, "ENTER", 0x9fb5d7, 1);
+        } else if let Some(entry) = self.file_preview {
+            framebuffer.draw_text(x + 22, y + 110, "DOSYA ICERIGI", 0x9fb5d7, 1);
+            framebuffer.fill_rect(x + 18, y + 132, width.saturating_sub(36), height.saturating_sub(154), 0x111923);
+            if let Some(content) = self.ramfs.content(entry) {
+                framebuffer.draw_text(x + 30, y + 148, content, 0xe8eef8, 1);
+            }
+            framebuffer.draw_text(x + 22, y + height.saturating_sub(38), "Listeye donmek icin Yukari", 0xaab8cc, 1);
+        } else {
+            framebuffer.draw_text(x + 22, y + 104, "AD", 0x91a6c4, 1);
+            framebuffer.draw_text(x + width.saturating_sub(150), y + 104, "TUR", 0x91a6c4, 1);
+            framebuffer.fill_rect(x + 18, y + 122, width.saturating_sub(36), 1, 0x46556a);
+
+            let count = self.ramfs.child_count(self.current_directory);
+            if count == 0 {
+                framebuffer.draw_text(x + 28, y + 148, "Bu klasor bos", 0xaab8cc, 1);
+            }
+
+            for row in 0..count.min(12) {
+                let Some(entry) = self.ramfs.child_at(self.current_directory, row) else {
+                    continue;
+                };
+                let row_y = y + 130 + row * 30;
+                if self.selected_entry == Some(entry) {
+                    framebuffer.fill_rect(x + 18, row_y, width.saturating_sub(36), 28, 0x2b3b52);
+                } else if self.cursor_x >= x + 18
+                    && self.cursor_x < x + width.saturating_sub(18)
+                    && self.cursor_y >= row_y
+                    && self.cursor_y < row_y + 28
+                {
+                    framebuffer.fill_rect(x + 18, row_y, width.saturating_sub(36), 28, 0x253347);
+                }
+
+                let is_directory = self.ramfs.kind(entry) == Some(EntryKind::Directory);
+                let icon_color = if is_directory { 0xe4b85d } else { 0x8da9cf };
+                framebuffer.fill_rect(x + 28, row_y + 7, 18, 14, icon_color);
+                if is_directory {
+                    framebuffer.fill_rect(x + 30, row_y + 4, 8, 4, 0xf0cd7b);
+                } else {
+                    framebuffer.fill_rect(x + 31, row_y + 10, 12, 1, 0x253347);
+                }
+
+                if let Some(name) = self.ramfs.name(entry) {
+                    framebuffer.draw_text(x + 56, row_y + 9, name, 0xe8eef8, 1);
+                }
+                framebuffer.draw_text(
+                    x + width.saturating_sub(150),
+                    row_y + 9,
+                    if is_directory { "Klasor" } else { "Dosya" },
+                    0xaab8cc,
+                    1,
+                );
+            }
+        }
+    }
+
     fn draw_start_menu(&self, framebuffer: &mut Framebuffer) {
         let menu_width = 320usize.min(self.width.saturating_sub(24));
-        let menu_height = 244usize;
+        let menu_height = 300usize;
         let menu_x = self.width.saturating_sub(menu_width) / 2;
         let menu_y = self
             .height
@@ -438,11 +539,12 @@ impl Desktop {
         framebuffer.draw_text(menu_x + 20, menu_y + 42, "UYGULAMALAR", 0x9fb5d7, 1);
         framebuffer.fill_rect(menu_x + 16, menu_y + 62, menu_width - 32, 1, 0x46556a);
         framebuffer.fill_rect(menu_x + 14, menu_y + 70, menu_width - 28, 1, 0x2b394c);
-        self.draw_menu_item(framebuffer, menu_x, menu_y + 79, App::SystemInfo);
-        self.draw_menu_item(framebuffer, menu_x, menu_y + 125, App::Settings);
-        self.draw_menu_item(framebuffer, menu_x, menu_y + 171, App::Terminal);
-        framebuffer.fill_rect(menu_x + 16, menu_y + 226, menu_width - 32, 1, 0x46556a);
-        framebuffer.draw_text(menu_x + 20, menu_y + 232, "OTURUM  •  YVANO", 0xaab8cc, 1);
+        self.draw_menu_item(framebuffer, menu_x, menu_y + 70, App::Files);
+        self.draw_menu_item(framebuffer, menu_x, menu_y + 118, App::SystemInfo);
+        self.draw_menu_item(framebuffer, menu_x, menu_y + 166, App::Settings);
+        self.draw_menu_item(framebuffer, menu_x, menu_y + 214, App::Terminal);
+        framebuffer.fill_rect(menu_x + 16, menu_y + 266, menu_width - 32, 1, 0x46556a);
+        framebuffer.draw_text(menu_x + 20, menu_y + 272, "OTURUM  •  YVANO", 0xaab8cc, 1);
     }
 
     fn draw_context_menu(&self, framebuffer: &mut Framebuffer) {
@@ -581,6 +683,7 @@ impl Desktop {
                     );
                 }
             }
+            App::Files => self.draw_file_manager(framebuffer, window),
             App::Terminal => {
                 framebuffer.draw_text(x + 22, y + 64, "ÇEKİRDEK KONSOLU", 0x91a6c4, 2);
                 framebuffer.fill_rect(x + 18, y + 86, w.saturating_sub(36), 66, 0x111923);
@@ -1269,15 +1372,17 @@ fn draw_ridge(
 
 fn app_for_slot(slot: usize) -> Option<App> {
     match slot {
-        0 => Some(App::SystemInfo),
-        1 => Some(App::Settings),
-        2 => Some(App::Terminal),
+        0 => Some(App::Files),
+        1 => Some(App::SystemInfo),
+        2 => Some(App::Settings),
+        3 => Some(App::Terminal),
         _ => None,
     }
 }
 
 fn app_color(app: App) -> u32 {
     match app {
+        App::Files => 0xe4b85d,
         App::SystemInfo => 0x4f9ed1,
         App::Settings => 0x56b58b,
         App::Terminal => 0xd94c58,
@@ -1286,6 +1391,7 @@ fn app_color(app: App) -> u32 {
 
 fn app_card_subtitle(app: App) -> &'static str {
     match app {
+        App::Files => "Dosyalar ve klasörler",
         App::SystemInfo => "Çekirdek ve aygıt durumu",
         App::Settings => "Ekran ve giriş durumu",
         App::Terminal => "Yerleşik çekirdek komutları",
@@ -1294,6 +1400,7 @@ fn app_card_subtitle(app: App) -> &'static str {
 
 fn menu_item_title(app: App) -> &'static str {
     match app {
+        App::Files => "DOSYA YÖNETİCİSİ",
         App::SystemInfo => "SİSTEM BİLGİSİ",
         App::Settings => "AYARLAR",
         App::Terminal => "TERMİNAL",
@@ -1302,6 +1409,7 @@ fn menu_item_title(app: App) -> &'static str {
 
 fn window_title(app: App) -> &'static str {
     match app {
+        App::Files => "DOSYA YÖNETİCİSİ",
         App::SystemInfo => "SİSTEM BİLGİSİ",
         App::Settings => "AYARLAR",
         App::Terminal => "TERMİNAL",

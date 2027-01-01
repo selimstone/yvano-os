@@ -112,16 +112,17 @@ function Get-TrustedMicrosoftUefiCa {
 
 $shimSignature = Get-AuthenticodeSignature -FilePath $Shim
 $shimCa = Get-TrustedMicrosoftUefiCa -SignerCertificate $shimSignature.SignerCertificate -ImageName "shim 16.1"
+$shimCaName = $null
+if ($shimCa -match "CN=([^,/]+)") { $shimCaName = $matches[1].Trim() }
+if (-not $shimCaName -or -not ($dbSubjects | Where-Object { $_ -like "*$shimCaName*" })) {
+    throw "shim'in seçilen imza CA'sı bu bilgisayarın UEFI db veritabanında bulunamadı. Firmware değiştirilmedi."
+}
 
 $mokManagerSignature = Get-AuthenticodeSignature -FilePath $MokManager
 $mokManagerCertificate = $mokManagerSignature.SignerCertificate
-if (-not $mokManagerCertificate) {
-    throw "MokManager imzası okunamadı. USB değiştirilmedi."
-}
+if (-not $mokManagerCertificate) { throw "MokManager imzası okunamadı. USB değiştirilmedi." }
 $mokManagerIssuer = [string]$mokManagerCertificate.Issuer
-if ($mokManagerIssuer -notlike "*Fedora Secure Boot CA*") {
-    throw "MokManager, shim'in Fedora üretici sertifikasıyla doğrulanamadı. USB değiştirilmedi."
-}
+if ($mokManagerIssuer -notlike "*Fedora Secure Boot CA*") { throw "MokManager, shim'in Fedora üretici sertifikasıyla doğrulanamadı. USB değiştirilmedi." }
 
 Write-Host "UEFI db güvenilir Microsoft CA kayıtları: $($trustedMicrosoftCas -join '; ')" -ForegroundColor Green
 Write-Host "shim imza sağlayıcısı: $shimCa" -ForegroundColor Green

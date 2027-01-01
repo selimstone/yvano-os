@@ -93,6 +93,8 @@ jobs:
           grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
           grep -F "Input mode: bounded PS/2 polling" build/qemu-serial.log
+          grep -F "Inter font atlas: READY" build/qemu-serial.log
+          grep -F "RTC time source: READY" build/qemu-serial.log
 
       - name: Boot YVANO in QEMU with 1024 MB RAM
         shell: bash

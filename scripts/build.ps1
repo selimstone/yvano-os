@@ -4,7 +4,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
 Write-Host "Building YVANO OS MVP 0.1.0..." -ForegroundColor Cyan
-cargo build --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
+cargo build --locked --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
 
 $EspBoot = Join-Path $Root "build\esp\EFI\BOOT"
 New-Item -ItemType Directory -Force $EspBoot | Out-Null

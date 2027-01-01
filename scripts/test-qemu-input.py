@@ -256,6 +256,9 @@ def main() -> int:
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "right"}}])
         time.sleep(0.2)
         qmp.screendump(screenshot_dir / "06-desktop-context-menu.png")
+        serial = wait_for_log(log_path, "Interaction dirty-region redraw: PASS")
+        if serial.count("Interaction dirty-region redraw: PASS") != 1:
+            raise RuntimeError("Click interaction should use one-shot dirty-region redraw")
         press_key(qmp, "esc")
 
         # Open System Information and Settings from their visible dock icons.
@@ -351,6 +354,9 @@ def main() -> int:
         final_serial = wait_for_log(log_path, "Cursor-only redraw: PASS")
         if final_serial.count("PS/2 mouse motion event: PASS") != 1:
             raise RuntimeError("Mouse motion logging repeated during desktop interaction")
+        final_serial = wait_for_log(log_path, "Interaction dirty-region redraw: PASS")
+        if final_serial.count("Interaction dirty-region redraw: PASS") != 1:
+            raise RuntimeError("Repeated click redraw diagnostics detected")
         print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
         return 0
     finally:

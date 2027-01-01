@@ -8,8 +8,8 @@ use core::arch::{asm, global_asm};
 
 static GDT: [u64; 3] = [
     0,
-    0x00AF_9A00_0000_FFFF, // Ring 0, 64-bit code.
-    0x00CF_9200_0000_FFFF, // Ring 0 data.
+    0x00AF_9B00_0000_FFFF, // Ring 0, 64-bit code; accessed bit is pre-set.
+    0x00CF_9300_0000_FFFF, // Ring 0 data; accessed bit is pre-set.
 ];
 
 #[repr(C, packed)]

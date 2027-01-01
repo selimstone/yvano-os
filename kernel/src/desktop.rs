@@ -11,6 +11,8 @@ const MAX_WINDOWS: usize = 3;
 const WINDOW_HEADER: usize = 42;
 const MIN_WINDOW_WIDTH: usize = 240;
 const MIN_WINDOW_HEIGHT: usize = 170;
+const CURSOR_WIDTH: usize = 9;
+const CURSOR_HEIGHT: usize = 18;
 
 #[derive(Clone, Copy, PartialEq)]
 enum App {
@@ -110,6 +112,31 @@ impl Desktop {
     }
 
     pub(super) fn draw(&self, framebuffer: &mut Framebuffer) {
+        self.draw_scene(framebuffer, true);
+    }
+
+    /// Restore only the old pointer footprint, then paint the pointer at its new
+    /// position. This avoids repainting the full-screen wallpaper for mouse moves.
+    pub(super) fn redraw_cursor(
+        &self,
+        framebuffer: &mut Framebuffer,
+        previous: (usize, usize),
+    ) {
+        framebuffer.set_clip(previous.0, previous.1, CURSOR_WIDTH, CURSOR_HEIGHT);
+        self.draw_scene(framebuffer, false);
+        framebuffer.clear_clip();
+        self.draw_cursor(framebuffer);
+    }
+
+    pub(super) fn cursor_position(&self) -> (usize, usize) {
+        (self.cursor_x, self.cursor_y)
+    }
+
+    pub(super) fn has_active_gesture(&self) -> bool {
+        self.gesture.is_some()
+    }
+
+    fn draw_scene(&self, framebuffer: &mut Framebuffer, include_cursor: bool) {
         let (width, height) = framebuffer.dimensions();
         draw_wallpaper(framebuffer, width, height);
 
@@ -136,7 +163,9 @@ impl Desktop {
         if self.context_menu_open {
             self.draw_context_menu(framebuffer);
         }
-        self.draw_cursor(framebuffer);
+        if include_cursor {
+            self.draw_cursor(framebuffer);
+        }
     }
 
     fn draw_top_status(&self, framebuffer: &mut Framebuffer) {

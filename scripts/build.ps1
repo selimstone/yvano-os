@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
-Write-Host "Building YVANO OS development branch mvp/0.2.0..." -ForegroundColor Cyan
+Write-Host "Building YVANO OS development branch mvp/0.3.0..." -ForegroundColor Cyan
 cargo build --locked --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
 
 $EspBoot = Join-Path $Root "build\esp\EFI\BOOT"

@@ -1,5 +1,15 @@
 # YVANO OS MVP — Derleme
 
+## MVP 0.3.0 dalını alma
+
+```powershell
+git clone https://github.com/selimstone/yvano-os.git
+cd yvano-os
+git checkout mvp/0.3.0
+```
+
+> Bu dal geliştirme aşamasındadır. Inter font rasterizasyonu, gerçek zamanlı saat, dosya sistemi ve dosya işlemleri henüz tamamlanmamıştır. Ayrıntı: [MVP 0.3.0 durum belgesi](docs/MVP-0.3.0-STATUS.md).
+
 ## Gereksinimler
 
 - Windows 11 x86-64

@@ -151,7 +151,7 @@ impl Desktop {
     }
 
     fn draw_top_status(&self, framebuffer: &mut Framebuffer) {
-        let label = "YVANO OS  -  DESKTOP";
+        let label = "YVANO OS  -  MASAÜSTÜ";
         let x = self.width.saturating_sub(label.len() * 12) / 2;
         framebuffer.draw_text(x, 9, label, 0xf0f0f0, 2);
     }
@@ -191,6 +191,11 @@ impl Desktop {
         framebuffer.fill_rect(dock_x + 1, dock_y + 56, dock_width - 2, 1, 0x111923);
 
         // YVANO launcher tile.
+        if (dock_x + 12..dock_x + 64).contains(&self.cursor_x)
+            && (dock_y + 3..dock_y + 55).contains(&self.cursor_y)
+        {
+            framebuffer.fill_rect(dock_x + 9, dock_y, 58, 58, 0x34465f);
+        }
         framebuffer.fill_rect(dock_x + 12, dock_y + 3, 52, 52, 0x385d9c);
         framebuffer.fill_rect(dock_x + 17, dock_y + 8, 42, 42, 0x5078ba);
         framebuffer.draw_text(dock_x + 28, dock_y + 20, "Y", 0xffffff, 2);
@@ -198,6 +203,11 @@ impl Desktop {
         for slot in 0..MAX_WINDOWS {
             let app = app_for_slot(slot).unwrap();
             let x = dock_x + 12 + (slot + 1) * 68;
+            if (x.saturating_sub(3)..x + 55).contains(&self.cursor_x)
+                && (dock_y..dock_y + 58).contains(&self.cursor_y)
+            {
+                framebuffer.fill_rect(x.saturating_sub(3), dock_y + 1, 58, 55, 0x34465f);
+            }
             self.draw_app_icon(framebuffer, x, dock_y + 3, app);
             if let Some(index) = self.window_index_for_app(app) {
                 let window = &self.windows[index];
@@ -279,7 +289,7 @@ impl Desktop {
                     framebuffer.draw_text(x + 22, y + 108, "ÇEKİRDEK", 0x91a6c4, 2);
                     framebuffer.draw_text(x + 22, y + 130, "RUST NO-STD X86-64 UEFI", 0xe8eef8, 2);
                     framebuffer.draw_text(x + 22, y + 172, "EKRAN", 0x91a6c4, 2);
-                    framebuffer.draw_text(x + 22, y + 194, "UEFI GOP FRAMEBUFFER", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 194, "UEFI GOP GÖRÜNTÜ BELLEĞİ", 0xe8eef8, 2);
                     framebuffer.draw_text(x + 22, y + 236, "GİRDİ", 0x91a6c4, 2);
                     framebuffer.draw_text(x + 22, y + 258, "PS2 KLAVYE / FARE", 0xe8eef8, 2);
                     framebuffer.draw_text(x + 22, y + 300, "DEPOLAMA", 0x91a6c4, 2);
@@ -473,8 +483,8 @@ impl Desktop {
 
     fn right_click(&mut self) {
         self.menu_open = false;
-        let menu_width = 196usize;
-        let menu_height = 126usize;
+        let menu_width = 204usize;
+        let menu_height = 132usize;
         self.context_menu_x = self.cursor_x.min(self.width.saturating_sub(menu_width));
         self.context_menu_y = self
             .cursor_y
@@ -489,7 +499,7 @@ impl Desktop {
         if self.context_menu_open {
             let menu_x = self.context_menu_x;
             let menu_y = self.context_menu_y;
-            if (menu_x..menu_x + 196).contains(&x) && (menu_y + 36..menu_y + 126).contains(&y) {
+            if (menu_x..menu_x + 204).contains(&x) && (menu_y + 36..menu_y + 132).contains(&y) {
                 if (menu_y + 36..menu_y + 68).contains(&y) {
                     self.context_menu_open = false;
                     return;
@@ -689,13 +699,21 @@ impl Desktop {
     fn execute_terminal_command(&mut self) {
         let command =
             core::str::from_utf8(&self.terminal_buffer[..self.terminal_len]).unwrap_or("");
-        self.terminal_output = if command.eq_ignore_ascii_case("help") {
+        self.terminal_output = if command.eq_ignore_ascii_case("yardim")
+            || command.eq_ignore_ascii_case("help")
+        {
             "yardim  temizle  hakkinda  durum"
-        } else if command.eq_ignore_ascii_case("clear") {
+        } else if command.eq_ignore_ascii_case("temizle")
+            || command.eq_ignore_ascii_case("clear")
+        {
             ""
-        } else if command.eq_ignore_ascii_case("about") {
+        } else if command.eq_ignore_ascii_case("hakkinda")
+            || command.eq_ignore_ascii_case("about")
+        {
             "YVANO 0.3.0 | Rust x86_64 UEFI cekirdegi"
-        } else if command.eq_ignore_ascii_case("status") {
+        } else if command.eq_ignore_ascii_case("durum")
+            || command.eq_ignore_ascii_case("status")
+        {
             "GOP + PS2 | USB veya disk surucusu yok"
         } else if command.is_empty() {
             ""
@@ -866,7 +884,7 @@ fn app_color(app: App) -> u32 {
 fn app_card_subtitle(app: App) -> &'static str {
     match app {
         App::SystemInfo => "Çekirdek ve aygıt durumu",
-        App::Settings => "Ekran ve girdi durumu",
+        App::Settings => "Ekran ve giriş durumu",
         App::Terminal => "Yerleşik çekirdek komutları",
     }
 }

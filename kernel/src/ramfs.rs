@@ -77,7 +77,9 @@ impl RamFs {
     pub(super) fn child_count(&self, parent: usize) -> usize {
         self.entries
             .iter()
-            .filter(|entry| entry.used && usize::from(entry.parent) == parent && parent != 0 || entry.used && usize::from(entry.parent) == parent && parent == 0 && entry.name_len > 0)
+            .enumerate()
+            .skip(1)
+            .filter(|(_, entry)| entry.used && usize::from(entry.parent) == parent)
             .count()
     }
 
@@ -158,17 +160,17 @@ impl RamFs {
         Some(index)
     }
 
-    pub(super) fn create_numbered_folder(&mut self) -> Option<usize> {
+    pub(super) fn create_numbered_folder(&mut self, parent: usize) -> Option<usize> {
         let number = self.next_folder_number;
         self.next_folder_number = self.next_folder_number.saturating_add(1);
         let mut name = [0u8; NAME_CAPACITY];
         let prefix = b"Yeni Klasor ";
         name[..prefix.len()].copy_from_slice(prefix);
-        let digits = decimal(number);
-        name[prefix.len()..prefix.len() + digits.len()].copy_from_slice(&digits);
-        let length = prefix.len() + digits.len();
+        let (digits, digit_count) = decimal(number);
+        name[prefix.len()..prefix.len() + digit_count].copy_from_slice(&digits[..digit_count]);
+        let length = prefix.len() + digit_count;
         let name = core::str::from_utf8(&name[..length]).ok()?;
-        self.create_directory(0, name)
+        self.create_directory(parent, name)
     }
 
     pub(super) fn rename(&mut self, index: usize, name: &str) -> bool {
@@ -216,15 +218,13 @@ impl RamFs {
         let available = NAME_CAPACITY.saturating_sub(prefix.len());
         let copy_len = source_name_len.min(available);
         name[prefix.len()..prefix.len() + copy_len].copy_from_slice(&source.name[..copy_len]);
-        let mut suffix = [0u8; 4];
-        let digits = decimal(number);
-        suffix[..digits.len()].copy_from_slice(&digits);
+        let (digits, digit_count) = decimal(number);
         let suffix_start = prefix.len() + copy_len;
-        if suffix_start + digits.len() > NAME_CAPACITY {
+        if suffix_start + digit_count > NAME_CAPACITY {
             return None;
         }
-        name[suffix_start..suffix_start + digits.len()].copy_from_slice(&digits);
-        let name_len = suffix_start + digits.len();
+        name[suffix_start..suffix_start + digit_count].copy_from_slice(&digits[..digit_count]);
+        let name_len = suffix_start + digit_count;
         let name = core::str::from_utf8(&name[..name_len]).ok()?;
         self.create_file(
             usize::from(source.parent),
@@ -273,12 +273,15 @@ fn name_bytes(name: &str) -> ([u8; NAME_CAPACITY], u8) {
     (bytes, name.len() as u8)
 }
 
-fn decimal(value: u8) -> [u8; 3] {
+fn decimal(value: u8) -> ([u8; 3], usize) {
     if value >= 100 {
-        [b'0' + value / 100, b'0' + (value / 10) % 10, b'0' + value % 10]
+        (
+            [b'0' + value / 100, b'0' + (value / 10) % 10, b'0' + value % 10],
+            3,
+        )
     } else if value >= 10 {
-        [b'0' + value / 10, b'0' + value % 10, 0]
+        ([b'0' + value / 10, b'0' + value % 10, 0], 2)
     } else {
-        [b'0' + value, 0, 0]
+        ([b'0' + value, 0, 0], 1)
     }
 }

@@ -181,7 +181,15 @@ impl Desktop {
 
         if before.start_menu_open != after.start_menu_open {
             let (x, y, width, height) = self.start_menu_bounds();
-            Self::push_damage(&mut damage, DamageRect { x, y, width, height });
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            );
         }
 
         if before.context_menu_open {
@@ -271,7 +279,8 @@ impl Desktop {
     }
 
     fn push_damage(damage: &mut [Option<DamageRect>; 20], rect: DamageRect) {
-        if rect.width == 0 || rect.height == 0 || damage.iter().flatten().any(|item| *item == rect) {
+        if rect.width == 0 || rect.height == 0 || damage.iter().flatten().any(|item| *item == rect)
+        {
             return;
         }
         if let Some(slot) = damage.iter_mut().find(|slot| slot.is_none()) {

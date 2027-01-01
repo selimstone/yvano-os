@@ -3,44 +3,84 @@
 
 //! Minimal YVANO kernel entry point.
 //!
-//! The MVP kernel is delivered as a small UEFI PE/COFF image. The bootloader
-//! loads this image from the EFI system partition and starts it as a child
-//! image. The kernel prints its banner, exits UEFI boot services, and halts.
+//! The current development milestone captures UEFI GOP metadata before
+//! ExitBootServices, then draws directly to the mapped framebuffer without
+//! calling UEFI services. Native device drivers and input handling are later
+//! milestones and are not claimed by this graphics preview.
 
-use uefi::prelude::*;
+mod graphics;
+
+use graphics::{Framebuffer, PixelOrder};
+use uefi::{
+    boot,
+    prelude::*,
+    proto::console::gop::{GraphicsOutput, PixelFormat},
+};
 
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
 
-    // This is the last screen output: UEFI console services are unavailable
-    // after ExitBootServices succeeds.
+    // Capture the framebuffer pointer and mode while UEFI Boot Services exist.
+    let mut framebuffer = capture_framebuffer();
+
     uefi::println!("");
     uefi::println!("YVANO OS");
-    uefi::println!("Minimal Operating System");
     uefi::println!("Kernel successfully started.");
-    uefi::println!("MVP Version 0.1.0");
-    uefi::println!("");
-    uefi::println!("Leaving UEFI boot services...");
+    uefi::println!("Capturing UEFI GOP framebuffer...");
+    if framebuffer.is_some() {
+        uefi::println!("Framebuffer available. Leaving UEFI boot services...");
+    } else {
+        uefi::println!("Direct framebuffer unavailable; serial diagnostics remain active.");
+    }
 
-    // SAFETY: This image is the OS kernel entry point. It intentionally takes
-    // ownership of the machine from UEFI and does not call boot services again.
-    let _memory_map = unsafe { uefi::boot::exit_boot_services(None) };
+    // SAFETY: The kernel takes ownership of the machine. All UEFI protocol
+    // handles and borrowed protocol data are dropped by capture_framebuffer.
+    let _memory_map = unsafe { boot::exit_boot_services(None) };
 
     serial_initialize();
-    serial_write(b"YVANO OS\r\n");
-    serial_write(b"Minimal Operating System\r\n");
-    serial_write(b"Kernel successfully started.\r\n");
-    serial_write(b"MVP Version 0.1.0\r\n");
+    serial_write(b"YVANO OS 0.2.0 graphics milestone\r\n");
+    serial_write(b"UEFI Boot Services exited.\r\n");
 
-    // The MVP has no scheduler yet. Keep the CPU in a low-power halt loop.
+    if let Some(ref mut fb) = framebuffer {
+        graphics::draw_desktop(fb);
+        serial_write(b"GOP framebuffer desktop preview drawn.\r\n");
+    } else {
+        serial_write(b"GOP framebuffer unavailable or unsupported.\r\n");
+    }
+
+    // The kernel still has no scheduler or native input drivers. Keep the CPU
+    // halted until those independent subsystems are implemented.
     loop {
-        // SAFETY: HLT is valid at this privilege level and the kernel owns the
-        // machine after ExitBootServices.
+        // SAFETY: HLT is valid at this privilege level after ExitBootServices.
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack));
         }
     }
+}
+
+fn capture_framebuffer() -> Option<Framebuffer> {
+    let handle = boot::get_handle_for_protocol::<GraphicsOutput>().ok()?;
+    let mut gop = boot::open_protocol_exclusive::<GraphicsOutput>(handle).ok()?;
+    let mode = gop.current_mode_info();
+    let (width, height) = mode.resolution();
+    let stride = mode.stride();
+
+    let order = match mode.pixel_format() {
+        PixelFormat::Rgb => PixelOrder::Rgb,
+        PixelFormat::Bgr => PixelOrder::Bgr,
+        PixelFormat::Bitmask | PixelFormat::BltOnly => return None,
+    };
+
+    let mut firmware_framebuffer = gop.frame_buffer();
+    let base = firmware_framebuffer.as_mut_ptr();
+    let size = firmware_framebuffer.size();
+    drop(firmware_framebuffer);
+    drop(gop);
+
+    // SAFETY: GOP supplied the device framebuffer address and byte length.
+    // The drawing module validates the dimensions and every pixel access.
+    unsafe { Framebuffer::from_raw(base, size, width, height, stride, order) }
 }
 
 fn serial_initialize() {

@@ -655,48 +655,56 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
         framebuffer,
         width,
         height,
-        [h * 58 / 100,
+        [
+            h * 58 / 100,
             h * 57 / 100,
             h * 62 / 100,
             h * 59 / 100,
             h * 61 / 100,
-            h * 56 / 100],
+            h * 56 / 100,
+        ],
         0x292929,
     );
     draw_ridge(
         framebuffer,
         width,
         height,
-        [h * 68 / 100,
+        [
+            h * 68 / 100,
             h * 65 / 100,
             h * 70 / 100,
             h * 66 / 100,
             h * 68 / 100,
-            h * 64 / 100],
+            h * 64 / 100,
+        ],
         0x202020,
     );
     draw_ridge(
         framebuffer,
         width,
         height,
-        [h * 82 / 100,
+        [
+            h * 82 / 100,
             h * 78 / 100,
             h * 85 / 100,
             h * 81 / 100,
             h * 75 / 100,
-            h * 76 / 100],
+            h * 76 / 100,
+        ],
         0x111111,
     );
     draw_ridge(
         framebuffer,
         width,
         height,
-        [h * 86 / 100,
+        [
+            h * 86 / 100,
             h * 84 / 100,
             h * 88 / 100,
             h * 85 / 100,
             h * 79 / 100,
-            h * 78 / 100],
+            h * 78 / 100,
+        ],
         0x050505,
     );
 }
@@ -721,7 +729,7 @@ fn draw_ridge(
             start + (end - start).saturating_mul(remainder) / width
         } else {
             start.saturating_sub(start - end).saturating_add(
-                (start - end).saturating_mul(width.saturating_sub(remainder)) / width
+                (start - end).saturating_mul(width.saturating_sub(remainder)) / width,
             )
         }
         .min(height.saturating_sub(1));
@@ -740,9 +748,9 @@ fn app_for_slot(slot: usize) -> Option<App> {
 
 fn app_color(app: App) -> u32 {
     match app {
-        App::SystemInfo => 0x7595f5,
-        App::Settings => 0x4f789e,
-        App::Terminal => 0x527f89,
+        App::SystemInfo => 0x4f9ed1,
+        App::Settings => 0x56b58b,
+        App::Terminal => 0xd94c58,
     }
 }
 

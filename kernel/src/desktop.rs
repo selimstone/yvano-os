@@ -89,6 +89,9 @@ pub(super) struct Desktop {
     context_menu_open: bool,
     context_menu_x: usize,
     context_menu_y: usize,
+    context_menu_kind: u8,
+    context_menu_window: Option<usize>,
+    context_menu_app: Option<App>,
     windows: [Window; MAX_WINDOWS],
     gesture: Option<WindowGesture>,
     active_window: Option<usize>,
@@ -110,6 +113,9 @@ impl Desktop {
             context_menu_open: false,
             context_menu_x: 0,
             context_menu_y: 0,
+            context_menu_kind: 0,
+            context_menu_window: None,
+            context_menu_app: None,
             windows: [Window::EMPTY; MAX_WINDOWS],
             gesture: None,
             active_window: None,
@@ -252,14 +258,35 @@ impl Desktop {
     fn draw_context_menu(&self, framebuffer: &mut Framebuffer) {
         let x = self.context_menu_x;
         let y = self.context_menu_y;
-        framebuffer.fill_rect(x + 4, y + 5, 204, 132, 0x070a10);
-        framebuffer.fill_rect(x, y, 204, 132, 0x202a38);
+        let height = if self.context_menu_kind == 2 { 160 } else { 132 };
+        framebuffer.fill_rect(x + 4, y + 5, 204, height, 0x070a10);
+        framebuffer.fill_rect(x, y, 204, height, 0x202a38);
         framebuffer.fill_rect(x, y, 204, 2, 0x6687bd);
-        framebuffer.draw_text(x + 14, y + 11, "MASAÜSTÜ", 0xaec1df, 1);
+        let heading = match self.context_menu_kind {
+            1 => "ALT PANEL",
+            2 => "PENCERE",
+            _ => "MASAÜSTÜ",
+        };
+        framebuffer.draw_text(x + 14, y + 11, heading, 0xaec1df, 1);
         framebuffer.fill_rect(x + 10, y + 30, 184, 1, 0x46556a);
-        framebuffer.draw_text(x + 14, y + 42, "Yenile", 0xf0f4fa, 2);
-        framebuffer.draw_text(x + 14, y + 70, "Sistem Bilgisi", 0xf0f4fa, 1);
-        framebuffer.draw_text(x + 14, y + 98, "Ayarlar", 0xf0f4fa, 1);
+        match self.context_menu_kind {
+            1 => {
+                framebuffer.draw_text(x + 14, y + 42, "Aç", 0xf0f4fa, 2);
+                framebuffer.draw_text(x + 14, y + 70, "Küçült", 0xf0f4fa, 2);
+                framebuffer.draw_text(x + 14, y + 98, "Kapat", 0xf0f4fa, 2);
+            }
+            2 => {
+                framebuffer.draw_text(x + 14, y + 38, "Öne getir", 0xf0f4fa, 2);
+                framebuffer.draw_text(x + 14, y + 66, "Küçült", 0xf0f4fa, 2);
+                framebuffer.draw_text(x + 14, y + 94, "Büyüt / geri yükle", 0xf0f4fa, 1);
+                framebuffer.draw_text(x + 14, y + 122, "Kapat", 0xf0f4fa, 2);
+            }
+            _ => {
+                framebuffer.draw_text(x + 14, y + 42, "Yenile", 0xf0f4fa, 2);
+                framebuffer.draw_text(x + 14, y + 70, "Sistem Bilgisi", 0xf0f4fa, 1);
+                framebuffer.draw_text(x + 14, y + 98, "Ayarlar", 0xf0f4fa, 1);
+            }
+        }
     }
 
     fn draw_menu_item(&self, framebuffer: &mut Framebuffer, menu_x: usize, y: usize, app: App) {
@@ -503,14 +530,41 @@ impl Desktop {
 
     fn right_click(&mut self) {
         self.menu_open = false;
-        let menu_width = 204usize;
-        let menu_height = 132usize;
-        self.context_menu_x = self.cursor_x.min(self.width.saturating_sub(menu_width));
-        self.context_menu_y = self
-            .cursor_y
-            .min(self.height.saturating_sub(TASKBAR_HEIGHT + menu_height));
-        self.context_menu_open = true;
         self.gesture = None;
+        self.context_menu_window = None;
+        self.context_menu_app = None;
+
+        let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
+        if self.cursor_y >= taskbar_y {
+            let dock_width = 4 * 56 + 3 * 12 + 24;
+            let dock_x = self.width.saturating_sub(dock_width) / 2;
+            if (dock_x..dock_x + dock_width).contains(&self.cursor_x) {
+                let slot = self.cursor_x.saturating_sub(dock_x + 12) / 68;
+                if slot > 0 {
+                    self.context_menu_app = app_for_slot(slot - 1);
+                }
+            }
+            self.context_menu_kind = 1;
+        } else {
+            let hit = self.windows.iter().enumerate()
+                .filter(|(_, window)| window.open && !window.minimized
+                    && self.cursor_x >= window.x && self.cursor_x < window.x + window.width
+                    && self.cursor_y >= window.y && self.cursor_y < window.y + window.height)
+                .max_by_key(|(_, window)| window.z).map(|(index, _)| index);
+            if let Some(index) = hit {
+                self.context_menu_kind = 2;
+                self.context_menu_window = Some(index);
+            } else {
+                self.context_menu_kind = 0;
+            }
+        }
+
+        let menu_height = if self.context_menu_kind == 2 { 160 } else { 132 };
+        self.context_menu_x = self.cursor_x.min(self.width.saturating_sub(204));
+        self.context_menu_y = self.cursor_y.min(
+            self.height.saturating_sub(TASKBAR_HEIGHT + menu_height)
+        );
+        self.context_menu_open = true;
     }
 
     fn left_click(&mut self) {
@@ -519,18 +573,73 @@ impl Desktop {
         if self.context_menu_open {
             let menu_x = self.context_menu_x;
             let menu_y = self.context_menu_y;
-            if (menu_x..menu_x + 204).contains(&x) && (menu_y + 36..menu_y + 132).contains(&y) {
-                if (menu_y + 36..menu_y + 68).contains(&y) {
-                    self.context_menu_open = false;
-                    return;
-                }
-                let app = if y < menu_y + 96 {
-                    Some(App::SystemInfo)
-                } else {
-                    Some(App::Settings)
-                };
-                if let Some(app) = app {
-                    self.open_app(app);
+            let height = if self.context_menu_kind == 2 { 160 } else { 132 };
+            if (menu_x..menu_x + 204).contains(&x)
+                && (menu_y + 34..menu_y + height).contains(&y)
+            {
+                let row = y.saturating_sub(menu_y + 34) / 28;
+                match self.context_menu_kind {
+                    1 => {
+                        if let Some(app) = self.context_menu_app {
+                            if row == 0 {
+                                self.open_app(app);
+                            } else if let Some(index) = self.window_index_for_app(app) {
+                                if row == 1 {
+                                    self.windows[index].minimized = true;
+                                    self.refresh_active_window();
+                                } else if row == 2 {
+                                    self.windows[index].open = false;
+                                    self.refresh_active_window();
+                                }
+                            }
+                        } else if row == 0 {
+                            self.menu_open = true;
+                        }
+                    }
+                    2 => {
+                        if let Some(index) = self.context_menu_window {
+                            if self.windows[index].open {
+                                match row {
+                                    0 => self.raise_window(index),
+                                    1 => {
+                                        self.windows[index].minimized = true;
+                                        self.refresh_active_window();
+                                    }
+                                    2 => {
+                                        let window = self.windows[index];
+                                        if window.maximized {
+                                            self.windows[index].x = window.restore_x;
+                                            self.windows[index].y = window.restore_y;
+                                            self.windows[index].width = window.restore_width;
+                                            self.windows[index].height = window.restore_height;
+                                            self.windows[index].maximized = false;
+                                        } else {
+                                            self.windows[index].restore_x = window.x;
+                                            self.windows[index].restore_y = window.y;
+                                            self.windows[index].restore_width = window.width;
+                                            self.windows[index].restore_height = window.height;
+                                            self.windows[index].x = 16;
+                                            self.windows[index].y = 44;
+                                            self.windows[index].width = self.width.saturating_sub(32);
+                                            self.windows[index].height = self.height.saturating_sub(TASKBAR_HEIGHT + 52);
+                                            self.windows[index].maximized = true;
+                                        }
+                                    }
+                                    3 => {
+                                        self.windows[index].open = false;
+                                        self.refresh_active_window();
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                    _ => match row {
+                        0 => {}
+                        1 => self.open_app(App::SystemInfo),
+                        2 => self.open_app(App::Settings),
+                        _ => {}
+                    },
                 }
                 self.context_menu_open = false;
                 return;

@@ -791,7 +791,6 @@ impl Desktop {
         }
     }
 
-
     fn redraw_window_shadow_gaps(&self, framebuffer: &mut Framebuffer, window: WindowSnapshot) {
         // draw_window paints an opaque body plus a lower-right shadow. The
         // top-right and bottom-left corners of its bounding box are transparent;

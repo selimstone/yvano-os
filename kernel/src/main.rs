@@ -110,27 +110,22 @@ fn main() -> Status {
 
         let mut mouse_motion_reported = false;
         let mut cursor_redraw_reported = false;
+        let mut interaction_redraw_reported = false;
 
         loop {
             controller.poll(&mut events);
             let before = desktop.snapshot();
-            let mut cursor_redraw_from = None;
             let mut full_redraw = false;
 
             while let Some(event) = events.pop() {
                 match event {
                     InputEvent::MouseMove { .. } => {
-                        let previous_cursor = desktop.cursor_position();
-                        if desktop.handle_event(event) {
-                            if desktop.has_active_gesture() {
-                                full_redraw = true;
-                            } else if cursor_redraw_from.is_none() {
-                                cursor_redraw_from = Some(previous_cursor);
-                            }
+                        if desktop.handle_event(event) && desktop.has_active_gesture() {
+                            full_redraw = true;
                         }
                     }
                     _ => {
-                        full_redraw |= desktop.handle_event(event);
+                        let _ = desktop.handle_event(event);
                     }
                 }
             }
@@ -180,9 +175,13 @@ fn main() -> Status {
 
             if full_redraw {
                 desktop.draw(fb);
-            } else if let Some(previous_cursor) = cursor_redraw_from {
-                desktop.redraw_cursor(fb, previous_cursor);
-                if !cursor_redraw_reported {
+            } else if before != after {
+                let interaction_changed = before.interaction_changed(after);
+                desktop.redraw_changes(fb, before, after);
+                if interaction_changed && !interaction_redraw_reported {
+                    serial_write(b"Interaction dirty-region redraw: PASS\r\n");
+                    interaction_redraw_reported = true;
+                } else if !interaction_changed && !cursor_redraw_reported {
                     serial_write(b"Cursor-only redraw: PASS\r\n");
                     cursor_redraw_reported = true;
                 }

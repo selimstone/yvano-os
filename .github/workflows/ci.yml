@@ -46,31 +46,38 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y shim-signed sbsigntool
+          sudo apt-get install -y rpm2cpio cpio sbsigntool
+
+          # Pin the Fedora shim 16.1-7 RPM by SHA-256. Version 16.1
+          # exports the shim loader protocol through the system table,
+          # so YVANO's second-stage can load its signed kernel via UEFI.
+          SHIM_RPM_URL="https://kojipkgs.fedoraproject.org/packages/shim/16.1/7/x86_64/shim-x64-16.1-7.x86_64.rpm"
+          SHIM_RPM_SHA256="0a119f3488e5da27ca55c1864ee8e131afa5ecf27689385ba09b805eb00dd608"
+          curl --fail --location --retry 3 "$SHIM_RPM_URL" -o build/shim-x64-16.1-7.x86_64.rpm
+          echo "$SHIM_RPM_SHA256  build/shim-x64-16.1-7.x86_64.rpm" | sha256sum --check -
+          test "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' build/shim-x64-16.1-7.x86_64.rpm)" = "16.1-7"
+
+          mkdir -p build/shim-extract
+          (
+            cd build/shim-extract
+            rpm2cpio ../shim-x64-16.1-7.x86_64.rpm | cpio --extract --make-directories --no-absolute-filenames
+          )
+
+          SHIM="build/shim-extract/boot/efi/EFI/BOOT/BOOTX64.EFI"
+          MOK_MANAGER="build/shim-extract/boot/efi/EFI/fedora/mmx64.efi"
+          test -s "$SHIM"
+          test -s "$MOK_MANAGER"
 
           SECURE_ESP=build/secure-boot/EFI/BOOT
           mkdir -p "$SECURE_ESP"
 
-          SHIM=""
-          for candidate in \
-            /usr/lib/shim/shimx64.efi.signed.latest \
-            /usr/lib/shim/shimx64.efi.signed \
-            /usr/lib/shim/shimx64.efi; do
-            if [ -s "$candidate" ]; then
-              SHIM="$candidate"
-              break
-            fi
-          done
-          test -n "$SHIM"
-          test -s /usr/lib/shim/mmx64.efi
-
-          # Ubuntu's shim is the Microsoft-trusted first stage. YVANO's
-          # second stage and kernel are signed locally with the owner's MOK.
           sbverify --list "$SHIM" | tee build/shim-signature.txt
           grep -Eq 'Microsoft Corporation UEFI CA 2011|Microsoft UEFI CA 2023' build/shim-signature.txt
+          sbverify --list "$MOK_MANAGER" | tee build/mokmanager-signature.txt
+          grep -Eq 'Microsoft Corporation UEFI CA 2011|Microsoft UEFI CA 2023' build/mokmanager-signature.txt
 
           cp "$SHIM" "$SECURE_ESP/BOOTX64.EFI"
-          cp /usr/lib/shim/mmx64.efi "$SECURE_ESP/mmx64.efi"
+          cp "$MOK_MANAGER" "$SECURE_ESP/mmx64.efi"
           cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi build/yvano-bootloader-sbat.efi
           cp target/x86_64-unknown-uefi/release/yvano-kernel.efi build/yvano-kernel-sbat.efi
 
@@ -94,7 +101,10 @@ jobs:
           sbsign --key build/ci-mok.key --cert build/ci-mok.crt \
             --output build/ci-signed-grubx64.efi "$SECURE_ESP/grubx64.efi"
           sbverify --cert build/ci-mok.crt build/ci-signed-grubx64.efi
-          echo "Secure Boot media template and PE signing smoke test: PASS"
+          sbsign --key build/ci-mok.key --cert build/ci-mok.crt \
+            --output build/ci-signed-kernel.efi "$SECURE_ESP/YVANO.EFI"
+          sbverify --cert build/ci-mok.crt build/ci-signed-kernel.efi
+          echo "Secure Boot shim 16.1, SBAT and both YVANO PE signatures: PASS"
 
       - name: Install QEMU and OVMF
         run: |

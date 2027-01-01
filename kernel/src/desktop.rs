@@ -550,7 +550,7 @@ impl Desktop {
     fn draw_context_menu(&self, framebuffer: &mut Framebuffer) {
         let x = self.context_menu_x;
         let y = self.context_menu_y;
-        let height = if self.context_menu_kind == 2 {
+        let height = if self.context_menu_kind == 2 || self.context_menu_kind == 3 {
             160
         } else {
             132
@@ -561,6 +561,7 @@ impl Desktop {
         let heading = match self.context_menu_kind {
             1 => "ALT PANEL",
             2 => "PENCERE",
+            3 => "DOSYA",
             _ => "MASAÜSTÜ",
         };
         framebuffer.draw_text(x + 14, y + 11, heading, 0xaec1df, 1);
@@ -576,6 +577,12 @@ impl Desktop {
                 framebuffer.draw_text(x + 14, y + 66, "Küçült", 0xf0f4fa, 2);
                 framebuffer.draw_text(x + 14, y + 94, "Büyüt / geri yükle", 0xf0f4fa, 1);
                 framebuffer.draw_text(x + 14, y + 122, "Kapat", 0xf0f4fa, 2);
+            }
+            3 => {
+                framebuffer.draw_text(x + 14, y + 38, "Aç", 0xf0f4fa, 2);
+                framebuffer.draw_text(x + 14, y + 66, "Kopyala", 0xf0f4fa, 2);
+                framebuffer.draw_text(x + 14, y + 94, "Yeniden adlandır", 0xf0f4fa, 1);
+                framebuffer.draw_text(x + 14, y + 122, "Sil", 0xf0f4fa, 2);
             }
             _ => {
                 framebuffer.draw_text(x + 14, y + 42, "Yenile", 0xf0f4fa, 2);
@@ -703,7 +710,7 @@ impl Desktop {
                     framebuffer.draw_text(
                         x + 22,
                         y + 190,
-                        "KABUK VE DOSYA SİSTEMİ YOK",
+                        "KABUK VE RAM DOSYA SİSTEMİ",
                         0xd6ad80,
                         2,
                     );
@@ -830,6 +837,36 @@ impl Desktop {
                     self.context_menu_open = false;
                     return true;
                 }
+                if self.file_name_editing && self.file_manager_is_active() {
+                    if !extended && scancode == 0x0E {
+                        if self.file_name_len > 0 {
+                            self.file_name_len -= 1;
+                            while self.file_name_len > 0
+                                && self.file_name_buffer[self.file_name_len] & 0xC0 == 0x80
+                            {
+                                self.file_name_len -= 1;
+                            }
+                            self.file_name_buffer[self.file_name_len..].fill(0);
+                        }
+                        return true;
+                    }
+                    if !extended && scancode == 0x1C {
+                        self.commit_file_rename();
+                        return true;
+                    }
+                    if let Some(character) = character
+                        && !character.is_control()
+                    {
+                        let mut encoded = [0u8; 4];
+                        let bytes = character.encode_utf8(&mut encoded).as_bytes();
+                        let end = self.file_name_len + bytes.len();
+                        if end <= self.file_name_buffer.len() {
+                            self.file_name_buffer[self.file_name_len..end].copy_from_slice(bytes);
+                            self.file_name_len = end;
+                        }
+                    }
+                    return true;
+                }
                 if !self.terminal_is_active() {
                     return false;
                 }
@@ -871,6 +908,7 @@ impl Desktop {
         self.gesture = None;
         self.context_menu_window = None;
         self.context_menu_app = None;
+        self.context_menu_file = None;
 
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if self.cursor_y >= taskbar_y {
@@ -898,14 +936,26 @@ impl Desktop {
                 .max_by_key(|(_, window)| window.z)
                 .map(|(index, _)| index);
             if let Some(index) = hit {
-                self.context_menu_kind = 2;
                 self.context_menu_window = Some(index);
+                let window = self.windows[index];
+                let local_y = self.cursor_y.saturating_sub(window.y);
+                if window.app == App::Files && local_y >= 130 && self.file_preview.is_none() {
+                    let row = local_y.saturating_sub(130) / 30;
+                    if let Some(entry) = self.ramfs.child_at(self.current_directory, row) {
+                        self.context_menu_kind = 3;
+                        self.context_menu_file = Some(entry);
+                    } else {
+                        self.context_menu_kind = 2;
+                    }
+                } else {
+                    self.context_menu_kind = 2;
+                }
             } else {
                 self.context_menu_kind = 0;
             }
         }
 
-        let menu_height = if self.context_menu_kind == 2 {
+        let menu_height = if self.context_menu_kind == 2 || self.context_menu_kind == 3 {
             160
         } else {
             132
@@ -1013,6 +1063,39 @@ impl Desktop {
                             }
                         }
                     }
+                    3 => {
+                        if let Some(entry) = self.context_menu_file {
+                            match row {
+                                0 => {
+                                    if self.ramfs.is_directory(entry) {
+                                        self.current_directory = entry;
+                                        self.file_preview = None;
+                                        self.selected_entry = None;
+                                    } else {
+                                        self.file_preview = Some(entry);
+                                        self.selected_entry = Some(entry);
+                                    }
+                                }
+                                1 => {
+                                    if let Some(copy) = self.ramfs.copy_file(entry) {
+                                        self.selected_entry = Some(copy);
+                                    }
+                                }
+                                2 => {
+                                    self.editing_entry = Some(entry);
+                                    self.file_name_buffer.fill(0);
+                                    self.file_name_len = 0;
+                                    self.file_name_editing = true;
+                                }
+                                3 => {
+                                    let _ = self.ramfs.delete(entry);
+                                    self.selected_entry = None;
+                                    self.file_preview = None;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     _ => match row {
                         0 => {}
                         1 => self.open_app(App::SystemInfo),
@@ -1021,9 +1104,11 @@ impl Desktop {
                     },
                 }
                 self.context_menu_open = false;
+                self.context_menu_file = None;
                 return;
             }
             self.context_menu_open = false;
+            self.context_menu_file = None;
         }
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if y >= taskbar_y {
@@ -1047,7 +1132,7 @@ impl Desktop {
                 }
             }
 
-            let grid_x = self.width / 2 + 94;
+            let grid_x = self.width / 2 + 132;
             if (grid_x..grid_x + 52).contains(&x) {
                 self.menu_open = !self.menu_open;
             }
@@ -1056,17 +1141,19 @@ impl Desktop {
 
         if self.menu_open {
             let menu_width = 320usize.min(self.width.saturating_sub(24));
-            let menu_height = 244usize;
+            let menu_height = 300usize;
             let menu_x = self.width.saturating_sub(menu_width) / 2;
             let menu_y = self
                 .height
                 .saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
             if (menu_x..menu_x + menu_width).contains(&x) {
-                let app = if (menu_y + 84..menu_y + 130).contains(&y) {
+                let app = if (menu_y + 70..menu_y + 118).contains(&y) {
+                    Some(App::Files)
+                } else if (menu_y + 118..menu_y + 166).contains(&y) {
                     Some(App::SystemInfo)
-                } else if (menu_y + 130..menu_y + 176).contains(&y) {
+                } else if (menu_y + 166..menu_y + 214).contains(&y) {
                     Some(App::Settings)
-                } else if (menu_y + 176..menu_y + 222).contains(&y) {
+                } else if (menu_y + 214..menu_y + 262).contains(&y) {
                     Some(App::Terminal)
                 } else {
                     None
@@ -1153,6 +1240,11 @@ impl Desktop {
                 self.gesture = Some(WindowGesture::Resize { index });
                 return;
             }
+            if window.app == App::Files && local_y >= WINDOW_HEADER {
+                self.handle_file_manager_click(local_x, local_y, window.width);
+                self.gesture = None;
+                return;
+            }
             if local_y < WINDOW_HEADER {
                 self.gesture = Some(WindowGesture::Move {
                     index,
@@ -1207,6 +1299,96 @@ impl Desktop {
         self.active_window = Some(index);
     }
 
+    fn handle_file_manager_click(
+        &mut self,
+        local_x: usize,
+        local_y: usize,
+        window_width: usize,
+    ) {
+        if self.file_name_editing {
+            if (window_width.saturating_sub(126)..window_width.saturating_sub(20))
+                .contains(&local_x)
+                && (57..88).contains(&local_y)
+            {
+                self.commit_file_rename();
+            }
+            return;
+        }
+
+        if let Some(entry) = self.file_preview {
+            if (window_width.saturating_sub(108)..window_width.saturating_sub(20))
+                .contains(&local_x)
+                && (57..88).contains(&local_y)
+            {
+                self.file_preview = None;
+                if let Some(parent) = self.ramfs.parent(entry) {
+                    self.current_directory = parent;
+                }
+            }
+            return;
+        }
+
+        if (20..136).contains(&local_x) && (57..88).contains(&local_y) {
+            if let Some(entry) = self.ramfs.create_numbered_folder(self.current_directory) {
+                self.selected_entry = Some(entry);
+            }
+            return;
+        }
+        if (144..248).contains(&local_x) && (57..88).contains(&local_y) {
+            if let Some(entry) = self.ramfs.create_numbered_file(self.current_directory) {
+                self.selected_entry = Some(entry);
+            }
+            return;
+        }
+        if (window_width.saturating_sub(108)..window_width.saturating_sub(20))
+            .contains(&local_x)
+            && (57..88).contains(&local_y)
+        {
+            if let Some(parent) = self.ramfs.parent(self.current_directory) {
+                self.current_directory = parent;
+                self.selected_entry = None;
+            }
+            return;
+        }
+
+        if local_y >= 130 {
+            let row = local_y.saturating_sub(130) / 30;
+            if let Some(entry) = self.ramfs.child_at(self.current_directory, row) {
+                self.selected_entry = Some(entry);
+                if self.ramfs.is_directory(entry) {
+                    self.current_directory = entry;
+                    self.selected_entry = None;
+                } else {
+                    self.file_preview = Some(entry);
+                }
+            }
+        }
+    }
+
+    fn commit_file_rename(&mut self) {
+        if let Some(entry) = self.editing_entry
+            && let Ok(name) = core::str::from_utf8(&self.file_name_buffer[..self.file_name_len])
+            && self.ramfs.rename(entry, name)
+        {
+            self.selected_entry = Some(entry);
+        }
+
+        self.file_name_editing = false;
+        self.editing_entry = None;
+        self.file_name_buffer.fill(0);
+        self.file_name_len = 0;
+    }
+
+    fn file_manager_is_active(&self) -> bool {
+        self.active_window
+            .map(|index| {
+                self.windows[index].open
+                    && !self.windows[index].minimized
+                    && self.windows[index].app == App::Files
+            })
+            .unwrap_or(false)
+    }
+
     fn execute_terminal_command(&mut self) {
         let command =
             core::str::from_utf8(&self.terminal_buffer[..self.terminal_len]).unwrap_or("");
@@ -1220,7 +1402,7 @@ impl Desktop {
         {
             "YVANO 0.3.0 | Rust x86_64 UEFI cekirdegi"
         } else if command.eq_ignore_ascii_case("durum") || command.eq_ignore_ascii_case("status") {
-            "GOP + PS2 | USB veya disk surucusu yok"
+            "GOP + PS2 | RAM dosya sistemi"
         } else if command.is_empty() {
             ""
         } else {

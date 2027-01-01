@@ -152,7 +152,7 @@ fn main() -> Status {
                 });
             }
             if after.file_operations > before.file_operations {
-                serial_write(b"File Manager filesystem mutation: PASS\\r\\n");
+                serial_write(b"File Manager filesystem mutation: PASS\r\n");
             }
             if !before.start_menu_open && after.start_menu_open {
                 serial_write(b"Desktop Start menu click: PASS\r\n");

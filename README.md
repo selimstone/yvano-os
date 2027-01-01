@@ -36,10 +36,13 @@ Bu henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları
 
 ## Secure Boot ve fiziksel cihaz testi
 
-MVP 0.3.0'un `BOOTX64.EFI` önyükleyicisi ve `YVANO.EFI` kernel imajı şu an imzalanmamıştır. PowerShell `Get-AuthenticodeSignature` kontrolü her iki dosya için de `NotSigned` döndürmüştür. Bu sonuç tek başına belirli bir firmware'in davranışını kanıtlamaz; ancak Secure Boot açıkken UEFI firmware'in imzasız önyükleyiciyi reddetmesi ve önyükleyicinin imzasız kernel imajını `LoadImage` sırasında başlatamaması beklenen bir uyumluluk engelidir.
+Standart `build.ps1` çıktısındaki YVANO bootloader ve kernel imzasız geliştirme imajlarıdır; Secure Boot açık bir bilgisayarda doğrudan başlatılmamalıdır. Secure Boot medyası için Microsoft tarafından imzalanmış Fedora shim 16.1-7 ilk aşama olarak kullanılır. Shim'in MOK Manager'ı Fedora Secure Boot CA ile imzalıdır. YVANO bootloader (`grubx64.efi`) ve kernel (`YVANO.EFI`) ise geliştirici bilgisayarında oluşturulan yerel MOK sertifikasıyla ayrı ayrı imzalanır.
 
-**Güvenli test politikası:** Secure Boot kapatılmayacak, firmware anahtarları (PK/KEK/db/dbx) değiştirilmeyecek, Windows Boot Manager veya dahili EFI System Partition'a dokunulmayacaktır. Secure Boot uyumlu, doğrulanabilir bir imza zinciri hazırlanıp QEMU/OVMF üzerinde test edilene kadar fiziksel cihazda YVANO başlatma denemesi yapılmamalıdır. Ayrıntılar: [Secure Boot durumu ve güvenli yol](docs/SECURE-BOOT.md).
+CI, Secure Boot açık OVMF/QEMU ortamında shim → imzalı YVANO bootloader → imzalı kernel zincirini test eder. CI anahtarı yalnızca izole sanal makinede kullanılır; indirilebilir Secure Boot şablonuna veya depoya eklenmez. Gerçek bilgisayarda hazırlık için [USB kurulum yönergesini](docs/INSTALLATION.md) ve [Secure Boot teknik notunu](docs/SECURE-BOOT.md) izleyin.
 
+**Güvenlik sınırları:** Secure Boot kapatılmaz; PK/KEK/db/dbx platform güven veritabanları değiştirilmez; Windows Boot Manager veya dahili EFI System Partition'a dokunulmaz. MOK Manager'da kullanıcı tarafından onaylanan kayıt yalnızca shim'in MOK listesine YVANO sertifikasını ekler; bu işlem platform PK/KEK/db/dbx anahtarlarını değiştirmez. Özel imza anahtarı bilgisayarda parola korumalı PFX olarak saklanır ve USB'ye kopyalanmaz.
+
+QEMU doğrulaması fiziksel Acer klavye/touchpad uyumluluğunu kanıtlamaz. Mevcut girdi yolu PS/2 polling'dir; USB HID sürücüsü henüz yoktur.
 
 
 Windows PowerShell'de depo kökünden:

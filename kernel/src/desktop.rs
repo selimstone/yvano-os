@@ -113,11 +113,12 @@ impl Desktop {
         framebuffer.draw_text(width.saturating_sub(164), 20, "UEFI GOP | PS2", 0x9aacc5, 1);
 
         framebuffer.draw_text(36, 76, "YOUR WORKSPACE", 0xe8eef8, 2);
-        framebuffer.draw_text(36, 101, "A GRAPHITE KERNEL DESKTOP", 0x91a6c4, 1);
+        framebuffer.draw_text(36, 101, "A GRAPHITE KERNEL DESKTOP", 0x91a6c4, 2);
 
         for slot in 0..MAX_WINDOWS {
             self.draw_app_card(framebuffer, slot);
         }
+        self.draw_session_panel(framebuffer);
 
         let mut drawn = [false; MAX_WINDOWS];
         for _ in 0..MAX_WINDOWS {
@@ -148,14 +149,53 @@ impl Desktop {
         let step = (self.height.saturating_sub(190) / 3).clamp(64, 98);
         let x = 32;
         let y = 110 + slot * step;
-        let width = 238;
+        let width = 320;
         let height = 64;
         framebuffer.fill_rect(x + 3, y + 4, width, height, 0x0c121a);
         framebuffer.fill_rect(x, y, width, height, 0x1d2a3a);
         framebuffer.fill_rect(x, y, 3, height, app_color(app));
         self.draw_app_icon(framebuffer, x + 16, y + 12, app);
-        framebuffer.draw_text(x + 74, y + 20, app_card_title(app), 0xe8eef8, 1);
-        framebuffer.draw_text(x + 74, y + 39, app_card_subtitle(app), 0x91a6c4, 1);
+        framebuffer.draw_text(x + 74, y + 17, app_card_title(app), 0xe8eef8, 2);
+        framebuffer.draw_text(x + 74, y + 42, app_card_subtitle(app), 0x91a6c4, 1);
+    }
+
+    fn draw_session_panel(&self, framebuffer: &mut Framebuffer) {
+        if self.width < 1024 || self.height < 500 {
+            return;
+        }
+        let x = 380;
+        let y = 110;
+        let width = self.width.saturating_sub(x + 32);
+        let height = 252;
+        framebuffer.fill_rect(x + 4, y + 5, width, height, 0x0c121a);
+        framebuffer.fill_rect(x, y, width, height, 0x1b2838);
+        framebuffer.fill_rect(x, y, 4, height, 0x7595f5);
+        framebuffer.draw_text(x + 24, y + 20, "SESSION OVERVIEW", 0xe8eef8, 2);
+        framebuffer.draw_text(x + 24, y + 49, "BUILT-IN COMPONENT STATUS", 0x91a6c4, 1);
+
+        let column_gap = 12;
+        let column_width = width.saturating_sub(48 + 2 * column_gap) / 3;
+        let labels = ["GRAPHICS", "INPUT", "STORAGE"];
+        let values = ["UEFI GOP READY", "PS/2 POLLING", "NO DRIVER"];
+        let details = [
+            "Framebuffer rendering",
+            "Keyboard and mouse path",
+            "No block device mounted",
+        ];
+        for (column, ((label, value), detail)) in labels
+            .iter()
+            .zip(values.iter())
+            .zip(details.iter())
+            .enumerate()
+        {
+            let card_x = x + 24 + column * (column_width + column_gap);
+            let card_y = y + 84;
+            framebuffer.fill_rect(card_x, card_y, column_width, 132, 0x243449);
+            framebuffer.fill_rect(card_x, card_y, column_width, 2, 0x405a78);
+            framebuffer.draw_text(card_x + 14, card_y + 18, label, 0x91a6c4, 1);
+            framebuffer.draw_text(card_x + 14, card_y + 46, value, 0xe8eef8, 2);
+            framebuffer.draw_text(card_x + 14, card_y + 88, detail, 0x91a6c4, 1);
+        }
     }
 
     fn draw_app_icon(&self, framebuffer: &mut Framebuffer, x: usize, y: usize, app: App) {
@@ -184,10 +224,10 @@ impl Desktop {
         let y = self.height.saturating_sub(TASKBAR_HEIGHT);
         framebuffer.fill_rect(0, y, self.width, TASKBAR_HEIGHT, 0x1a2431);
         framebuffer.fill_rect(0, y, self.width, 1, 0x3a4b60);
-        framebuffer.fill_rect(12, y + 8, 96, 40, 0x344d70);
+        framebuffer.fill_rect(12, y + 8, 112, 40, 0x344d70);
         framebuffer.fill_rect(18, y + 14, 28, 28, 0x7595f5);
         framebuffer.draw_text(23, y + 23, "Y", 0xffffff, 2);
-        framebuffer.draw_text(54, y + 23, "START", 0xe8eef8, 1);
+        framebuffer.draw_text(54, y + 21, "START", 0xe8eef8, 2);
 
         for slot in 0..MAX_WINDOWS {
             let Some(index) = self.window_index_for_app(app_for_slot(slot).unwrap()) else {
@@ -205,7 +245,7 @@ impl Desktop {
                 40,
                 if active { 0x2b3d54 } else { 0x222f40 },
             );
-            framebuffer.draw_text(x + 9, y + 23, app_short_title(window.app), 0xe0e8f4, 1);
+            framebuffer.draw_text(x + 9, y + 21, app_short_title(window.app), 0xe0e8f4, 2);
             if active {
                 framebuffer.fill_rect(x + 8, y + 45, width.saturating_sub(16), 2, 0x7595f5);
             } else if window.minimized {
@@ -228,7 +268,7 @@ impl Desktop {
         framebuffer.fill_rect(12, menu_y, 264, 210, 0x202c3b);
         framebuffer.fill_rect(12, menu_y, 4, 210, 0x7595f5);
         framebuffer.draw_text(32, menu_y + 18, "YVANO", 0xe8eef8, 2);
-        framebuffer.draw_text(32, menu_y + 49, "APPLICATIONS", 0x91a6c4, 1);
+        framebuffer.draw_text(32, menu_y + 47, "APPLICATIONS", 0x91a6c4, 2);
         framebuffer.fill_rect(28, menu_y + 68, 226, 1, 0x3b4b60);
         self.draw_menu_item(framebuffer, menu_y + 84, App::SystemInfo);
         self.draw_menu_item(framebuffer, menu_y + 126, App::Settings);
@@ -237,7 +277,7 @@ impl Desktop {
 
     fn draw_menu_item(&self, framebuffer: &mut Framebuffer, y: usize, app: App) {
         self.draw_app_icon(framebuffer, 30, y, app);
-        framebuffer.draw_text(84, y + 8, app_card_title(app), 0xe8eef8, 1);
+        framebuffer.draw_text(84, y + 7, menu_item_title(app), 0xe8eef8, 2);
         framebuffer.draw_text(84, y + 27, app_card_subtitle(app), 0x91a6c4, 1);
     }
 
@@ -263,59 +303,59 @@ impl Desktop {
             App::SystemInfo => {
                 framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.2.0", 0xe8eef8, 2);
                 if h >= 340 {
-                    framebuffer.draw_text(x + 22, y + 112, "KERNEL", 0x91a6c4, 1);
+                    framebuffer.draw_text(x + 22, y + 108, "KERNEL", 0x91a6c4, 2);
                     framebuffer.draw_text(
                         x + 22,
-                        y + 132,
+                        y + 130,
                         "RUST NO_STD | x86_64 UEFI",
                         0xe8eef8,
-                        1,
+                        2,
                     );
-                    framebuffer.draw_text(x + 22, y + 174, "DISPLAY", 0x91a6c4, 1);
-                    framebuffer.draw_text(x + 22, y + 194, "UEFI GOP FRAMEBUFFER", 0xe8eef8, 1);
-                    framebuffer.draw_text(x + 22, y + 236, "INPUT", 0x91a6c4, 1);
-                    framebuffer.draw_text(x + 22, y + 256, "LEGACY PS/2 POLLING", 0xe8eef8, 1);
-                    framebuffer.draw_text(x + 22, y + 298, "STORAGE", 0x91a6c4, 1);
-                    framebuffer.draw_text(x + 22, y + 318, "NO KERNEL DISK DRIVER", 0xd6ad80, 1);
+                    framebuffer.draw_text(x + 22, y + 172, "DISPLAY", 0x91a6c4, 2);
+                    framebuffer.draw_text(x + 22, y + 194, "UEFI GOP FRAMEBUFFER", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 236, "INPUT", 0x91a6c4, 2);
+                    framebuffer.draw_text(x + 22, y + 258, "LEGACY PS/2 POLLING", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 300, "STORAGE", 0x91a6c4, 2);
+                    framebuffer.draw_text(x + 22, y + 322, "NO KERNEL DISK DRIVER", 0xd6ad80, 2);
                 } else {
-                    framebuffer.draw_text(x + 22, y + 100, "KERNEL: RUST NO_STD", 0xe8eef8, 1);
-                    framebuffer.draw_text(x + 22, y + 124, "DISPLAY: UEFI GOP", 0xe8eef8, 1);
-                    framebuffer.draw_text(x + 22, y + 148, "INPUT: PS/2 POLLING", 0xe8eef8, 1);
+                    framebuffer.draw_text(x + 22, y + 100, "KERNEL: RUST NO_STD", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 124, "DISPLAY: UEFI GOP", 0xe8eef8, 2);
+                    framebuffer.draw_text(x + 22, y + 148, "INPUT: PS/2 POLLING", 0xe8eef8, 2);
                     if h >= 210 {
-                        framebuffer.draw_text(x + 22, y + 172, "STORAGE: NO DRIVER", 0xd6ad80, 1);
+                        framebuffer.draw_text(x + 22, y + 172, "STORAGE: NO DRIVER", 0xd6ad80, 2);
                     }
                 }
             }
             App::Settings => {
-                framebuffer.draw_text(x + 22, y + 70, "DISPLAY: UEFI GOP", 0xe8eef8, 1);
-                framebuffer.draw_text(x + 22, y + 104, "INPUT: PS/2 POLLING", 0xe8eef8, 1);
-                framebuffer.draw_text(x + 22, y + 138, "THEME: GRAPHITE BLUE", 0xe8eef8, 1);
+                framebuffer.draw_text(x + 22, y + 70, "DISPLAY: UEFI GOP", 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 104, "INPUT: PS/2 POLLING", 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 138, "THEME: GRAPHITE BLUE", 0xe8eef8, 2);
                 if h >= 240 {
                     framebuffer.draw_text(
                         x + 22,
                         y + 184,
                         "HARDWARE SETTINGS ARE READ-ONLY",
                         0xd6ad80,
-                        1,
+                        2,
                     );
                 }
             }
             App::Terminal => {
-                framebuffer.draw_text(x + 22, y + 64, "KERNEL BUILT-IN CONSOLE", 0x91a6c4, 1);
+                framebuffer.draw_text(x + 22, y + 64, "KERNEL BUILT-IN CONSOLE", 0x91a6c4, 2);
                 framebuffer.fill_rect(x + 18, y + 86, w.saturating_sub(36), 66, 0x111923);
-                framebuffer.draw_text(x + 28, y + 98, self.terminal_output, 0xb4c2d5, 1);
-                framebuffer.draw_text(x + 28, y + 128, ">", 0x7595f5, 1);
+                framebuffer.draw_text(x + 28, y + 98, self.terminal_output, 0xb4c2d5, 2);
+                framebuffer.draw_text(x + 28, y + 128, ">", 0x7595f5, 2);
                 let text =
                     core::str::from_utf8(&self.terminal_buffer[..self.terminal_len]).unwrap_or("");
-                framebuffer.draw_text(x + 42, y + 128, text, 0xe8eef8, 1);
-                framebuffer.draw_text(x + 22, y + 164, "HELP CLEAR ABOUT STATUS", 0x91a6c4, 1);
+                framebuffer.draw_text(x + 42, y + 128, text, 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 164, "HELP CLEAR ABOUT STATUS", 0x91a6c4, 2);
                 if h >= 230 {
                     framebuffer.draw_text(
                         x + 22,
                         y + 190,
                         "NO SHELL OR FILESYSTEM COMMANDS",
                         0xd6ad80,
-                        1,
+                        2,
                     );
                 }
             }
@@ -333,10 +373,10 @@ impl Desktop {
     fn draw_cursor(&self, framebuffer: &mut Framebuffer) {
         let x = self.cursor_x;
         let y = self.cursor_y;
-        for row in 0..14 {
+        for row in 0..18 {
             framebuffer.fill_rect(x, y + row, 1 + row / 2, 1, 0xf4f7fc);
         }
-        framebuffer.fill_rect(x + 3, y + 8, 4, 7, 0x7595f5);
+        framebuffer.fill_rect(x + 4, y + 10, 5, 8, 0x7595f5);
     }
 
     pub(super) fn snapshot(&self) -> DesktopSnapshot {
@@ -448,7 +488,7 @@ impl Desktop {
                 }
                 if let Some(byte) = character
                     && (byte.is_ascii_graphic() || byte == b' ')
-                    && self.terminal_len < self.terminal_buffer.len()
+                    && self.terminal_len < 56
                 {
                     self.terminal_buffer[self.terminal_len] = byte;
                     self.terminal_len += 1;
@@ -709,6 +749,14 @@ fn app_card_subtitle(app: App) -> &'static str {
         App::SystemInfo => "Kernel and device status",
         App::Settings => "Current display and input",
         App::Terminal => "Built-in kernel commands",
+    }
+}
+
+fn menu_item_title(app: App) -> &'static str {
+    match app {
+        App::SystemInfo => "SYSTEM INFO",
+        App::Settings => "SETTINGS",
+        App::Terminal => "TERMINAL",
     }
 }
 

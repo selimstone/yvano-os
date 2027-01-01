@@ -10,8 +10,10 @@ from __future__ import annotations
 import json
 import re
 import socket
+import struct
 import sys
 import time
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -71,8 +73,72 @@ class QmpClient:
 
     def screendump(self, destination: Path) -> None:
         destination.parent.mkdir(parents=True, exist_ok=True)
-        self.command("screendump", {"filename": str(destination.resolve())})
+        ppm_path = destination.with_suffix(".ppm")
+        self.command("screendump", {"filename": str(ppm_path.resolve())})
         time.sleep(0.2)
+        ppm_to_png(ppm_path, destination)
+        ppm_path.unlink(missing_ok=True)
+
+
+def ppm_to_png(source: Path, destination: Path) -> None:
+    """Convert QEMU's raw PPM screendump to a standards-compliant PNG."""
+    data = source.read_bytes()
+    cursor = 0
+
+    def read_token() -> bytes:
+        nonlocal cursor
+        while cursor < len(data):
+            if data[cursor] in b" \t\r\n":
+                cursor += 1
+            elif data[cursor] == ord("#"):
+                newline = data.find(b"\n", cursor)
+                cursor = len(data) if newline < 0 else newline + 1
+            else:
+                break
+        start = cursor
+        while cursor < len(data) and data[cursor] not in b" \t\r\n#":
+            cursor += 1
+        if start == cursor:
+            raise ValueError("Invalid PPM header")
+        return data[start:cursor]
+
+    if read_token() != b"P6":
+        raise ValueError("QEMU screendump is not a binary PPM (P6)")
+    width = int(read_token())
+    height = int(read_token())
+    max_value = int(read_token())
+    if width <= 0 or height <= 0 or max_value != 255:
+        raise ValueError(f"Unsupported PPM dimensions or depth: {width}x{height}, {max_value}")
+
+    if data[cursor:cursor + 2] == b"\r\n":
+        cursor += 2
+    elif cursor < len(data) and data[cursor] in b" \t\r\n":
+        cursor += 1
+    pixels = data[cursor:]
+    expected_size = width * height * 3
+    if len(pixels) != expected_size:
+        raise ValueError(f"Invalid PPM pixel payload: expected {expected_size}, got {len(pixels)}")
+
+    scanlines = bytearray()
+    stride = width * 3
+    for row in range(height):
+        scanlines.append(0)
+        start = row * stride
+        scanlines.extend(pixels[start:start + stride])
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        block = kind + payload
+        return (
+            struct.pack(">I", len(payload))
+            + block
+            + struct.pack(">I", zlib.crc32(block) & 0xFFFFFFFF)
+        )
+
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(bytes(scanlines), level=6))
+    png += chunk(b"IEND", b"")
+    destination.write_bytes(png)
 
 
 def wait_for_log(log_path: Path, marker: str, timeout: float = 6.0) -> str:

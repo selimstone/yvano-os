@@ -2,7 +2,7 @@
 
 ## Implemented
 
-- GOP framebuffer desktop with a graphite/blue visual hierarchy, application cards, taskbar, Start menu, pointer, and distinct window surfaces.
+- GOP framebuffer desktop with a graphite/blue visual hierarchy, large application cards, a current graphics/input/storage status panel, taskbar, Start menu, pointer, and distinct window surfaces.
 - System Information and Settings information windows.
 - A bounded window manager with one instance per built-in app, focus/raise, title-bar movement, bottom-right resizing, minimizing, taskbar restore, and close.
 - PS/2 keyboard text entry in the terminal's fixed-size RAM buffer, including Backspace and Enter.
@@ -47,4 +47,4 @@ Acer compatibility, physical-device operation, file persistence, and the 0.2.0 d
 
 ## QEMU visual captures
 
-The CI interaction test uses the QMP `screendump` command to save the real guest framebuffer as PNG files: initial desktop, System Information, two open windows, Start menu, and Terminal command output. They are uploaded as the `yvano-os-0.2.0-qemu-desktop-screenshots` Actions artifact. These captures are for visual inspection of implemented screens only; they do not imply a File Manager or text editor exists.
+The CI interaction test uses the QMP `screendump` command, converts its raw PPM output to standards-compliant PNG, and saves the real guest framebuffer: initial desktop, System Information, two open windows, Start menu, and Terminal command output. They are uploaded as the `yvano-os-0.2.0-qemu-desktop-screenshots` Actions artifact. These captures are for visual inspection of implemented screens only; they do not imply a File Manager or text editor exists.

@@ -320,6 +320,7 @@ def main() -> int:
         move_to(maximize_x, maximize_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window maximize action: PASS")
+        move_to(width - 16 - 55, 44 + 20)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window restore-size action: PASS")
 

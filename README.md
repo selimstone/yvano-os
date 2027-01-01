@@ -22,6 +22,8 @@
 Bu aşama **etkileşimli masaüstü değildir**. Fare, klavye, pencere yöneticisi, USB sürücüleri ve kalıcı dosya sistemi henüz tamamlanmış değildir. Gerçek test ve CI sonuçları alınmadan bu özellikler destekleniyor olarak sunulmayacaktır.
 
 - [GOP Grafik Katmanı](docs/GRAPHICS.md)
+- [Donanım sürücüsü durumu](docs/DRIVERS.md)
+- [Dosya sistemi durumu](docs/FILESYSTEM.md)
 - [Mimari](docs/ARCHITECTURE.md)
 - [Geliştirme yol haritası](docs/ROADMAP.md)
 

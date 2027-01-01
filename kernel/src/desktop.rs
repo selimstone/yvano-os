@@ -1549,9 +1549,8 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
         let red = 7usize + progress / 24;
         let green = 13usize + progress / 7 + glow / 3;
         let blue = 25usize + progress / 3 + glow * 2;
-        let color = ((red.min(255) as u32) << 16)
-            | ((green.min(255) as u32) << 8)
-            | blue.min(255) as u32;
+        let color =
+            ((red.min(255) as u32) << 16) | ((green.min(255) as u32) << 8) | blue.min(255) as u32;
         framebuffer.fill_rect(0, y, width, 1, color);
     }
 

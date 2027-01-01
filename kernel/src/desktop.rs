@@ -253,16 +253,27 @@ impl Desktop {
             ];
             let clock_text = [hour[0], hour[1], b':', minute[0], minute[1]];
             let date_text = [
-                day[0], day[1], b'.', month[0], month[1], b'.', year[0], year[1], year[2],
-                year[3],
+                day[0], day[1], b'.', month[0], month[1], b'.', year[0], year[1], year[2], year[3],
             ];
             if let (Ok(clock_text), Ok(date_text)) = (
                 core::str::from_utf8(&clock_text),
                 core::str::from_utf8(&date_text),
             ) {
                 let clock_x = self.width.saturating_sub(100);
-                framebuffer.draw_text(clock_x, self.height.saturating_sub(47), clock_text, 0xf2f5fb, 2);
-                framebuffer.draw_text(clock_x, self.height.saturating_sub(24), date_text, 0xaab8cc, 1);
+                framebuffer.draw_text(
+                    clock_x,
+                    self.height.saturating_sub(47),
+                    clock_text,
+                    0xf2f5fb,
+                    2,
+                );
+                framebuffer.draw_text(
+                    clock_x,
+                    self.height.saturating_sub(24),
+                    date_text,
+                    0xaab8cc,
+                    1,
+                );
             }
         }
     }

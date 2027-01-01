@@ -49,13 +49,33 @@ fn main() -> Status {
     serial_write(b"MVP Version 0.1.0\r\n");
     serial_write(b"YVANO OS 0.2.0 interactive input milestone\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
-    serial_write(b"Conventional 4 KiB frames: ");
+    serial_write(b"Conventional memory regions: ");
+    serial_write_u64(frame_allocator.region_count() as u64);
+    serial_write(b"\r\n");
+    serial_write(b"Total conventional 4 KiB frames: ");
     serial_write_u64(frame_allocator.total_frames());
     serial_write(b"\r\n");
-    if frame_allocator.allocate_frame().is_some() {
-        serial_write(b"Physical frame allocator self-check: PASS\r\n");
+    serial_write(b"Available 4 KiB frames before self-check: ");
+    serial_write_u64(frame_allocator.available_frames());
+    serial_write(b"\r\n");
+
+    let first_frame = frame_allocator.allocate_frame();
+    let second_frame = frame_allocator.allocate_frame();
+    let allocator_ok = matches!(
+        (first_frame, second_frame),
+        (Some(first), Some(second))
+            if first != second
+                && first % memory::PAGE_SIZE_FOR_DIAGNOSTICS == 0
+                && second % memory::PAGE_SIZE_FOR_DIAGNOSTICS == 0
+    );
+    if allocator_ok
+        && frame_allocator.allocated_frames() == 2
+        && frame_allocator.available_frames() + frame_allocator.allocated_frames()
+            == frame_allocator.total_frames()
+    {
+        serial_write(b"Physical frame allocator self-check: PASS (alignment, uniqueness, accounting)\r\n");
     } else {
-        serial_write(b"Physical frame allocator self-check: NO FRAMES\r\n");
+        serial_write(b"Physical frame allocator self-check: FAIL\r\n");
     }
 
     let mut controller = Ps2Controller::new();

@@ -252,6 +252,13 @@ jobs:
           path: build/screenshots/
           if-no-files-found: ignore
 
+      - name: Upload Secure Boot media template
+        uses: actions/upload-artifact@v4
+        with:
+          name: yvano-os-0.3.0-secure-boot-template
+          path: build/secure-boot/
+          if-no-files-found: error
+
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -281,6 +288,26 @@ jobs:
       - name: Build using the documented PowerShell script
         shell: pwsh
         run: .\scripts\build.ps1
+
+      - name: Smoke-test Windows Authenticode signing for EFI files
+        shell: pwsh
+        run: |
+          $source = "build/esp/EFI/BOOT/BOOTX64.EFI"
+          $testFile = Join-Path $env:TEMP "yvano-authenticode-smoke.efi"
+          Copy-Item $source $testFile -Force
+          $cert = New-SelfSignedCertificate -Subject "CN=YVANO CI Authenticode Smoke Test" -CertStoreLocation "Cert:\CurrentUser\My" -Type CodeSigningCert -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyUsage DigitalSignature -KeyExportPolicy Exportable
+          try {
+            $signed = Set-AuthenticodeSignature -FilePath $testFile -Certificate $cert -HashAlgorithm SHA256
+            $verified = Get-AuthenticodeSignature -FilePath $testFile
+            if ($null -eq $verified.SignerCertificate -or $verified.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
+              throw "Windows could not read back the Authenticode signature from the EFI test image."
+            }
+            Write-Host "Windows EFI Authenticode signing smoke test: PASS ($($verified.Status))"
+          }
+          finally {
+            Remove-Item $testFile -Force -ErrorAction SilentlyContinue
+            Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Upload Windows UEFI media
         uses: actions/upload-artifact@v4

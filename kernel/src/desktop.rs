@@ -337,9 +337,14 @@ impl Desktop {
 
         // The fast path is valid only for the topmost window. Otherwise a
         // higher window could cover part of the moved window after repaint.
-        if before.windows.iter().enumerate().any(|(other_index, window)| {
-            other_index != index && window.visible() && window.z > old_window.z
-        }) {
+        if before
+            .windows
+            .iter()
+            .enumerate()
+            .any(|(other_index, window)| {
+                other_index != index && window.visible() && window.z > old_window.z
+            })
+        {
             return false;
         }
 

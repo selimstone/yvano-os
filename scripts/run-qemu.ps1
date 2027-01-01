@@ -1,6 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
+Set-Location $Root
 $Qemu = "C:\msys64\ucrt64\bin\qemu-system-x86_64.exe"
 $FirmwareDir = "C:\msys64\ucrt64\share\qemu"
 $Code = Join-Path $FirmwareDir "edk2-x86_64-code.fd"
@@ -21,7 +22,7 @@ $QemuArgs = @(
     "-drive", "if=pflash,format=raw,readonly=on,file=$Code",
     "-drive", "if=pflash,format=raw,file=$Vars",
     "-device", "qemu-xhci,id=xhci",
-    "-drive", "if=none,id=usbstick,format=raw,file=fat:rw:$Esp",
+    "-drive", "if=none,id=usbstick,format=raw,file=fat:rw:build/esp",
     "-device", "usb-storage,bus=xhci.0,drive=usbstick,bootindex=1",
     "-serial", "stdio",
     "-no-reboot"

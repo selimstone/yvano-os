@@ -59,8 +59,38 @@ enum WindowGesture {
 }
 
 #[derive(Clone, Copy, PartialEq)]
+struct WindowSnapshot {
+    app: App,
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+    z: u32,
+    open: bool,
+    minimized: bool,
+}
+
+impl WindowSnapshot {
+    fn visible(self) -> bool {
+        self.open && !self.minimized
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct DamageRect {
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+}
+
+#[derive(Clone, Copy, PartialEq)]
 pub(super) struct DesktopSnapshot {
     pub(super) start_menu_open: bool,
+    context_menu_open: bool,
+    context_menu_position: (usize, usize),
+    active_window: Option<usize>,
+    windows: [WindowSnapshot; MAX_WINDOWS],
     pub(super) open_windows: usize,
     pub(super) minimized_windows: usize,
     pub(super) terminal_len: usize,
@@ -68,6 +98,18 @@ pub(super) struct DesktopSnapshot {
     pub(super) cursor: (usize, usize),
     pub(super) top_window_position: Option<(usize, usize)>,
     pub(super) top_window_size: Option<(usize, usize)>,
+}
+
+impl DesktopSnapshot {
+    pub(super) fn interaction_changed(self, other: Self) -> bool {
+        self.start_menu_open != other.start_menu_open
+            || self.context_menu_open != other.context_menu_open
+            || self.context_menu_position != other.context_menu_position
+            || self.active_window != other.active_window
+            || self.windows != other.windows
+            || self.terminal_len != other.terminal_len
+            || self.terminal_commands != other.terminal_commands
+    }
 }
 
 pub(super) struct Desktop {
@@ -115,21 +157,143 @@ impl Desktop {
         self.draw_scene(framebuffer, true);
     }
 
-    /// Restore only the old pointer footprint, then paint the pointer at its new
-    /// position. This avoids repainting the full-screen wallpaper for mouse moves.
-    pub(super) fn redraw_cursor(&self, framebuffer: &mut Framebuffer, previous: (usize, usize)) {
-        framebuffer.set_clip(previous.0, previous.1, CURSOR_WIDTH, CURSOR_HEIGHT);
-        self.draw_scene(framebuffer, false);
+    /// Repaint only rectangles affected by a state transition. Each region is
+    /// recomposited from the wallpaper up, preserving the correct window stacking.
+    pub(super) fn redraw_changes(
+        &self,
+        framebuffer: &mut Framebuffer,
+        before: DesktopSnapshot,
+        after: DesktopSnapshot,
+    ) {
+        let mut damage: [Option<DamageRect>; 20] = [None; 20];
+
+        if before.cursor != after.cursor {
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: before.cursor.0,
+                    y: before.cursor.1,
+                    width: CURSOR_WIDTH,
+                    height: CURSOR_HEIGHT,
+                },
+            );
+        }
+
+        if before.start_menu_open != after.start_menu_open {
+            let (x, y, width, height) = self.start_menu_bounds();
+            Self::push_damage(&mut damage, DamageRect { x, y, width, height });
+        }
+
+        if before.context_menu_open {
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: before.context_menu_position.0,
+                    y: before.context_menu_position.1,
+                    width: 200,
+                    height: 132,
+                },
+            );
+        }
+        if after.context_menu_open {
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: self.context_menu_x,
+                    y: self.context_menu_y,
+                    width: 200,
+                    height: 132,
+                },
+            );
+        }
+
+        let mut windows_changed = false;
+        for index in 0..MAX_WINDOWS {
+            let old = before.windows[index];
+            let new = after.windows[index];
+            if old == new {
+                continue;
+            }
+            windows_changed = true;
+            if old.visible() {
+                Self::push_damage(&mut damage, Self::window_damage(old));
+            }
+            if new.visible() {
+                Self::push_damage(&mut damage, Self::window_damage(new));
+            }
+        }
+
+        if before.active_window != after.active_window
+            || before.open_windows != after.open_windows
+            || before.minimized_windows != after.minimized_windows
+            || windows_changed
+        {
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: 0,
+                    y: self.height.saturating_sub(TASKBAR_HEIGHT + 4),
+                    width: self.width,
+                    height: TASKBAR_HEIGHT + 4,
+                },
+            );
+        }
+
+        if before.terminal_len != after.terminal_len
+            || before.terminal_commands != after.terminal_commands
+        {
+            if let Some(index) = self.active_window {
+                let window = self.windows[index];
+                if window.open && !window.minimized && window.app == App::Terminal {
+                    Self::push_damage(
+                        &mut damage,
+                        DamageRect {
+                            x: window.x,
+                            y: window.y,
+                            width: window.width.saturating_add(8),
+                            height: window.height.saturating_add(9),
+                        },
+                    );
+                }
+            }
+        }
+
+        for rect in damage.into_iter().flatten() {
+            framebuffer.set_clip(rect.x, rect.y, rect.width, rect.height);
+            self.draw_scene(framebuffer, false);
+        }
         framebuffer.clear_clip();
         self.draw_cursor(framebuffer);
     }
 
-    pub(super) fn cursor_position(&self) -> (usize, usize) {
-        (self.cursor_x, self.cursor_y)
-    }
-
     pub(super) fn has_active_gesture(&self) -> bool {
         self.gesture.is_some()
+    }
+
+    fn push_damage(damage: &mut [Option<DamageRect>; 20], rect: DamageRect) {
+        if rect.width == 0 || rect.height == 0 || damage.iter().flatten().any(|item| *item == rect) {
+            return;
+        }
+        if let Some(slot) = damage.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(rect);
+        }
+    }
+
+    fn window_damage(window: WindowSnapshot) -> DamageRect {
+        DamageRect {
+            x: window.x,
+            y: window.y,
+            width: window.width.saturating_add(8),
+            height: window.height.saturating_add(9),
+        }
+    }
+
+    fn start_menu_bounds(&self) -> (usize, usize, usize, usize) {
+        let width = 320usize.min(self.width.saturating_sub(24));
+        let height = 244usize;
+        let x = self.width.saturating_sub(width) / 2;
+        let y = self.height.saturating_sub(TASKBAR_HEIGHT + height + 12);
+        (x, y, width + 5, height + 6)
     }
 
     fn draw_scene(&self, framebuffer: &mut Framebuffer, include_cursor: bool) {
@@ -364,6 +528,22 @@ impl Desktop {
 
         DesktopSnapshot {
             start_menu_open: self.menu_open,
+            context_menu_open: self.context_menu_open,
+            context_menu_position: (self.context_menu_x, self.context_menu_y),
+            active_window: self.active_window,
+            windows: core::array::from_fn(|index| {
+                let window = self.windows[index];
+                WindowSnapshot {
+                    app: window.app,
+                    x: window.x,
+                    y: window.y,
+                    width: window.width,
+                    height: window.height,
+                    z: window.z,
+                    open: window.open,
+                    minimized: window.minimized,
+                }
+            }),
             open_windows,
             minimized_windows,
             terminal_len: self.terminal_len,

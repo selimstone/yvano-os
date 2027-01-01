@@ -111,6 +111,62 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y qemu-system-x86 ovmf
 
+      - name: Boot signed YVANO through Microsoft shim with Secure Boot enabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y python3-virt-firmware
+
+          CODE=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
+          VARS_TEMPLATE=/usr/share/OVMF/OVMF_VARS_4M.ms.fd
+          test -s "$CODE"
+          test -s "$VARS_TEMPLATE"
+          test -s build/ci-mok.crt
+
+          # Simulate the one-time user MOK enrollment in an isolated OVMF
+          # variable store. No host or physical-device firmware is touched.
+          virt-fw-vars \
+            --input "$VARS_TEMPLATE" \
+            --output build/OVMF_SECURE_VARS.fd \
+            --add-mok 605dab50-e046-4300-abb6-3dd810dd8b23 build/ci-mok.crt
+
+          virt-fw-vars --input build/OVMF_SECURE_VARS.fd --print | tee build/OVMF_SECURE_VARS.txt
+          grep -F "MokList" build/OVMF_SECURE_VARS.txt
+
+          rm -f build/qemu-secure-boot.log
+          set +e
+          timeout 30s qemu-system-x86_64 \
+            -machine q35,smm=on,accel=tcg \
+            -smp 1 \
+            -m 512M \
+            -rtc base=localtime \
+            -vga none \
+            -device VGA,edid=on,xres=1280,yres=720 \
+            -drive if=pflash,format=raw,unit=0,readonly=on,file="$CODE" \
+            -drive if=pflash,format=raw,unit=1,file=build/OVMF_SECURE_VARS.fd \
+            -device qemu-xhci,id=xhci \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/secure-boot \
+            -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
+            -display none \
+            -serial stdio \
+            -monitor none \
+            -no-reboot \
+            > build/qemu-secure-boot.log 2>&1
+          qemu_status=$?
+          set -e
+
+          if [ "$qemu_status" -ne 124 ]; then
+            cat build/qemu-secure-boot.log
+            echo "Secure Boot QEMU exited unexpectedly (status $qemu_status)"
+            exit 1
+          fi
+
+          cat build/qemu-secure-boot.log
+          grep -F "YVANO OS bootloader" build/qemu-secure-boot.log
+          grep -F "Kernel successfully started." build/qemu-secure-boot.log
+          grep -F "Interactive framebuffer desktop initialized." build/qemu-secure-boot.log
+          echo "Secure Boot OVMF -> Microsoft shim 16.1 -> MOK-signed YVANO bootloader -> MOK-signed kernel: PASS"
+
       - name: Boot YVANO in QEMU with OVMF
         shell: bash
         run: |

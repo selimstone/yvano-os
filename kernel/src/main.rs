@@ -78,7 +78,10 @@ fn capture_framebuffer() -> Option<Framebuffer> {
 
     let (base, size) = {
         let mut firmware_framebuffer = gop.frame_buffer();
-        (firmware_framebuffer.as_mut_ptr(), firmware_framebuffer.size())
+        (
+            firmware_framebuffer.as_mut_ptr(),
+            firmware_framebuffer.size(),
+        )
     };
     drop(gop);
 

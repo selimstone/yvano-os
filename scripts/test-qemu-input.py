@@ -341,9 +341,9 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "03-two-windows.png")
 
         # Open Start again and select Terminal using the menu's real bounds.
-        move_to(44, dock_y)
+        move_to(84, dock_y)
         left_click(qmp)
-        wait_for_log_count(log_path, "Desktop Start menu click: PASS", 2)
+        wait_for_log_count(log_path, "Desktop Start menu click: PASS", 3)
 
         menu_y = height - (74 + 300 + 12)
         move_to(width // 2, menu_y + 236)

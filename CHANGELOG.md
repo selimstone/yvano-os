@@ -2,6 +2,7 @@
 
 ## [0.2.0] — geliştirme aşaması (henüz yayın değil)
 
+- Ring-0 GDT ve fail-safe IDT kurulur; maskable interrupts kapalı kalır ve tüm IDT vektörleri güvenli halt stub'ına yönlenir.
 - UEFI GOP framebuffer adresi, boyutu, çözünürlüğü, stride ve piksel sırası Boot Services kapanmadan önce yakalanır.
 - GOP protokolü ExitBootServices öncesinde bırakılır; sonrasında UEFI protokol çağrısı yapılmaz.
 - Sınır kontrollü piksel ve dikdörtgen çizimi eklendi.

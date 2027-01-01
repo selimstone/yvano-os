@@ -22,9 +22,14 @@
 
 ## Secure Boot ve fiziksel cihaz sınırı
 
-MVP 0.3.0'un `BOOTX64.EFI` ve `YVANO.EFI` dosyaları imzalı değildir; Windows Authenticode kontrolü her ikisi için `NotSigned` döndürmüştür. Secure Boot açıkken firmware'in ilk EFI imajını reddetmesi veya UEFI `LoadImage` çağrısının kernel imajını reddetmesi olasıdır. Bu durum gerçek cihazda henüz test edilmemiştir.
+- Microsoft imzalı Fedora shim 16.1-7 ve Fedora imzalı MokManager ile çok aşamalı önyükleme zinciri eklendi.
+- YVANO bootloader ve kernel içine SBAT metadata linker aşamasında gömüldü.
+- YVANO imajlarının kullanıcıya ait yerel MOK sertifikasıyla imzalanmasını sağlayan Windows PowerShell betiği eklendi. Betik, `-PreflightOnly` modunda salt okunur firmware/USB uyumluluk kontrolü yapar.
+- Secure Boot açık OVMF/QEMU testinde CI'ya özel MOK ile shim → YVANO bootloader → kernel zinciri başarıyla başlatıldı. CI test kopyası imzalıdır; kullanıcıya sunulan şablon YVANO imajlarını yerel imzalama için imzasız tutar.
+- Acer Aspire A315-56 firmware'i USB'yi `USB HDD: SanDisk` olarak listeler; fiziksel YVANO kernel açılışı henüz yapılmamıştır. Fiziksel test yalnızca salt-okunur ön kontrol geçtikten sonra yapılacaktır.
+- Secure Boot kapatılmaz; PK/KEK/db/dbx ve Windows Boot Manager/dahili EFI bölümü değiştirilmez. MOK Manager'da kullanıcı onayı, sertifikayı yalnızca shim'in MOK listesine ekler.
 
-Acer Aspire A315-56 üzerinde USB firmware tarafından `USB HDD: SanDisk` olarak görülmüştür. Cihaz UEFI modunda ve Secure Boot etkin durumdayken fiziksel kernel açılışı denenmemiştir. Güvenlik nedeniyle Secure Boot kapatılmayacak, firmware anahtarları değiştirilmeyecek ve Windows'un EFI bölümü/önyükleme kayıtları kullanılmayacaktır. Secure Boot uyumlu bir güven zinciri QEMU/OVMF üzerinde doğrulanana kadar fiziksel açılış testi beklemededir. Ayrıntı: [SECURE-BOOT.md](SECURE-BOOT.md).
+
 
 ## Test yaklaşımı
 

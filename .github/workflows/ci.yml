@@ -79,7 +79,7 @@ jobs:
           sbverify --list "$SHIM" | tee build/shim-signature.txt
           grep -Eq 'Microsoft Corporation UEFI CA 2011|Microsoft UEFI CA 2023' build/shim-signature.txt
           sbverify --list "$MOK_MANAGER" | tee build/mokmanager-signature.txt
-          grep -Eq 'Microsoft Corporation UEFI CA 2011|Microsoft UEFI CA 2023' build/mokmanager-signature.txt
+          grep -F 'Fedora Secure Boot CA' build/mokmanager-signature.txt
 
           cp "$SHIM" "$SECURE_ESP/BOOTX64.EFI"
           cp "$MOK_MANAGER" "$SECURE_ESP/mmx64.efi"

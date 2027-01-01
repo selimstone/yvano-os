@@ -5,6 +5,7 @@
 
 use crate::graphics::Framebuffer;
 use crate::input::InputEvent;
+use crate::notifications::NotificationCenter;
 
 const TASKBAR_HEIGHT: usize = 56;
 const MAX_WINDOWS: usize = 3;
@@ -104,6 +105,8 @@ pub(super) struct Desktop {
     terminal_output: &'static str,
     terminal_commands: u64,
     clock: Option<crate::rtc::RtcTime>,
+    notifications: NotificationCenter,
+    notification_open: bool,
 }
 
 impl Desktop {
@@ -129,6 +132,12 @@ impl Desktop {
             terminal_output: "Komutlar için yardim yazın.",
             terminal_commands: 0,
             clock: None,
+            notifications: {
+                let mut center = NotificationCenter::new();
+                center.push("YVANO OS baslatildi");
+                center
+            },
+            notification_open: false,
         }
     }
 
@@ -166,6 +175,9 @@ impl Desktop {
         }
         if self.context_menu_open {
             self.draw_context_menu(framebuffer);
+        }
+        if self.notification_open {
+            self.draw_notifications(framebuffer);
         }
         self.draw_cursor(framebuffer);
     }
@@ -240,6 +252,29 @@ impl Desktop {
             }
         }
 
+        let bell_x = self.width.saturating_sub(46);
+        let bell_y = self.height.saturating_sub(TASKBAR_HEIGHT).saturating_add(17);
+        let bell_hover = self.cursor_x >= bell_x.saturating_sub(5)
+            && self.cursor_x < bell_x + 38
+            && self.cursor_y >= bell_y.saturating_sub(5)
+            && self.cursor_y < bell_y + 38;
+        if bell_hover || self.notification_open {
+            framebuffer.fill_rect(
+                bell_x.saturating_sub(5),
+                bell_y.saturating_sub(5),
+                38,
+                38,
+                0x34465f,
+            );
+        }
+        framebuffer.fill_rect(bell_x + 10, bell_y + 5, 10, 3, 0xbecbe0);
+        framebuffer.fill_rect(bell_x + 7, bell_y + 8, 16, 15, 0xbecbe0);
+        framebuffer.fill_rect(bell_x + 10, bell_y + 23, 10, 3, 0xbecbe0);
+        framebuffer.fill_rect(bell_x + 12, bell_y + 27, 6, 3, 0xbecbe0);
+        if self.notifications.unread_count() > 0 {
+            framebuffer.fill_rect(bell_x + 23, bell_y + 3, 7, 7, 0xd95d68);
+        }
+
         if let Some(time) = self.clock {
             let hour = two_digits(time.hour);
             let minute = two_digits(time.minute);
@@ -276,6 +311,64 @@ impl Desktop {
                 );
             }
         }
+    }
+
+    fn draw_notifications(&self, framebuffer: &mut Framebuffer) {
+        let panel_width = 308usize.min(self.width.saturating_sub(24));
+        let panel_height = 252usize.min(self.height.saturating_sub(TASKBAR_HEIGHT + 20));
+        let x = self.width.saturating_sub(panel_width + 16);
+        let y = self
+            .height
+            .saturating_sub(TASKBAR_HEIGHT + panel_height + 12);
+
+        framebuffer.fill_rect(x + 6, y + 7, panel_width, panel_height, 0x070a10);
+        framebuffer.fill_rect(x, y, panel_width, panel_height, 0x202a38);
+        framebuffer.fill_rect(x, y, panel_width, 2, 0x6687bd);
+        framebuffer.draw_text(x + 18, y + 14, "BILDIRIMLER", 0xf0f4fa, 2);
+        framebuffer.draw_text(
+            x + panel_width.saturating_sub(82),
+            y + 18,
+            "TEMIZLE",
+            0xaec1df,
+            1,
+        );
+        framebuffer.fill_rect(x + 14, y + 42, panel_width - 28, 1, 0x46556a);
+
+        if self.notifications.len() == 0 {
+            framebuffer.draw_text(x + 18, y + 92, "Yeni bildirim yok", 0xb4c2d5, 1);
+        } else {
+            for index in 0..self.notifications.len().min(5) {
+                let row_y = y + 54 + index * 34;
+                if let Some(notification) = self.notifications.get(index) {
+                    if notification.unread {
+                        framebuffer.fill_rect(x + 16, row_y + 2, 3, 22, 0x7595f5);
+                    }
+                    framebuffer.draw_text(
+                        x + 26,
+                        row_y + 5,
+                        notification.message,
+                        0xe8eef8,
+                        1,
+                    );
+                    framebuffer.fill_rect(
+                        x + 16,
+                        row_y + 30,
+                        panel_width - 32,
+                        1,
+                        0x2b394c,
+                    );
+                }
+            }
+        }
+
+        framebuffer.fill_rect(x + 14, y + panel_height - 34, panel_width - 28, 1, 0x46556a);
+        framebuffer.draw_text(
+            x + 18,
+            y + panel_height - 25,
+            "Tumunu temizle",
+            0x9fb5d7,
+            1,
+        );
     }
 
     fn draw_start_menu(&self, framebuffer: &mut Framebuffer) {
@@ -678,6 +771,32 @@ impl Desktop {
     fn left_click(&mut self) {
         let x = self.cursor_x;
         let y = self.cursor_y;
+
+        let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
+        let bell_x = self.width.saturating_sub(46);
+        if y >= taskbar_y && x >= bell_x.saturating_sub(5) && x < bell_x + 34 {
+            self.notification_open = !self.notification_open;
+            if self.notification_open {
+                self.notifications.mark_all_read();
+            }
+            return;
+        }
+
+        if self.notification_open {
+            let panel_width = 308usize.min(self.width.saturating_sub(24));
+            let panel_height = 252usize.min(self.height.saturating_sub(TASKBAR_HEIGHT + 20));
+            let panel_x = self.width.saturating_sub(panel_width + 16);
+            let panel_y = self
+                .height
+                .saturating_sub(TASKBAR_HEIGHT + panel_height + 12);
+            if (panel_x..panel_x + panel_width).contains(&x)
+                && (panel_y + panel_height - 38..panel_y + panel_height).contains(&y)
+            {
+                self.notifications.clear();
+                return;
+            }
+            self.notification_open = false;
+        }
         if self.context_menu_open {
             let menu_x = self.context_menu_x;
             let menu_y = self.context_menu_y;

@@ -1,44 +1,45 @@
-# YVANO OS — First interactive desktop experiment
+# YVANO OS — Interactive desktop implementation status
 
-## Implemented in this step
+## Implemented
 
-- GOP framebuffer desktop with taskbar, desktop icons, Start menu, and windows.
-- Window focus, title-bar dragging, and close controls.
+- GOP framebuffer desktop with a graphite/blue visual hierarchy, application cards, taskbar, Start menu, pointer, and distinct window surfaces.
 - System Information and Settings information windows.
-- Terminal window with PS/2 keyboard ASCII input, Backspace, and Enter.
-- Bounded i8042 PS/2 polling and a 64-entry single-owner event queue.
+- A bounded window manager with one instance per built-in app, focus/raise, title-bar movement, bottom-right resizing, minimizing, taskbar restore, and close.
+- PS/2 keyboard text entry in the terminal's fixed-size RAM buffer, including Backspace and Enter.
+- Four explicit terminal built-ins: `help`, `clear`, `about`, and `status`. Unknown commands return an error line. These commands do not pretend to access files or launch processes.
+- Fixed-capacity input queue and a bounded per-loop PS/2 polling read.
+- CI QEMU/QMP test that injects events into QEMU's emulated PS/2 devices and checks serial markers for cursor movement, Start, app open, move, text entry, command execution, resize, minimize, restore, and close.
 
 ## Hardware and correctness limits
 
-This is not a USB HID driver. Input currently uses the classic i8042/PS/2-compatible device path exposed by QEMU. PCI discovery, xHCI controller support, USB enumeration, HID report parsing, and USB interrupt transfers are not implemented. Internal laptop touchpads and keyboards are not supported.
+This is **not** a USB HID driver. Input currently uses the classic i8042/PS/2-compatible device path exposed by QEMU. PCI discovery, xHCI controller support, USB enumeration, HID report parsing, and USB interrupt transfers are not implemented. Internal laptop touchpads and keyboards are not supported.
 
-CPU interrupts remain disabled. Input is polled by the kernel main loop; the current GDT/IDT setup is not full IRQ or exception handling. This step does not complete timer, APIC, scheduler, virtual memory, or heap support. The physical frame allocator still only returns physical addresses.
+CPU interrupts remain disabled. Input is polled by the kernel main loop; the current GDT/IDT setup is not full IRQ or exception handling. This implementation does not complete timer, APIC, scheduler, virtual memory, or heap support. The physical frame allocator still only returns physical addresses.
 
-Terminal input exists only in a temporary RAM buffer. There is no FAT filesystem, persistent file access, file manager, or text editor. A clock is omitted until a real timer exists.
+Terminal input exists only in a temporary RAM buffer. There is no FAT filesystem, persistent file access, file manager, or text editor. A real-time clock and date are omitted until a supported timer/clock source exists. Settings are informational/read-only.
 
 ## QEMU test
 
-Run the PowerShell build script and then the QEMU launcher from the repository root.
+From Windows PowerShell in the repository root:
 
-Click inside the QEMU window. With a PS/2-compatible mouse, move the cursor and click Start. Open System Information, Settings, or Terminal. Drag a window by its title bar and close it with the X control. Click inside Terminal and type; Backspace deletes and Enter clears the current line.
+```powershell
+.\\scripts\\build.ps1
+.\\scripts\\run-qemu.ps1
+```
 
-The serial marker Interactive framebuffer desktop initialized means the desktop loop was reached. PS/2 keyboard READY and PS/2 mouse READY mean the devices acknowledged initialization commands; those lines alone do not prove mouse movement, clicks, or text entry. Those actions must still be manually verified in the QEMU window.
+The QEMU input CI test starts a separate QEMU/OVMF instance and uses QMP `input-send-event` to drive virtual mouse and keyboard device events. The test verifies state transitions through kernel serial markers; it does not inject synthetic `InputEvent` values into the desktop itself.
+
+The result is an **emulator integration test**, not a physical USB or Acer laptop test. QEMU's PS/2 path does not demonstrate xHCI/HID compatibility.
 
 ## Remaining required work
 
-1. Separate boot ABI and kernel-owned virtual memory/page-table setup.
-2. Kernel heap and explicit physical-frame reservations.
-3. CPU exception frames, PIC/APIC, real IRQ handlers, and timer.
-4. PCI discovery, xHCI, and USB HID keyboard/mouse.
-5. Automated interaction tests using real QEMU virtual-device input.
-6. Persistent block-device and FAT support.
-7. External USB keyboard/mouse testing on the Acer Nitro ANV15-52.
+1. Establish a kernel-owned virtual address space and page-table manager.
+2. Add a kernel heap and explicit image/stack/framebuffer reservations.
+3. Install CPU exception handlers, PIC/APIC configuration, real IRQ handlers, and a timer.
+4. Add PCI discovery, xHCI, USB enumeration, and USB HID keyboard/mouse.
+5. Implement block-device access, USB mass storage, partition discovery, and a read/write FAT32 driver.
+6. Build a persistent file manager and text editor on the filesystem API.
+7. Verify create/write/reboot/read persistence using a disposable QEMU disk image.
+8. Run QEMU long-duration and failure-path tests, capture and inspect desktop screenshots, then test supported external USB peripherals on the Acer Nitro ANV15-52.
 
-Acer compatibility is not claimed until that physical test is run.
-
-
-## Otomatik QEMU PS/2 etkileşim testi
-
-CI ikinci bir QEMU/OVMF örneği başlatır ve QMP \`input-send-event\` üzerinden sanal klavye/fare aygıtlarına hareket, sol tıklama ve tuş geçişleri gönderir. Kernel seri günlüğünde fare hareketi, Başlat menüsünün açılması, Terminal penceresinin açılması/taşınması/kapatılması ve Terminal'e yazı girişi ayrı işaretlerle doğrulanır.
-
-Bu test gerçek bir QEMU sanal aygıt yolunu çalıştırır; doğrudan masaüstü fonksiyonlarına sahte \`InputEvent\` nesneleri enjekte etmez. Yine de bu **QEMU emülasyon testi**dir; USB HID/xHCI veya fiziksel Acer donanımını doğrulamaz.
+Acer compatibility, physical-device operation, file persistence, and the 0.2.0 desktop MVP release are not claimed until their tests pass.

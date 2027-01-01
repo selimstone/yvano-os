@@ -108,12 +108,29 @@ fn main() -> Status {
             }
             if before.open_windows == after.open_windows
                 && after.open_windows > 0
+                && before.top_window_position.is_some()
+                && after.top_window_position.is_some()
                 && before.top_window_position != after.top_window_position
             {
                 serial_write(b"Desktop window drag action: PASS\r\n");
             }
             if after.terminal_len > before.terminal_len {
                 serial_write(b"Terminal keyboard text input: PASS\r\n");
+            }
+            if after.terminal_commands > before.terminal_commands {
+                serial_write(b"Terminal command execution: PASS\r\n");
+            }
+            if after.minimized_windows > before.minimized_windows {
+                serial_write(b"Desktop window minimize action: PASS\r\n");
+            }
+            if after.minimized_windows < before.minimized_windows {
+                serial_write(b"Desktop window restore action: PASS\r\n");
+            }
+            if before.top_window_position == after.top_window_position
+                && before.top_window_size != after.top_window_size
+                && after.top_window_size.is_some()
+            {
+                serial_write(b"Desktop window resize action: PASS\r\n");
             }
             if redraw {
                 desktop.draw(fb);

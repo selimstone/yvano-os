@@ -143,10 +143,10 @@ def main() -> int:
         left_click(qmp)
         wait_for_log(log_path, "Desktop window open action: PASS")
 
-        window_width = max(260, min(460, width - 40))
-        window_height = max(180, min(270, height - 90))
+        window_width = min(820, max(120, width - 80), max(120, width - 16))
+        window_height = min(560, max(120, height - 56 - 80), max(120, height - 56 - 8))
         window_x = (width - window_width) // 2
-        window_y = (height - window_height) // 2
+        window_y = (height - window_height - 56) // 2
 
         # Drag the Terminal title bar down and right.
         mouse_move(qmp, window_x + 80 - 30, window_y + 15 - (height - 71))
@@ -166,14 +166,43 @@ def main() -> int:
         current_y = window_y + 45
         mouse_move(qmp, field_x - current_x, field_y - current_y)
         left_click(qmp)
-        press_key(qmp, "a")
-        press_key(qmp, "b")
+        for key in ("h", "e", "l", "p"):
+            press_key(qmp, key)
         wait_for_log(log_path, "Terminal keyboard text input: PASS")
+        press_key(qmp, "ret")
+        wait_for_log(log_path, "Terminal command execution: PASS")
+
+        # Resize from the bottom-right grip using a real emulated mouse drag.
+        resize_x = moved_x + window_width - 10
+        resize_y = moved_y + window_height - 10
+        mouse_move(qmp, resize_x - (moved_x + 60), resize_y - (moved_y + 150))
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        time.sleep(0.12)
+        mouse_move(qmp, 60, 30)
+        qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        time.sleep(0.2)
+        wait_for_log(log_path, "Desktop window resize action: PASS")
+        window_width += 50
+        window_height += 20
+
+        # Minimize and restore from the Terminal taskbar button.
+        minimize_x = moved_x + window_width - 50
+        minimize_y = moved_y + 20
+        current_x = resize_x + 60
+        current_y = resize_y + 30
+        mouse_move(qmp, minimize_x - current_x, minimize_y - current_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop window minimize action: PASS")
+        taskbar_x = 120 + 2 * 120 + 56
+        taskbar_y = height - 28
+        mouse_move(qmp, taskbar_x - minimize_x, taskbar_y - minimize_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop window restore action: PASS")
 
         # Close the window using its title-bar close control.
         close_x = moved_x + window_width - 20
         close_y = moved_y + 16
-        mouse_move(qmp, close_x - field_x, close_y - field_y)
+        mouse_move(qmp, close_x - taskbar_x, close_y - taskbar_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window close action: PASS")
 

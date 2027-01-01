@@ -17,12 +17,11 @@
 
 ## 0.2.0 geliştirme dalı
 
-`mvp/0.2.0` dalı GOP framebuffer üzerinde erken bir masaüstü prototipi ve QEMU için i8042/PS/2 polling girdi yolu içerir. Çizim katmanı masaüstü arka planını, görev çubuğunu, Başlat menüsünü, Sistem Bilgisi/Ayarlar/Terminal pencerelerini çizebilir. Pencere yöneticisi pencereleri öne alabilir, başlık çubuğundan taşıyabilir ve kapatabilir. Terminal geçici RAM tamponuna metin alır.
+`mvp/0.2.0` dalı GOP framebuffer üzerinde çalışan erken bir masaüstü kabuğu ve QEMU için i8042/PS/2 polling girdi yolu içerir. Masaüstünde uygulama kartları, görev çubuğu, Başlat menüsü ve Sistem Bilgisi/Ayarlar/Terminal pencereleri bulunur. Pencere yöneticisi odaklama, öne getirme, başlık çubuğundan taşıma, boyutlandırma, küçültme, görev çubuğundan geri getirme ve kapatma davranışlarını uygular. Terminal sınırlı RAM tamponuna klavye girdisi alır ve `help`, `clear`, `about`, `status` yerleşik komutlarını çalıştırır; süreç başlatma veya dosya erişimi iddia etmez.
 
-**Doğrulama durumu:** CI; rustfmt, Clippy, UEFI derlemesi, Windows PowerShell build'i ve QEMU/OVMF kernel açılışını doğrulamıştır. QEMU logunda PS/2 klavye/fare aygıtlarından başlatma ACK'i alınmıştır. Ancak bu CI çalışması fare hareketi, tıklama, sürükleme veya metin yazma testini otomatik olarak yapmamıştır; bu etkileşimlerin yerel QEMU'da elle doğrulanması gerekir.
+**Doğrulama durumu:** CI; rustfmt, Clippy, UEFI derlemesi, Windows PowerShell build'i ve QEMU/OVMF kernel açılışını doğrular. Ayrı QEMU örneğinde QMP üzerinden sanal PS/2 fare/klavye olayları gönderilerek imleç hareketi, Başlat menüsü, pencere açma/taşıma/boyutlandırma/küçültme/geri getirme/kapatma, klavye metin girişi ve Terminal komut yürütmesi test edilir. Bunlar QEMU emülasyon testleridir; USB HID veya fiziksel Acer testi değildir.
 
-Bu prototip henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları kapalıdır; girdi kesmelerle değil polling ile okunur. PS/2 yolu QEMU uyumluluğu içindir; USB xHCI/HID ve Acer dahili klavye/touchpad desteği yoktur. Türkçe Q yerleşimi yerine geçici US karakter eşlemesi bulunur. Sanal bellek, heap, timer, çift tamponlama, pencere boyutlandırma/minimize, saat ve kalıcı dosya sistemi de henüz tamamlanmamıştır. Dosya yöneticisi ve metin editörü bu nedenle sunulmaz.
-
+Bu henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları kapalıdır ve girdi polling ile okunur. PCI/xHCI/USB HID sürücüsü veya Acer dahili klavye/touchpad desteği yoktur; karakter eşlemesi geçici US düzenidir, Türkçe Q değildir. Sanal bellek, heap, CPU exception, APIC/IRQ/timer ve kalıcı dosya sistemi henüz uygulanmamıştır. Terminal metni yalnızca RAM'dedir. Dosya yöneticisi, metin editörü, kalıcı kayıt, gerçek zamanlı saat veya yeniden başlatma sonrası dosya koruma testi yoktur.
 - [GOP Grafik Katmanı](docs/GRAPHICS.md)
 - [Donanım sürücüsü durumu](docs/DRIVERS.md)
 - [Bellek yönetimi](docs/MEMORY.md)

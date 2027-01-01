@@ -31,7 +31,7 @@ PS/2 mouse: READY
 Interactive framebuffer desktop initialized.
 ```
 
-Bu sürümde `Interactive framebuffer desktop initialized.` masaüstü döngüsüne ulaşıldığını, PS/2 satırları ise aygıt ACK durumunu gösterir. Fareyle menü açma, pencere taşıma/kapatma ve terminale yazma QEMU penceresinde elle doğrulanmalıdır. Klavye karakter eşlemesi bu prototipte US layout'tur; Türkçe Q henüz desteklenmez.
+Bu sürümde `Interactive framebuffer desktop initialized.` masaüstü döngüsüne ulaşıldığını, PS/2 satırları ise aygıt ACK durumunu gösterir. GitHub Actions ayrıca QMP üzerinden emüle PS/2 olayları göndererek fare hareketi, Başlat menüsü, Terminal açma/taşıma/boyutlandırma/küçültme/geri getirme/kapatma, metin girişi ve yerleşik komut yürütmesini seri log marker'larıyla test eder. Bu QEMU emülasyon testidir, fiziksel donanım testi değildir. Klavye karakter eşlemesi bu prototipte US layout'tur; Türkçe Q henüz desteklenmez.
 
 ## Test kapsamı ve sınırlar
 
@@ -48,4 +48,4 @@ Kernel UEFI Boot Services'i kapattıktan sonra PS/2 uyumlu aygıtları polling i
 
 ## QEMU PS/2 masaüstü etkileşimi
 
-GitHub Actions, QEMU QMP üzerinden sanal PS/2 klavye/fare aygıtlarına hareket, tıklama ve tuş geçişleri yollar. Seri logda Başlat menüsü, Terminal penceresi açma/taşıma/kapatma ve Terminal metin girişi işaretleri kontrol edilir. Bu yalnızca emüle edilmiş PS/2 aygıt yolunu sınar; USB HID ve fiziksel bilgisayar doğrulaması sayılmaz.
+GitHub Actions, QEMU QMP üzerinden sanal PS/2 klavye/fare aygıtlarına hareket, tıklama ve tuş geçişleri yollar. Test; Başlat menüsü, Terminal penceresi açma/taşıma/boyutlandırma/küçültme/geri getirme/kapatma, metin girişi ve yerleşik terminal komutunu doğrular. Bu yalnızca emüle edilmiş PS/2 aygıt yolunu sınar; USB HID ve fiziksel bilgisayar doğrulaması sayılmaz.

@@ -9,10 +9,12 @@
 - Temel 5x7 bitmap metin çizimi eklendi.
 - GOP framebuffer üzerinde erken masaüstü prototipi, görev çubuğu, Başlat menüsü, Sistem Bilgisi, Ayarlar ve Terminal pencereleri eklendi.
 - i8042 PS/2 polling yolu ve sabit kapasiteli tek-üreticili olay kuyruğu eklendi; bu USB HID veya gerçek IRQ desteği değildir.
-- Erken pencere yöneticisi pencereyi öne alma, başlık çubuğundan taşıma ve kapatma davranışlarını uygular.
+- Masaüstü görsel hiyerarşisi, masaüstü uygulama kartları ve görev çubuğu uygulama göstergeleri yeniden düzenlendi.
+- Pencere yöneticisi odaklama/öne getirme, taşıma, boyutlandırma, küçültme, görev çubuğundan geri getirme ve kapatma davranışlarını uygular.
+- Terminal, RAM tamponuna klavye girdisi alır ve yalnızca gerçek kernel built-in komutları olan `help`, `clear`, `about`, `status` komutlarını işler.
+- QEMU QMP entegrasyon testi sanal PS/2 aygıtları üzerinden fare/klavye olaylarını gönderip masaüstü durum geçişlerini seri log marker'ları ile doğrular.
 - Terminal metni geçici RAM tamponundadır; kalıcı dosya erişimi yoktur.
-- CI; biçim, Clippy, Windows/Linux UEFI build ve QEMU/OVMF açılışını doğrular. QEMU fare/klavye etkileşimi ve fiziksel Acer donanımı henüz manuel doğrulama bekler.
-- Sanal bellek, heap, IRQ/timer, USB HID, Türkçe Q, pencere minimize/boyutlandırma, double-buffer ve kalıcı FAT32 henüz uygulanmamıştır.
+- Sanal bellek, heap, IRQ/timer, USB HID, Türkçe Q, çift tampon ve kalıcı FAT32 henüz uygulanmamıştır; fiziksel Acer testi de yapılmamıştır.
 
 ## [0.1.0] — ilk UEFI MVP
 

@@ -85,6 +85,7 @@ pub(super) struct DesktopSnapshot {
     pub(super) top_window_size: Option<(usize, usize)>,
     pub(super) top_window_maximized: Option<bool>,
     pub(super) notification_open: bool,
+    pub(super) file_operations: u64,
 }
 
 pub(super) struct Desktop {
@@ -119,6 +120,7 @@ pub(super) struct Desktop {
     file_name_buffer: [u8; 32],
     file_name_len: usize,
     editing_entry: Option<usize>,
+    file_operations: u64,
 }
 
 impl Desktop {
@@ -159,6 +161,7 @@ impl Desktop {
             file_name_buffer: [0; 32],
             file_name_len: 0,
             editing_entry: None,
+            file_operations: 0,
         }
     }
 
@@ -760,6 +763,7 @@ impl Desktop {
             top_window_size: top.map(|window| (window.width, window.height)),
             top_window_maximized: top.map(|window| window.maximized),
             notification_open: self.notification_open,
+            file_operations: self.file_operations,
         }
     }
 
@@ -1079,6 +1083,7 @@ impl Desktop {
                                 1 => {
                                     if let Some(copy) = self.ramfs.copy_file(entry) {
                                         self.selected_entry = Some(copy);
+                                        self.file_operations = self.file_operations.saturating_add(1);
                                     }
                                 }
                                 2 => {
@@ -1088,7 +1093,9 @@ impl Desktop {
                                     self.file_name_editing = true;
                                 }
                                 3 => {
-                                    let _ = self.ramfs.delete(entry);
+                                    if self.ramfs.delete(entry) {
+                                        self.file_operations = self.file_operations.saturating_add(1);
+                                    }
                                     self.selected_entry = None;
                                     self.file_preview = None;
                                 }
@@ -1331,12 +1338,14 @@ impl Desktop {
         if (20..136).contains(&local_x) && (57..88).contains(&local_y) {
             if let Some(entry) = self.ramfs.create_numbered_folder(self.current_directory) {
                 self.selected_entry = Some(entry);
+                self.file_operations = self.file_operations.saturating_add(1);
             }
             return;
         }
         if (144..248).contains(&local_x) && (57..88).contains(&local_y) {
             if let Some(entry) = self.ramfs.create_numbered_file(self.current_directory) {
                 self.selected_entry = Some(entry);
+                self.file_operations = self.file_operations.saturating_add(1);
             }
             return;
         }
@@ -1371,6 +1380,7 @@ impl Desktop {
             && self.ramfs.rename(entry, name)
         {
             self.selected_entry = Some(entry);
+            self.file_operations = self.file_operations.saturating_add(1);
         }
 
         self.file_name_editing = false;

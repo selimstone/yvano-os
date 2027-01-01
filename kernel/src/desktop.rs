@@ -117,11 +117,7 @@ impl Desktop {
 
     /// Restore only the old pointer footprint, then paint the pointer at its new
     /// position. This avoids repainting the full-screen wallpaper for mouse moves.
-    pub(super) fn redraw_cursor(
-        &self,
-        framebuffer: &mut Framebuffer,
-        previous: (usize, usize),
-    ) {
+    pub(super) fn redraw_cursor(&self, framebuffer: &mut Framebuffer, previous: (usize, usize)) {
         framebuffer.set_clip(previous.0, previous.1, CURSOR_WIDTH, CURSOR_HEIGHT);
         self.draw_scene(framebuffer, false);
         framebuffer.clear_clip();

@@ -301,8 +301,9 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "09-file-context-menu.png")
         move_to(file_x + 192, file_row_y + 104)
         left_click(qmp)
-        for key in ("r", "a", "p", "o", "r", "2"):
+        for key in ("r", "a", "p", "o", "r", "semicolon", "i", "2"):
             press_key(qmp, key)
+        wait_for_log(log_path, "Turkish Q keyboard mapping: PASS")
         press_key(qmp, "ret")
         wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 5)
 

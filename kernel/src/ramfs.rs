@@ -259,21 +259,15 @@ impl RamFs {
         } else {
             ""
         };
-        let copy_index = self.create_entry(
-            destination_parent,
-            destination_name,
-            source.kind,
-            content,
-        )?;
+        let copy_index =
+            self.create_entry(destination_parent, destination_name, source.kind, content)?;
 
         if source.kind == EntryKind::Directory {
             let mut ordinal = 0usize;
             while let Some(child_index) = self.child_at(source_index, ordinal) {
                 let child = self.entries[child_index];
-                let child_name = core::str::from_utf8(
-                    &child.name[..usize::from(child.name_len)],
-                )
-                .ok()?;
+                let child_name =
+                    core::str::from_utf8(&child.name[..usize::from(child.name_len)]).ok()?;
 
                 if self
                     .copy_entry_named(child_index, copy_index, child_name)

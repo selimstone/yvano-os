@@ -35,3 +35,10 @@ The serial marker Interactive framebuffer desktop initialized means the desktop 
 7. External USB keyboard/mouse testing on the Acer Nitro ANV15-52.
 
 Acer compatibility is not claimed until that physical test is run.
+
+
+## Otomatik QEMU PS/2 etkileşim testi
+
+CI ikinci bir QEMU/OVMF örneği başlatır ve QMP \`input-send-event\` üzerinden sanal klavye/fare aygıtlarına hareket, sol tıklama ve tuş geçişleri gönderir. Kernel seri günlüğünde fare hareketi, Başlat menüsünün açılması, Terminal penceresinin açılması/taşınması/kapatılması ve Terminal'e yazı girişi ayrı işaretlerle doğrulanır.
+
+Bu test gerçek bir QEMU sanal aygıt yolunu çalıştırır; doğrudan masaüstü fonksiyonlarına sahte \`InputEvent\` nesneleri enjekte etmez. Yine de bu **QEMU emülasyon testi**dir; USB HID/xHCI veya fiziksel Acer donanımını doğrulamaz.

@@ -94,6 +94,45 @@ jobs:
           grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
           grep -F "Input mode: bounded PS/2 polling" build/qemu-serial.log
 
+      - name: Exercise the PS/2 desktop with QEMU input events
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f /usr/share/OVMF/OVMF_CODE_4M.fd ]; then
+            CODE=/usr/share/OVMF/OVMF_CODE_4M.fd
+            VARS_SOURCE=/usr/share/OVMF/OVMF_VARS_4M.fd
+          else
+            CODE=/usr/share/OVMF/OVMF_CODE.fd
+            VARS_SOURCE=/usr/share/OVMF/OVMF_VARS.fd
+          fi
+          cp "$VARS_SOURCE" build/OVMF_INPUT_VARS.fd
+          rm -f build/qemu-input-qmp.sock build/qemu-input-serial.log
+
+          qemu-system-x86_64 \
+            -machine q35 \
+            -m 512M \
+            -drive if=pflash,format=raw,readonly=on,file="$CODE" \
+            -drive if=pflash,format=raw,file=build/OVMF_INPUT_VARS.fd \
+            -device qemu-xhci,id=xhci \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
+            -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
+            -qmp unix:build/qemu-input-qmp.sock,server=on,wait=off \
+            -display none \
+            -serial file:build/qemu-input-serial.log \
+            -monitor none \
+            -no-reboot \
+            > /dev/null 2>&1 &
+          QEMU_PID=$!
+          cleanup() {
+            kill "$QEMU_PID" 2>/dev/null || true
+            wait "$QEMU_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          python3 scripts/test-qemu-input.py \
+            build/qemu-input-qmp.sock \
+            build/qemu-input-serial.log
+
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4
         with:

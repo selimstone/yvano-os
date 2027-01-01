@@ -78,14 +78,42 @@ fn main() -> Status {
         let (width, height) = fb.dimensions();
         let mut desktop = Desktop::new(width, height);
         let mut events = EventQueue::new();
+        serial_write(b"Framebuffer resolution: ");
+        serial_write_u64(width as u64);
+        serial_write(b"x");
+        serial_write_u64(height as u64);
+        serial_write(b"\r\n");
         desktop.draw(fb);
         serial_write(b"Interactive framebuffer desktop initialized.\r\n");
 
         loop {
             controller.poll(&mut events);
+            let before = desktop.snapshot();
             let mut redraw = false;
             while let Some(event) = events.pop() {
                 redraw |= desktop.handle_event(event);
+            }
+            let after = desktop.snapshot();
+            if before.cursor != after.cursor {
+                serial_write(b"PS/2 mouse motion event: PASS\r\n");
+            }
+            if !before.start_menu_open && after.start_menu_open {
+                serial_write(b"Desktop Start menu click: PASS\r\n");
+            }
+            if after.open_windows > before.open_windows {
+                serial_write(b"Desktop window open action: PASS\r\n");
+            }
+            if after.open_windows < before.open_windows {
+                serial_write(b"Desktop window close action: PASS\r\n");
+            }
+            if before.open_windows == after.open_windows
+                && after.open_windows > 0
+                && before.top_window_position != after.top_window_position
+            {
+                serial_write(b"Desktop window drag action: PASS\r\n");
+            }
+            if after.terminal_len > before.terminal_len {
+                serial_write(b"Terminal keyboard text input: PASS\r\n");
             }
             if redraw {
                 desktop.draw(fb);

@@ -39,6 +39,15 @@ impl Window {
     };
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct DesktopSnapshot {
+    pub(super) start_menu_open: bool,
+    pub(super) open_windows: usize,
+    pub(super) terminal_len: usize,
+    pub(super) cursor: (usize, usize),
+    pub(super) top_window_position: Option<(usize, usize)>,
+}
+
 pub(super) struct Desktop {
     width: usize,
     height: usize,
@@ -201,6 +210,24 @@ impl Desktop {
             framebuffer.fill_rect(x, y + row, 1 + row / 2, 1, 0xf4f7fc);
         }
         framebuffer.fill_rect(x + 3, y + 8, 4, 7, 0x7595f5);
+    }
+
+    pub(super) fn snapshot(&self) -> DesktopSnapshot {
+        let open_windows = self.windows.iter().filter(|window| window.open).count();
+        let top_window_position = self
+            .windows
+            .iter()
+            .filter(|window| window.open)
+            .max_by_key(|window| window.z)
+            .map(|window| (window.x, window.y));
+
+        DesktopSnapshot {
+            start_menu_open: self.menu_open,
+            open_windows,
+            terminal_len: self.terminal_len,
+            cursor: (self.cursor_x, self.cursor_y),
+            top_window_position,
+        }
     }
 
     pub(super) fn handle_event(&mut self, event: InputEvent) -> bool {

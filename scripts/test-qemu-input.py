@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Exercise the guest's PS/2 path through QEMU's emulated input devices.
+
+This is an emulator integration test. It does not represent a physical USB,
+touchpad, or laptop keyboard test.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import socket
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+
+class QmpClient:
+    def __init__(self, socket_path: Path) -> None:
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(4.0)
+        deadline = time.monotonic() + 12.0
+        while True:
+            try:
+                self.sock.connect(str(socket_path))
+                break
+            except (FileNotFoundError, ConnectionRefusedError):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"QMP socket did not appear: {socket_path}")
+                time.sleep(0.05)
+
+        greeting = self._read_message()
+        if "QMP" not in greeting:
+            raise RuntimeError(f"Unexpected QMP greeting: {greeting}")
+        self._next_id = 1
+        self.command("qmp_capabilities")
+
+    def close(self) -> None:
+        self.sock.close()
+
+    def _read_message(self) -> dict[str, Any]:
+        buffer = getattr(self, "_buffer", b"")
+        while b"\n" not in buffer:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("QMP socket closed")
+            buffer += chunk
+        line, buffer = buffer.split(b"\n", 1)
+        self._buffer = buffer
+        return json.loads(line.decode("utf-8"))
+
+    def command(self, name: str, arguments: dict[str, Any] | None = None) -> None:
+        command_id = self._next_id
+        self._next_id += 1
+        payload: dict[str, Any] = {"execute": name, "id": command_id}
+        if arguments is not None:
+            payload["arguments"] = arguments
+        self.sock.sendall(json.dumps(payload).encode("utf-8") + b"\r\n")
+
+        while True:
+            response = self._read_message()
+            if response.get("id") != command_id:
+                continue
+            if "error" in response:
+                raise RuntimeError(f"QMP {name} failed: {response['error']}")
+            return
+
+    def input_events(self, events: list[dict[str, Any]]) -> None:
+        self.command("input-send-event", {"events": events})
+
+
+def wait_for_log(log_path: Path, marker: str, timeout: float = 6.0) -> str:
+    deadline = time.monotonic() + timeout
+    latest = ""
+    while time.monotonic() < deadline:
+        try:
+            latest = log_path.read_text(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            pass
+        if marker in latest:
+            return latest
+        time.sleep(0.05)
+    raise TimeoutError(f"Timed out waiting for serial marker: {marker}\n{latest[-3000:]}")
+
+
+def mouse_move(qmp: QmpClient, dx: int, dy: int) -> None:
+    # Keep each relative movement inside a signed PS/2 packet's safe range.
+    while dx or dy:
+        step_x = max(-80, min(80, dx))
+        step_y = max(-80, min(80, dy))
+        events: list[dict[str, Any]] = []
+        if step_x:
+            events.append({"type": "rel", "data": {"axis": "x", "value": step_x}})
+        if step_y:
+            events.append({"type": "rel", "data": {"axis": "y", "value": step_y}})
+        qmp.input_events(events)
+        dx -= step_x
+        dy -= step_y
+        time.sleep(0.08)
+
+
+def left_click(qmp: QmpClient) -> None:
+    qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+    time.sleep(0.12)
+    qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+    time.sleep(0.18)
+
+
+def press_key(qmp: QmpClient, key: str) -> None:
+    event = {"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": key}}}
+    release = {"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": key}}}
+    qmp.input_events([event])
+    time.sleep(0.04)
+    qmp.input_events([release])
+    time.sleep(0.16)
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: test-qemu-input.py QMP_SOCKET SERIAL_LOG")
+
+    socket_path = Path(sys.argv[1])
+    log_path = Path(sys.argv[2])
+    serial = wait_for_log(log_path, "Interactive framebuffer desktop initialized.", 18.0)
+    match = re.search(r"Framebuffer resolution: (\d+)x(\d+)", serial)
+    if not match:
+        raise RuntimeError("Framebuffer resolution was not reported by the kernel")
+    width, height = (int(match.group(1)), int(match.group(2)))
+    if width < 400 or height < 360:
+        raise RuntimeError(f"Resolution too small for desktop interaction test: {width}x{height}")
+
+    qmp = QmpClient(socket_path)
+    try:
+        # The desktop cursor starts at the framebuffer center. Move to Start.
+        mouse_move(qmp, 30 - width // 2, height - 22 - height // 2)
+        wait_for_log(log_path, "PS/2 mouse motion event: PASS")
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop Start menu click: PASS")
+
+        # Select Terminal from the Start menu.
+        mouse_move(qmp, 0, -49)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop window open action: PASS")
+
+        window_width = max(260, min(460, width - 40))
+        window_height = max(180, min(270, height - 90))
+        window_x = (width - window_width) // 2
+        window_y = (height - window_height) // 2
+
+        # Drag the Terminal title bar down and right.
+        mouse_move(qmp, window_x + 80 - 30, window_y + 15 - (height - 71))
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        time.sleep(0.12)
+        mouse_move(qmp, 50, 30)
+        qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        time.sleep(0.2)
+        wait_for_log(log_path, "Desktop window drag action: PASS")
+
+        # Focus Terminal's text field and send real emulated key transitions.
+        moved_x = window_x + 50
+        moved_y = window_y + 30
+        field_x = moved_x + 60
+        field_y = moved_y + 120
+        current_x = window_x + 130
+        current_y = window_y + 45
+        mouse_move(qmp, field_x - current_x, field_y - current_y)
+        left_click(qmp)
+        press_key(qmp, "a")
+        press_key(qmp, "b")
+        wait_for_log(log_path, "Terminal keyboard text input: PASS")
+
+        # Close the window using its title-bar close control.
+        close_x = moved_x + window_width - 20
+        close_y = moved_y + 16
+        mouse_move(qmp, close_x - field_x, close_y - field_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop window close action: PASS")
+
+        print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
+        return 0
+    finally:
+        qmp.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

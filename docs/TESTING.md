@@ -44,3 +44,8 @@ Bu sürümde `Interactive framebuffer desktop initialized.` masaüstü döngüs�
 ## Beklenen çalışma davranışı
 
 Kernel UEFI Boot Services'i kapattıktan sonra PS/2 uyumlu aygıtları polling ile okur ve GOP masaüstünü olay geldikçe yeniden çizer. QEMU penceresini kapatmak sanal makineyi durdurur.
+
+
+## QEMU PS/2 masaüstü etkileşimi
+
+GitHub Actions, QEMU QMP üzerinden sanal PS/2 klavye/fare aygıtlarına hareket, tıklama ve tuş geçişleri yollar. Seri logda Başlat menüsü, Terminal penceresi açma/taşıma/kapatma ve Terminal metin girişi işaretleri kontrol edilir. Bu yalnızca emüle edilmiş PS/2 aygıt yolunu sınar; USB HID ve fiziksel bilgisayar doğrulaması sayılmaz.

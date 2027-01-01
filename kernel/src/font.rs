@@ -98,10 +98,7 @@ fn cache_glyph(
     }
 
     let (metrics, bitmap) = font.rasterize(character, px);
-    if metrics.width > GLYPH_STRIDE
-        || metrics.height > GLYPH_STRIDE
-        || bitmap.len() > GLYPH_AREA
-    {
+    if metrics.width > GLYPH_STRIDE || metrics.height > GLYPH_STRIDE || bitmap.len() > GLYPH_AREA {
         return false;
     }
 
@@ -109,8 +106,8 @@ fn cache_glyph(
     glyph.width = metrics.width as u8;
     glyph.height = metrics.height as u8;
     glyph.offset_x = metrics.xmin.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
-    glyph.offset_y = (-metrics.ymin - metrics.height as i32)
-        .clamp(i16::MIN as i32, i16::MAX as i32) as i16;
+    glyph.offset_y =
+        (-metrics.ymin - metrics.height as i32).clamp(i16::MIN as i32, i16::MAX as i32) as i16;
     glyph.advance = metrics.advance_width.round().clamp(1.0, u8::MAX as f32) as u8;
     glyph.coverage[..bitmap.len()].copy_from_slice(&bitmap);
 

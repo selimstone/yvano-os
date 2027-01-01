@@ -1,0 +1,284 @@
+//! Fixed-capacity RAM filesystem used by the early File Manager.
+//!
+//! The filesystem is intentionally volatile until a block-device driver and
+//! persistent filesystem backend are available. It supports directories,
+//! UTF-8 names, bounded file contents, listing and common CRUD operations.
+
+const MAX_ENTRIES: usize = 32;
+const NAME_CAPACITY: usize = 32;
+const CONTENT_CAPACITY: usize = 256;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EntryKind {
+    Directory,
+    File,
+}
+
+#[derive(Clone, Copy)]
+struct Entry {
+    used: bool,
+    parent: u8,
+    kind: EntryKind,
+    name: [u8; NAME_CAPACITY],
+    name_len: u8,
+    content: [u8; CONTENT_CAPACITY],
+    content_len: u16,
+}
+
+impl Entry {
+    const EMPTY: Self = Self {
+        used: false,
+        parent: 0,
+        kind: EntryKind::File,
+        name: [0; NAME_CAPACITY],
+        name_len: 0,
+        content: [0; CONTENT_CAPACITY],
+        content_len: 0,
+    };
+}
+
+pub(super) struct RamFs {
+    entries: [Entry; MAX_ENTRIES],
+    next_folder_number: u8,
+    next_copy_number: u8,
+}
+
+impl RamFs {
+    pub(super) fn new() -> Self {
+        let mut fs = Self {
+            entries: [Entry::EMPTY; MAX_ENTRIES],
+            next_folder_number: 1,
+            next_copy_number: 1,
+        };
+        fs.entries[0] = Entry {
+            used: true,
+            parent: 0,
+            kind: EntryKind::Directory,
+            name: name_bytes("Home").0,
+            name_len: name_bytes("Home").1,
+            content: [0; CONTENT_CAPACITY],
+            content_len: 0,
+        };
+        let _ = fs.create_directory(0, "Belgeler");
+        let _ = fs.create_directory(0, "Projeler");
+        let _ = fs.create_file(
+            0,
+            "README.txt",
+            "YVANO OS RAM dosya sistemi. Bu alan gecicidir.",
+        );
+        let _ = fs.create_file(1, "Notlar.txt", "Dosya yoneticisi hazir.");
+        fs
+    }
+
+    pub(super) fn root(&self) -> usize {
+        0
+    }
+
+    pub(super) fn child_count(&self, parent: usize) -> usize {
+        self.entries
+            .iter()
+            .filter(|entry| entry.used && usize::from(entry.parent) == parent && parent != 0 || entry.used && usize::from(entry.parent) == parent && parent == 0 && entry.name_len > 0)
+            .count()
+    }
+
+    pub(super) fn child_at(&self, parent: usize, ordinal: usize) -> Option<usize> {
+        let mut seen = 0usize;
+        for (index, entry) in self.entries.iter().enumerate().skip(1) {
+            if entry.used && usize::from(entry.parent) == parent {
+                if seen == ordinal {
+                    return Some(index);
+                }
+                seen += 1;
+            }
+        }
+        None
+    }
+
+    pub(super) fn name(&self, index: usize) -> Option<&str> {
+        let entry = self.entries.get(index)?;
+        if !entry.used {
+            return None;
+        }
+        core::str::from_utf8(&entry.name[..usize::from(entry.name_len)]).ok()
+    }
+
+    pub(super) fn kind(&self, index: usize) -> Option<EntryKind> {
+        self.entries.get(index).filter(|entry| entry.used).map(|entry| entry.kind)
+    }
+
+    pub(super) fn content(&self, index: usize) -> Option<&str> {
+        let entry = self.entries.get(index)?;
+        if !entry.used || entry.kind != EntryKind::File {
+            return None;
+        }
+        core::str::from_utf8(&entry.content[..usize::from(entry.content_len)]).ok()
+    }
+
+    pub(super) fn create_directory(&mut self, parent: usize, name: &str) -> Option<usize> {
+        self.create_entry(parent, name, EntryKind::Directory, "")
+    }
+
+    pub(super) fn create_file(
+        &mut self,
+        parent: usize,
+        name: &str,
+        content: &str,
+    ) -> Option<usize> {
+        self.create_entry(parent, name, EntryKind::File, content)
+    }
+
+    fn create_entry(
+        &mut self,
+        parent: usize,
+        name: &str,
+        kind: EntryKind,
+        content: &str,
+    ) -> Option<usize> {
+        if !self.is_directory(parent)
+            || !valid_name(name)
+            || content.len() > CONTENT_CAPACITY
+            || self.find_child(parent, name).is_some()
+        {
+            return None;
+        }
+
+        let index = self.entries.iter().position(|entry| !entry.used)?;
+        let (name_bytes, name_len) = name_bytes(name);
+        let mut data = [0; CONTENT_CAPACITY];
+        data[..content.len()].copy_from_slice(content.as_bytes());
+        self.entries[index] = Entry {
+            used: true,
+            parent: parent as u8,
+            kind,
+            name: name_bytes,
+            name_len,
+            content: data,
+            content_len: content.len() as u16,
+        };
+        Some(index)
+    }
+
+    pub(super) fn create_numbered_folder(&mut self) -> Option<usize> {
+        let number = self.next_folder_number;
+        self.next_folder_number = self.next_folder_number.saturating_add(1);
+        let mut name = [0u8; NAME_CAPACITY];
+        let prefix = b"Yeni Klasor ";
+        name[..prefix.len()].copy_from_slice(prefix);
+        let digits = decimal(number);
+        name[prefix.len()..prefix.len() + digits.len()].copy_from_slice(&digits);
+        let length = prefix.len() + digits.len();
+        let name = core::str::from_utf8(&name[..length]).ok()?;
+        self.create_directory(0, name)
+    }
+
+    pub(super) fn rename(&mut self, index: usize, name: &str) -> bool {
+        if index == 0 || index >= MAX_ENTRIES || !self.entries[index].used || !valid_name(name) {
+            return false;
+        }
+        let parent = usize::from(self.entries[index].parent);
+        if self.find_child_except(parent, name, index).is_some() {
+            return false;
+        }
+        let (bytes, length) = name_bytes(name);
+        self.entries[index].name = bytes;
+        self.entries[index].name_len = length;
+        true
+    }
+
+    pub(super) fn delete(&mut self, index: usize) -> bool {
+        if index == 0 || index >= MAX_ENTRIES || !self.entries[index].used {
+            return false;
+        }
+        for child in 1..MAX_ENTRIES {
+            if self.entries[child].used && usize::from(self.entries[child].parent) == index {
+                let _ = self.delete(child);
+            }
+        }
+        self.entries[index] = Entry::EMPTY;
+        true
+    }
+
+    pub(super) fn copy_file(&mut self, index: usize) -> Option<usize> {
+        if index == 0 || index >= MAX_ENTRIES {
+            return None;
+        }
+        let source = self.entries[index];
+        if !source.used || source.kind != EntryKind::File {
+            return None;
+        }
+
+        let number = self.next_copy_number;
+        self.next_copy_number = self.next_copy_number.saturating_add(1);
+        let mut name = [0u8; NAME_CAPACITY];
+        let prefix = b"Kopya ";
+        name[..prefix.len()].copy_from_slice(prefix);
+        let source_name_len = usize::from(source.name_len);
+        let available = NAME_CAPACITY.saturating_sub(prefix.len());
+        let copy_len = source_name_len.min(available);
+        name[prefix.len()..prefix.len() + copy_len].copy_from_slice(&source.name[..copy_len]);
+        let mut suffix = [0u8; 4];
+        let digits = decimal(number);
+        suffix[..digits.len()].copy_from_slice(&digits);
+        let suffix_start = prefix.len() + copy_len;
+        if suffix_start + digits.len() > NAME_CAPACITY {
+            return None;
+        }
+        name[suffix_start..suffix_start + digits.len()].copy_from_slice(&digits);
+        let name_len = suffix_start + digits.len();
+        let name = core::str::from_utf8(&name[..name_len]).ok()?;
+        self.create_file(
+            usize::from(source.parent),
+            name,
+            core::str::from_utf8(&source.content[..usize::from(source.content_len)]).ok()?,
+        )
+    }
+
+    pub(super) fn is_directory(&self, index: usize) -> bool {
+        self.entries
+            .get(index)
+            .is_some_and(|entry| entry.used && entry.kind == EntryKind::Directory)
+    }
+
+    fn find_child(&self, parent: usize, name: &str) -> Option<usize> {
+        self.entries.iter().enumerate().skip(1).find_map(|(index, entry)| {
+            (entry.used
+                && usize::from(entry.parent) == parent
+                && self.name(index) == Some(name))
+            .then_some(index)
+        })
+    }
+
+    fn find_child_except(&self, parent: usize, name: &str, except: usize) -> Option<usize> {
+        self.entries.iter().enumerate().skip(1).find_map(|(index, entry)| {
+            (index != except
+                && entry.used
+                && usize::from(entry.parent) == parent
+                && self.name(index) == Some(name))
+            .then_some(index)
+        })
+    }
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= NAME_CAPACITY
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.chars().any(char::is_control)
+}
+
+fn name_bytes(name: &str) -> ([u8; NAME_CAPACITY], u8) {
+    let mut bytes = [0; NAME_CAPACITY];
+    bytes[..name.len()].copy_from_slice(name.as_bytes());
+    (bytes, name.len() as u8)
+}
+
+fn decimal(value: u8) -> [u8; 3] {
+    if value >= 100 {
+        [b'0' + value / 100, b'0' + (value / 10) % 10, b'0' + value % 10]
+    } else if value >= 10 {
+        [b'0' + value / 10, b'0' + value % 10, 0]
+    } else {
+        [b'0' + value, 0, 0]
+    }
+}

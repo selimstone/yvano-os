@@ -210,70 +210,115 @@ impl Desktop {
         }
     }
 
+    fn taskbar_app_x(&self, slot: usize) -> usize {
+        self.width / 2 - 110 + slot * 68
+    }
+
     fn draw_taskbar(&self, framebuffer: &mut Framebuffer) {
-        let dock_width = 4 * 56 + 3 * 12 + 24;
-        let dock_x = self.width.saturating_sub(dock_width) / 2;
-        let dock_y = self.height.saturating_sub(TASKBAR_HEIGHT + 2);
-        // Layered graphite desktop shelf with a subtle blue top edge.
-        framebuffer.fill_rect(0, self.height.saturating_sub(18), self.width, 18, 0x101722);
-        framebuffer.fill_rect(0, self.height.saturating_sub(18), self.width, 1, 0x28384d);
-        framebuffer.fill_rect(dock_x + 4, dock_y + 5, dock_width, 58, 0x0b1018);
-        framebuffer.fill_rect(dock_x, dock_y, dock_width, 58, 0x202a38);
-        framebuffer.fill_rect(dock_x + 1, dock_y + 1, dock_width - 2, 1, 0x46556a);
-        framebuffer.fill_rect(dock_x + 1, dock_y + 56, dock_width - 2, 1, 0x111923);
+        let bar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
+        framebuffer.fill_rect(0, bar_y, self.width, TASKBAR_HEIGHT, 0x151e2b);
+        framebuffer.fill_rect(0, bar_y, self.width, 1, 0x34445b);
+        framebuffer.fill_rect(0, bar_y + 1, self.width, 1, 0x1f2b3b);
 
-        // YVANO launcher tile.
-        if (dock_x + 12..dock_x + 64).contains(&self.cursor_x)
-            && (dock_y + 3..dock_y + 55).contains(&self.cursor_y)
-        {
-            framebuffer.fill_rect(dock_x + 9, dock_y, 58, 58, 0x34465f);
-        }
-        framebuffer.fill_rect(dock_x + 12, dock_y + 3, 52, 52, 0x385d9c);
-        framebuffer.fill_rect(dock_x + 17, dock_y + 8, 42, 42, 0x5078ba);
-        framebuffer.draw_text(dock_x + 28, dock_y + 20, "Y", 0xffffff, 2);
+        // Left launcher and search group.
+        let launcher_x = 18;
+        let control_y = bar_y + 11;
+        let launcher_hover = self.cursor_x >= launcher_x
+            && self.cursor_x < launcher_x + 52
+            && self.cursor_y >= control_y
+            && self.cursor_y < control_y + 52;
+        framebuffer.fill_rect(
+            launcher_x,
+            control_y,
+            52,
+            52,
+            if launcher_hover { 0x344b70 } else { 0x273b59 },
+        );
+        framebuffer.fill_rect(launcher_x + 7, control_y + 7, 38, 38, 0x385d9c);
+        framebuffer.draw_text(launcher_x + 18, control_y + 15, "Y", 0xffffff, 2);
 
+        let search_x = 82;
+        let search_width = 184usize.min(self.width.saturating_sub(330));
+        let search_hover = self.cursor_x >= search_x
+            && self.cursor_x < search_x + search_width
+            && self.cursor_y >= control_y
+            && self.cursor_y < control_y + 52;
+        framebuffer.fill_rect(
+            search_x,
+            control_y,
+            search_width,
+            52,
+            if search_hover { 0x2c394b } else { 0x202b3b },
+        );
+        framebuffer.fill_rect(search_x + 1, control_y + 1, search_width - 2, 1, 0x46556a);
+        framebuffer.draw_text(search_x + 18, control_y + 19, "Ara...", 0xaab8cc, 1);
+        framebuffer.fill_rect(282, bar_y + 15, 1, 44, 0x46556a);
+
+        // Centered application group.
         for slot in 0..MAX_WINDOWS {
             let app = app_for_slot(slot).unwrap();
-            let x = dock_x + 12 + (slot + 1) * 68;
-            if (x.saturating_sub(3)..x + 55).contains(&self.cursor_x)
-                && (dock_y..dock_y + 58).contains(&self.cursor_y)
-            {
-                framebuffer.fill_rect(x.saturating_sub(3), dock_y + 1, 58, 55, 0x34465f);
+            let x = self.taskbar_app_x(slot);
+            let hovered = self.cursor_x >= x.saturating_sub(5)
+                && self.cursor_x < x + 57
+                && self.cursor_y >= control_y.saturating_sub(4)
+                && self.cursor_y < control_y + 56;
+            if hovered {
+                framebuffer.fill_rect(x.saturating_sub(4), control_y - 3, 58, 58, 0x2b3b52);
             }
-            self.draw_app_icon(framebuffer, x, dock_y + 3, app);
+            self.draw_app_icon(framebuffer, x, control_y, app);
+
             if let Some(index) = self.window_index_for_app(app) {
                 let window = &self.windows[index];
                 let marker = if self.active_window == Some(index) && !window.minimized {
-                    0xf0f0f0
+                    0x9db8ed
                 } else {
-                    0x777777
+                    0x69788d
                 };
-                framebuffer.fill_rect(x + 18, dock_y + 56, 16, 2, marker);
+                framebuffer.fill_rect(x + 18, bar_y + 69, 16, 2, marker);
             }
         }
 
-        let bell_x = self.width.saturating_sub(46);
-        let bell_y = self.height.saturating_sub(TASKBAR_HEIGHT).saturating_add(17);
-        let bell_hover = self.cursor_x >= bell_x.saturating_sub(5)
-            && self.cursor_x < bell_x + 38
-            && self.cursor_y >= bell_y.saturating_sub(5)
-            && self.cursor_y < bell_y + 38;
-        if bell_hover || self.notification_open {
-            framebuffer.fill_rect(
-                bell_x.saturating_sub(5),
-                bell_y.saturating_sub(5),
-                38,
-                38,
-                0x34465f,
-            );
+        // App-grid launcher.
+        let grid_x = self.width / 2 + 94;
+        let grid_hover = self.cursor_x >= grid_x.saturating_sub(4)
+            && self.cursor_x < grid_x + 56
+            && self.cursor_y >= control_y.saturating_sub(3)
+            && self.cursor_y < control_y + 56;
+        if grid_hover {
+            framebuffer.fill_rect(grid_x - 4, control_y - 3, 58, 58, 0x2b3b52);
         }
-        framebuffer.fill_rect(bell_x + 10, bell_y + 5, 10, 3, 0xbecbe0);
-        framebuffer.fill_rect(bell_x + 7, bell_y + 8, 16, 15, 0xbecbe0);
-        framebuffer.fill_rect(bell_x + 10, bell_y + 23, 10, 3, 0xbecbe0);
-        framebuffer.fill_rect(bell_x + 12, bell_y + 27, 6, 3, 0xbecbe0);
-        if self.notifications.unread_count() > 0 {
-            framebuffer.fill_rect(bell_x + 23, bell_y + 3, 7, 7, 0xd95d68);
+        for row in 0..2 {
+            for column in 0..2 {
+                framebuffer.fill_rect(
+                    grid_x + 12 + column * 15,
+                    control_y + 12 + row * 15,
+                    10,
+                    10,
+                    0xb8c7dc,
+                );
+            }
         }
+
+        // System tray: network, volume, battery, clock and notifications.
+        let tray_divider_x = self.width.saturating_sub(292);
+        framebuffer.fill_rect(tray_divider_x, bar_y + 15, 1, 44, 0x46556a);
+
+        let wifi_x = self.width.saturating_sub(270);
+        framebuffer.fill_rect(wifi_x + 4, control_y + 16, 16, 3, 0xb8c7dc);
+        framebuffer.fill_rect(wifi_x + 7, control_y + 22, 10, 3, 0xb8c7dc);
+        framebuffer.fill_rect(wifi_x + 10, control_y + 28, 4, 3, 0xb8c7dc);
+        framebuffer.fill_rect(wifi_x + 11, control_y + 35, 3, 3, 0xb8c7dc);
+
+        let volume_x = self.width.saturating_sub(232);
+        framebuffer.fill_rect(volume_x + 4, control_y + 20, 5, 12, 0xb8c7dc);
+        framebuffer.fill_rect(volume_x + 9, control_y + 16, 6, 20, 0xb8c7dc);
+        framebuffer.fill_rect(volume_x + 17, control_y + 20, 3, 12, 0x8fa4c2);
+
+        let battery_x = self.width.saturating_sub(194);
+        framebuffer.fill_rect(battery_x + 3, control_y + 18, 23, 16, 0xb8c7dc);
+        framebuffer.fill_rect(battery_x + 5, control_y + 20, 19, 12, 0x26364a);
+        framebuffer.fill_rect(battery_x + 24, control_y + 22, 3, 8, 0xb8c7dc);
+        framebuffer.fill_rect(battery_x + 7, control_y + 22, 12, 8, 0x85bd9b);
 
         if let Some(time) = self.clock {
             let hour = two_digits(time.hour);
@@ -294,22 +339,33 @@ impl Desktop {
                 core::str::from_utf8(&clock_text),
                 core::str::from_utf8(&date_text),
             ) {
-                let clock_x = self.width.saturating_sub(100);
-                framebuffer.draw_text(
-                    clock_x,
-                    self.height.saturating_sub(47),
-                    clock_text,
-                    0xf2f5fb,
-                    2,
-                );
-                framebuffer.draw_text(
-                    clock_x,
-                    self.height.saturating_sub(24),
-                    date_text,
-                    0xaab8cc,
-                    1,
-                );
+                let clock_x = self.width.saturating_sub(146);
+                framebuffer.draw_text(clock_x, control_y + 10, clock_text, 0xf2f5fb, 2);
+                framebuffer.draw_text(clock_x, control_y + 32, date_text, 0xaab8cc, 1);
             }
+        }
+
+        let bell_x = self.width.saturating_sub(46);
+        let bell_y = control_y + 9;
+        let bell_hover = self.cursor_x >= bell_x.saturating_sub(5)
+            && self.cursor_x < bell_x + 38
+            && self.cursor_y >= bell_y.saturating_sub(5)
+            && self.cursor_y < bell_y + 38;
+        if bell_hover || self.notification_open {
+            framebuffer.fill_rect(
+                bell_x.saturating_sub(5),
+                bell_y.saturating_sub(5),
+                38,
+                38,
+                0x34465f,
+            );
+        }
+        framebuffer.fill_rect(bell_x + 10, bell_y + 5, 10, 3, 0xbecbe0);
+        framebuffer.fill_rect(bell_x + 7, bell_y + 8, 16, 15, 0xbecbe0);
+        framebuffer.fill_rect(bell_x + 10, bell_y + 23, 10, 3, 0xbecbe0);
+        framebuffer.fill_rect(bell_x + 12, bell_y + 27, 6, 3, 0xbecbe0);
+        if self.notifications.unread_count() > 0 {
+            framebuffer.fill_rect(bell_x + 23, bell_y + 3, 7, 7, 0xd95d68);
         }
     }
 
@@ -724,12 +780,11 @@ impl Desktop {
 
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if self.cursor_y >= taskbar_y {
-            let dock_width = 4 * 56 + 3 * 12 + 24;
-            let dock_x = self.width.saturating_sub(dock_width) / 2;
-            if (dock_x..dock_x + dock_width).contains(&self.cursor_x) {
-                let slot = self.cursor_x.saturating_sub(dock_x + 12) / 68;
-                if slot > 0 {
-                    self.context_menu_app = app_for_slot(slot - 1);
+            for slot in 0..MAX_WINDOWS {
+                let app_x = self.taskbar_app_x(slot);
+                if (app_x..app_x + 52).contains(&self.cursor_x) {
+                    self.context_menu_app = app_for_slot(slot);
+                    break;
                 }
             }
             self.context_menu_kind = 1;
@@ -878,28 +933,31 @@ impl Desktop {
         }
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if y >= taskbar_y {
-            let dock_width = 4 * 56 + 3 * 12 + 24;
-            let dock_x = self.width.saturating_sub(dock_width) / 2;
-            let dock_y = self.height.saturating_sub(TASKBAR_HEIGHT + 2);
-            if x >= dock_x + 12 && x < dock_x + dock_width - 12 && y >= dock_y {
-                let slot = x.saturating_sub(dock_x + 12) / 68;
-                if slot == 0 {
-                    self.menu_open = !self.menu_open;
-                    return;
-                }
-                if let Some(app) = app_for_slot(slot - 1)
-                    && let Some(index) = self.window_index_for_app(app)
-                {
-                    self.windows[index].minimized = false;
-                    self.raise_window(index);
-                    self.menu_open = false;
-                    return;
-                } else if let Some(app) = app_for_slot(slot - 1) {
-                    self.open_app(app);
+            if x < 270 {
+                self.menu_open = !self.menu_open;
+                return;
+            }
+
+            for slot in 0..MAX_WINDOWS {
+                let app_x = self.taskbar_app_x(slot);
+                if (app_x..app_x + 52).contains(&x) {
+                    let app = app_for_slot(slot).unwrap();
+                    if let Some(index) = self.window_index_for_app(app) {
+                        self.windows[index].minimized = false;
+                        self.raise_window(index);
+                    } else {
+                        self.open_app(app);
+                    }
                     self.menu_open = false;
                     return;
                 }
             }
+
+            let grid_x = self.width / 2 + 94;
+            if (grid_x..grid_x + 52).contains(&x) {
+                self.menu_open = !self.menu_open;
+            }
+            return;
         }
 
         if self.menu_open {

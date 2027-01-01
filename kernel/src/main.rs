@@ -73,7 +73,9 @@ fn main() -> Status {
         && frame_allocator.available_frames() + frame_allocator.allocated_frames()
             == frame_allocator.total_frames()
     {
-        serial_write(\n            b"Physical frame allocator self-check: PASS (alignment, uniqueness, accounting)\\r\\n",\n        );
+        serial_write(
+            b"Physical frame allocator self-check: PASS (alignment, uniqueness, accounting)\r\n",
+        );
     } else {
         serial_write(b"Physical frame allocator self-check: FAIL\r\n");
     }

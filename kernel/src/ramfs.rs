@@ -70,10 +70,6 @@ impl RamFs {
         fs
     }
 
-    pub(super) fn root(&self) -> usize {
-        0
-    }
-
     pub(super) fn child_count(&self, parent: usize) -> usize {
         self.entries
             .iter()
@@ -227,37 +223,70 @@ impl RamFs {
         true
     }
 
-    pub(super) fn copy_file(&mut self, index: usize) -> Option<usize> {
-        if index == 0 || index >= MAX_ENTRIES {
-            return None;
-        }
-        let source = self.entries[index];
-        if !source.used || source.kind != EntryKind::File {
+    pub(super) fn copy_entry(&mut self, index: usize) -> Option<usize> {
+        if index == 0 || index >= MAX_ENTRIES || !self.entries[index].used {
             return None;
         }
 
+        let source = self.entries[index];
         let number = self.next_copy_number;
         self.next_copy_number = self.next_copy_number.saturating_add(1);
-        let mut name = [0u8; NAME_CAPACITY];
-        let prefix = b"Kopya ";
-        name[..prefix.len()].copy_from_slice(prefix);
-        let source_name_len = usize::from(source.name_len);
-        let available = NAME_CAPACITY.saturating_sub(prefix.len());
-        let copy_len = source_name_len.min(available);
-        name[prefix.len()..prefix.len() + copy_len].copy_from_slice(&source.name[..copy_len]);
         let (digits, digit_count) = decimal(number);
-        let suffix_start = prefix.len() + copy_len;
-        if suffix_start + digit_count > NAME_CAPACITY {
+        let prefix = b"Kopya ";
+        let mut name_bytes = [0; NAME_CAPACITY];
+        name_bytes[..prefix.len()].copy_from_slice(prefix);
+        name_bytes[prefix.len()..prefix.len() + digit_count]
+            .copy_from_slice(&digits[..digit_count]);
+        let name_len = prefix.len() + digit_count;
+        let name = core::str::from_utf8(&name_bytes[..name_len]).ok()?;
+
+        self.copy_entry_named(index, usize::from(source.parent), name)
+    }
+
+    fn copy_entry_named(
+        &mut self,
+        source_index: usize,
+        destination_parent: usize,
+        destination_name: &str,
+    ) -> Option<usize> {
+        let source = *self.entries.get(source_index)?;
+        if !source.used {
             return None;
         }
-        name[suffix_start..suffix_start + digit_count].copy_from_slice(&digits[..digit_count]);
-        let name_len = suffix_start + digit_count;
-        let name = core::str::from_utf8(&name[..name_len]).ok()?;
-        self.create_file(
-            usize::from(source.parent),
-            name,
-            core::str::from_utf8(&source.content[..usize::from(source.content_len)]).ok()?,
-        )
+
+        let content = if source.kind == EntryKind::File {
+            core::str::from_utf8(&source.content[..usize::from(source.content_len)]).ok()?
+        } else {
+            ""
+        };
+        let copy_index = self.create_entry(
+            destination_parent,
+            destination_name,
+            source.kind,
+            content,
+        )?;
+
+        if source.kind == EntryKind::Directory {
+            let mut ordinal = 0usize;
+            while let Some(child_index) = self.child_at(source_index, ordinal) {
+                let child = self.entries[child_index];
+                let child_name = core::str::from_utf8(
+                    &child.name[..usize::from(child.name_len)],
+                )
+                .ok()?;
+
+                if self
+                    .copy_entry_named(child_index, copy_index, child_name)
+                    .is_none()
+                {
+                    let _ = self.delete(copy_index);
+                    return None;
+                }
+                ordinal += 1;
+            }
+        }
+
+        Some(copy_index)
     }
 
     pub(super) fn is_directory(&self, index: usize) -> bool {

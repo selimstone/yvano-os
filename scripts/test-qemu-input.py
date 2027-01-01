@@ -174,20 +174,18 @@ def wait_for_log_count(
 
 
 def mouse_move(qmp: QmpClient, dx: int, dy: int) -> None:
-    # Arguments are screen-space deltas; PS/2 reports positive Y upward.
-    remaining_x = dx
-    remaining_y = -dy
-    while remaining_x or remaining_y:
-        step_x = max(-80, min(80, remaining_x))
-        step_y = max(-80, min(80, remaining_y))
+    # QEMU's relative input Y axis is passed through the PS/2 path as-is.
+    while dx or dy:
+        step_x = max(-80, min(80, dx))
+        step_y = max(-80, min(80, dy))
         events: list[dict[str, Any]] = []
         if step_x:
             events.append({"type": "rel", "data": {"axis": "x", "value": step_x}})
         if step_y:
             events.append({"type": "rel", "data": {"axis": "y", "value": step_y}})
         qmp.input_events(events)
-        remaining_x -= step_x
-        remaining_y -= step_y
+        dx -= step_x
+        dy -= step_y
         time.sleep(0.08)
 
 

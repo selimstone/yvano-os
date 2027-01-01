@@ -9,6 +9,7 @@
 //! milestones and are not claimed by this graphics preview.
 
 mod graphics;
+mod memory;
 
 use graphics::{Framebuffer, PixelOrder};
 use uefi::{
@@ -36,7 +37,8 @@ fn main() -> Status {
 
     // SAFETY: The kernel takes ownership of the machine. All UEFI protocol
     // handles and borrowed protocol data are dropped by capture_framebuffer.
-    let _memory_map = unsafe { boot::exit_boot_services(None) };
+    let memory_map = unsafe { boot::exit_boot_services(None) };
+    let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
     serial_write(b"YVANO OS\r\n");
@@ -45,6 +47,14 @@ fn main() -> Status {
     serial_write(b"MVP Version 0.1.0\r\n");
     serial_write(b"YVANO OS 0.2.0 graphics milestone\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
+    serial_write(b"Conventional 4 KiB frames: ");
+    serial_write_u64(frame_allocator.total_frames());
+    serial_write(b"\r\n");
+    if frame_allocator.allocate_frame().is_some() {
+        serial_write(b"Physical frame allocator self-check: PASS\r\n");
+    } else {
+        serial_write(b"Physical frame allocator self-check: NO FRAMES\r\n");
+    }
 
     if let Some(ref mut fb) = framebuffer {
         graphics::draw_desktop(fb);
@@ -88,6 +98,21 @@ fn capture_framebuffer() -> Option<Framebuffer> {
     // SAFETY: GOP supplied the device framebuffer address and byte length.
     // The drawing module validates the dimensions and every pixel access.
     unsafe { Framebuffer::from_raw(base, size, width, height, stride, order) }
+}
+
+fn serial_write_u64(mut value: u64) {
+    let mut buffer = [0u8; 20];
+    let mut index = buffer.len();
+    if value == 0 {
+        serial_write(b"0");
+        return;
+    }
+    while value > 0 {
+        index -= 1;
+        buffer[index] = b'0' + (value % 10) as u8;
+        value /= 10;
+    }
+    serial_write(&buffer[index..]);
 }
 
 fn serial_initialize() {

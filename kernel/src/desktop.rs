@@ -258,7 +258,11 @@ impl Desktop {
     fn draw_context_menu(&self, framebuffer: &mut Framebuffer) {
         let x = self.context_menu_x;
         let y = self.context_menu_y;
-        let height = if self.context_menu_kind == 2 { 160 } else { 132 };
+        let height = if self.context_menu_kind == 2 {
+            160
+        } else {
+            132
+        };
         framebuffer.fill_rect(x + 4, y + 5, 204, height, 0x070a10);
         framebuffer.fill_rect(x, y, 204, height, 0x202a38);
         framebuffer.fill_rect(x, y, 204, 2, 0x6687bd);
@@ -575,11 +579,20 @@ impl Desktop {
             }
             self.context_menu_kind = 1;
         } else {
-            let hit = self.windows.iter().enumerate()
-                .filter(|(_, window)| window.open && !window.minimized
-                    && self.cursor_x >= window.x && self.cursor_x < window.x + window.width
-                    && self.cursor_y >= window.y && self.cursor_y < window.y + window.height)
-                .max_by_key(|(_, window)| window.z).map(|(index, _)| index);
+            let hit = self
+                .windows
+                .iter()
+                .enumerate()
+                .filter(|(_, window)| {
+                    window.open
+                        && !window.minimized
+                        && self.cursor_x >= window.x
+                        && self.cursor_x < window.x + window.width
+                        && self.cursor_y >= window.y
+                        && self.cursor_y < window.y + window.height
+                })
+                .max_by_key(|(_, window)| window.z)
+                .map(|(index, _)| index);
             if let Some(index) = hit {
                 self.context_menu_kind = 2;
                 self.context_menu_window = Some(index);
@@ -588,11 +601,15 @@ impl Desktop {
             }
         }
 
-        let menu_height = if self.context_menu_kind == 2 { 160 } else { 132 };
+        let menu_height = if self.context_menu_kind == 2 {
+            160
+        } else {
+            132
+        };
         self.context_menu_x = self.cursor_x.min(self.width.saturating_sub(204));
-        self.context_menu_y = self.cursor_y.min(
-            self.height.saturating_sub(TASKBAR_HEIGHT + menu_height)
-        );
+        self.context_menu_y = self
+            .cursor_y
+            .min(self.height.saturating_sub(TASKBAR_HEIGHT + menu_height));
         self.context_menu_open = true;
     }
 
@@ -602,10 +619,12 @@ impl Desktop {
         if self.context_menu_open {
             let menu_x = self.context_menu_x;
             let menu_y = self.context_menu_y;
-            let height = if self.context_menu_kind == 2 { 160 } else { 132 };
-            if (menu_x..menu_x + 204).contains(&x)
-                && (menu_y + 34..menu_y + height).contains(&y)
-            {
+            let height = if self.context_menu_kind == 2 {
+                160
+            } else {
+                132
+            };
+            if (menu_x..menu_x + 204).contains(&x) && (menu_y + 34..menu_y + height).contains(&y) {
                 let row = y.saturating_sub(menu_y + 34) / 28;
                 match self.context_menu_kind {
                     1 => {
@@ -649,8 +668,10 @@ impl Desktop {
                                             self.windows[index].restore_height = window.height;
                                             self.windows[index].x = 16;
                                             self.windows[index].y = 44;
-                                            self.windows[index].width = self.width.saturating_sub(32);
-                                            self.windows[index].height = self.height.saturating_sub(TASKBAR_HEIGHT + 52);
+                                            self.windows[index].width =
+                                                self.width.saturating_sub(32);
+                                            self.windows[index].height =
+                                                self.height.saturating_sub(TASKBAR_HEIGHT + 52);
                                             self.windows[index].maximized = true;
                                         }
                                     }
@@ -863,9 +884,11 @@ impl Desktop {
             "yardim  temizle  hakkinda  durum"
         } else if command.eq_ignore_ascii_case("temizle") || command.eq_ignore_ascii_case("clear") {
             ""
-        } else if command.eq_ignore_ascii_case("hakkinda") || command.eq_ignore_ascii_case("about") {
+        } else if command.eq_ignore_ascii_case("hakkinda") || command.eq_ignore_ascii_case("about")
+        {
             "YVANO 0.3.0 | Rust x86_64 UEFI cekirdegi"
-        } else if command.eq_ignore_ascii_case("durum") || command.eq_ignore_ascii_case("status") {
+        } else if command.eq_ignore_ascii_case("durum") || command.eq_ignore_ascii_case("status")
+        {
             "GOP + PS2 | USB veya disk surucusu yok"
         } else if command.is_empty() {
             ""

@@ -113,6 +113,7 @@ fn main() -> Status {
         let mut interaction_redraw_reported = false;
         let mut focused_click_reported = false;
         let mut window_drag_redraw_reported = false;
+        let mut window_drag_action_reported = false;
 
         loop {
             controller.poll(&mut events);
@@ -167,8 +168,12 @@ fn main() -> Status {
                 && before.top_window_position.is_some()
                 && after.top_window_position.is_some()
                 && before.top_window_position != after.top_window_position
+                && !window_drag_action_reported
             {
+                // UART writes block while the transmitter is busy. Emit this
+                // diagnostic once, never once per frame during a drag gesture.
                 serial_write(b"Desktop window drag action: PASS\r\n");
+                window_drag_action_reported = true;
             }
             if after.terminal_len > before.terminal_len {
                 serial_write(b"Terminal keyboard text input: PASS\r\n");

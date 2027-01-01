@@ -1,60 +1,42 @@
 # YVANO OS Roadmap
 
-This roadmap describes intended milestones, not completed functionality.
+A milestone is complete only when its exit criterion is tested and documented.
 
 ## M0 — Repository bootstrap
 - [x] Establish repository identity and initial documentation
 - [x] Add Rust workspace and toolchain configuration
-- [ ] Add CI formatting, lint, and build checks
+- [x] Add CI formatting, lint, and target checks
 
-## M1 — First boot
-- [ ] Implement UEFI boot application
-- [ ] Load a kernel ELF image
-- [ ] Define and validate the boot-information handoff
-- [ ] Exit UEFI boot services safely
-- [ ] Enter the kernel and print a serial banner in QEMU
+## M1 — Minimal UEFI MVP
+- [x] Add Rust UEFI bootloader
+- [x] Load a separate kernel image from the EFI system partition
+- [x] Start the kernel image through UEFI image services
+- [x] Print the MVP banner from the kernel
+- [x] Exit UEFI Boot Services in the kernel
+- [x] Emit a post-handoff COM1 confirmation
+- [ ] Verify QEMU/OVMF test in CI
+- [ ] Verify local QEMU boot on Windows
+- [ ] Verify physical USB boot on supported x86-64 UEFI hardware
 
-**Exit criterion:** a reproducible QEMU/UEFI run reaches the custom kernel and emits a YVANO banner over COM1.
+**Exit criterion:** QEMU/OVMF reaches the kernel and the COM1 log contains all four MVP banner lines after the kernel has exited UEFI Boot Services.
 
-## M2 — CPU foundations
+## M2 — Native kernel foundations
+- [ ] Replace the UEFI PE/COFF kernel image with a freestanding ELF kernel and a custom ELF loader
 - [ ] Establish GDT and IDT
 - [ ] Handle CPU exceptions and page faults
-- [ ] Add structured panic diagnostics
+- [ ] Establish explicit kernel entry ABI and boot information contract
 
-## M3 — Memory management
-- [ ] Parse the firmware memory map
-- [ ] Implement physical frame allocation
-- [ ] Establish kernel page tables and virtual-memory primitives
-- [ ] Add a kernel heap allocator
+## M3 — Memory and devices
+- [ ] Parse and own the UEFI memory map
+- [ ] Implement physical frame allocation and virtual memory
+- [ ] Add framebuffer output independent of UEFI console
+- [ ] Add basic interrupt and device support
 
-## M4 — Interrupts and devices
-- [ ] Configure interrupt controllers and a timer
-- [ ] Add keyboard input
-- [ ] Add framebuffer drawing primitives
+## M4 — Runtime
+- [ ] Implement a scheduler and basic userspace
+- [ ] Define system calls
+- [ ] Add storage and filesystem support
 
-## M5 — Tasks and userspace
-- [ ] Implement context switching and a scheduler
-- [ ] Define the system-call ABI
-- [ ] Enter ring 3 and run a minimal userspace program
-
-## M6 — Storage
-- [ ] Define VFS interfaces
-- [ ] Add an initial in-memory filesystem
-- [ ] Add a virtual block-device driver and persistent filesystem support
-
-## M7 — Native graphics
-- [ ] Add fonts and a 2D renderer
-- [ ] Implement a compositor and window management
-- [ ] Move the desktop shell into userspace
-
-## M8 — Desktop preview
-- [ ] Build a terminal, file manager, settings app, and launcher
-- [ ] Add application lifecycle and basic IPC
-
-## M9 — Hardware and release readiness
-- [ ] Networking and audio foundations
-- [ ] Installer and disk-image tooling
-- [ ] Security review and compatibility testing
-- [ ] Publish a documented, reproducible pre-release
-
-A milestone is complete only when its exit criterion is tested and documented. A roadmap checkbox is not evidence that a feature works.
+## M5 — Desktop and hardware
+- [ ] Add graphics, compositor, and desktop shell
+- [ ] Expand hardware support and prepare an installer

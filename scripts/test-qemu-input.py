@@ -420,10 +420,12 @@ def main() -> int:
         drag_start = (moved_x + 80, moved_y + 15)
         move_to(*drag_start)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
-        move_to_fast(drag_start[0] + 90, drag_start[1] + 18)
-        move_to_fast(drag_start[0] - 60, drag_start[1] - 8)
-        move_to_fast(drag_start[0], drag_start[1])
+        move_to_fast(drag_start[0] + 100, drag_start[1] + 18)
+        move_to_fast(drag_start[0] - 120, drag_start[1] - 8)
+        move_to_fast(drag_start[0] + 30, drag_start[1] + 10)
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        moved_x += 30
+        moved_y += 10
         qmp.screendump(screenshot_dir / "11-window-drag-fast.png")
         wait_for_log(log_path, "Window drag exposed-region redraw: PASS")
 

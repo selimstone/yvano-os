@@ -186,7 +186,7 @@ impl RamFs {
         name[extension_start..extension_start + extension.len()].copy_from_slice(extension);
         let length = extension_start + extension.len();
         let name = core::str::from_utf8(&name[..length]).ok()?;
-        self.create_file(parent, name, "Yeni dosya.");
+        self.create_file(parent, name, "Yeni dosya.")
     }
 
     pub(super) fn parent(&self, index: usize) -> Option<usize> {

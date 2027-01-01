@@ -1052,13 +1052,7 @@ fn draw_ridge(
         .min(height.saturating_sub(1));
         let fill_top = y.max(clip_top);
         let fill_bottom = height.min(clip_bottom);
-        framebuffer.fill_rect(
-            x,
-            fill_top,
-            1,
-            fill_bottom.saturating_sub(fill_top),
-            color,
-        );
+        framebuffer.fill_rect(x, fill_top, 1, fill_bottom.saturating_sub(fill_top), color);
     }
 }
 

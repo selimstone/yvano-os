@@ -240,7 +240,8 @@ fn main() -> Status {
             if before != after {
                 let interaction_changed = before.interaction_changed(after);
                 let used_window_move_fast_path = desktop.redraw_changes(fb, before, after);
-                if window_drag_moved && used_window_move_fast_path
+                if window_drag_moved
+                    && used_window_move_fast_path
                     && !window_move_fast_path_reported
                 {
                     serial_write(b"Window drag exposed-region redraw: PASS\r\n");

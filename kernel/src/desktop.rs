@@ -463,16 +463,35 @@ impl Desktop {
 
         if self.file_name_editing {
             framebuffer.fill_rect(x + 264, button_y, width.saturating_sub(390), 30, 0x101722);
-            let name = core::str::from_utf8(&self.file_name_buffer[..self.file_name_len]).unwrap_or("");
+            let name =
+                core::str::from_utf8(&self.file_name_buffer[..self.file_name_len]).unwrap_or("");
             framebuffer.draw_text(x + 274, button_y + 10, name, 0xf0f4fa, 1);
-            framebuffer.draw_text(x + width.saturating_sub(126), button_y + 10, "ENTER", 0x9fb5d7, 1);
+            framebuffer.draw_text(
+                x + width.saturating_sub(126),
+                button_y + 10,
+                "ENTER",
+                0x9fb5d7,
+                1,
+            );
         } else if let Some(entry) = self.file_preview {
             framebuffer.draw_text(x + 22, y + 110, "DOSYA ICERIGI", 0x9fb5d7, 1);
-            framebuffer.fill_rect(x + 18, y + 132, width.saturating_sub(36), height.saturating_sub(154), 0x111923);
+            framebuffer.fill_rect(
+                x + 18,
+                y + 132,
+                width.saturating_sub(36),
+                height.saturating_sub(154),
+                0x111923,
+            );
             if let Some(content) = self.ramfs.content(entry) {
                 framebuffer.draw_text(x + 30, y + 148, content, 0xe8eef8, 1);
             }
-            framebuffer.draw_text(x + 22, y + height.saturating_sub(38), "Listeye donmek icin Yukari", 0xaab8cc, 1);
+            framebuffer.draw_text(
+                x + 22,
+                y + height.saturating_sub(38),
+                "Listeye donmek icin Yukari",
+                0xaab8cc,
+                1,
+            );
         } else {
             framebuffer.draw_text(x + 22, y + 104, "AD", 0x91a6c4, 1);
             framebuffer.draw_text(x + width.saturating_sub(150), y + 104, "TUR", 0x91a6c4, 1);
@@ -1083,7 +1102,8 @@ impl Desktop {
                                 1 => {
                                     if let Some(copy) = self.ramfs.copy_file(entry) {
                                         self.selected_entry = Some(copy);
-                                        self.file_operations = self.file_operations.saturating_add(1);
+                                        self.file_operations =
+                                            self.file_operations.saturating_add(1);
                                     }
                                 }
                                 2 => {
@@ -1306,12 +1326,7 @@ impl Desktop {
         self.active_window = Some(index);
     }
 
-    fn handle_file_manager_click(
-        &mut self,
-        local_x: usize,
-        local_y: usize,
-        window_width: usize,
-    ) {
+    fn handle_file_manager_click(&mut self, local_x: usize, local_y: usize, window_width: usize) {
         if self.file_name_editing {
             if (window_width.saturating_sub(126)..window_width.saturating_sub(20))
                 .contains(&local_x)
@@ -1349,8 +1364,7 @@ impl Desktop {
             }
             return;
         }
-        if (window_width.saturating_sub(108)..window_width.saturating_sub(20))
-            .contains(&local_x)
+        if (window_width.saturating_sub(108)..window_width.saturating_sub(20)).contains(&local_x)
             && (57..88).contains(&local_y)
         {
             if let Some(parent) = self.ramfs.parent(self.current_directory) {

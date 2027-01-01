@@ -226,6 +226,10 @@ impl Ps2Controller {
     }
 }
 
+fn shifted(unshifted: char, shifted: char, shift: bool) -> char {
+    if shift { shifted } else { unshifted }
+}
+
 fn turkish_q_for(code: u8, shift: bool, caps: bool) -> Option<char> {
     let upper = shift ^ caps;
     let letter = |lower: char| match (lower, upper) {
@@ -236,18 +240,18 @@ fn turkish_q_for(code: u8, shift: bool, caps: bool) -> Option<char> {
     };
 
     Some(match code {
-        0x02 => if shift { '!' } else { '1' },
-        0x03 => if shift { '"' } else { '2' },
-        0x04 => if shift { '^' } else { '3' },
-        0x05 => if shift { '+' } else { '4' },
-        0x06 => if shift { '%' } else { '5' },
-        0x07 => if shift { '&' } else { '6' },
-        0x08 => if shift { '/' } else { '7' },
-        0x09 => if shift { '(' } else { '8' },
-        0x0A => if shift { ')' } else { '9' },
-        0x0B => if shift { '=' } else { '0' },
-        0x0C => if shift { '?' } else { '*' },
-        0x0D => if shift { '_' } else { '-' },
+        0x02 => shifted('1', '!', shift),
+        0x03 => shifted('2', '"', shift),
+        0x04 => shifted('3', '^', shift),
+        0x05 => shifted('4', '+', shift),
+        0x06 => shifted('5', '%', shift),
+        0x07 => shifted('6', '&', shift),
+        0x08 => shifted('7', '/', shift),
+        0x09 => shifted('8', '(', shift),
+        0x0A => shifted('9', ')', shift),
+        0x0B => shifted('0', '=', shift),
+        0x0C => shifted('*', '?', shift),
+        0x0D => shifted('-', '_', shift),
         0x10 => letter('q'),
         0x11 => letter('w'),
         0x12 => letter('e'),
@@ -271,8 +275,8 @@ fn turkish_q_for(code: u8, shift: bool, caps: bool) -> Option<char> {
         0x26 => letter('l'),
         0x27 => letter('ş'),
         0x28 => letter('i'),
-        0x29 => if shift { 'é' } else { '"' },
-        0x2B => if shift { ';' } else { ',' },
+        0x29 => shifted('"', 'é', shift),
+        0x2B => shifted(',', ';', shift),
         0x2C => letter('z'),
         0x2D => letter('x'),
         0x2E => letter('c'),
@@ -282,7 +286,7 @@ fn turkish_q_for(code: u8, shift: bool, caps: bool) -> Option<char> {
         0x32 => letter('m'),
         0x33 => letter('ö'),
         0x34 => letter('ç'),
-        0x35 => if shift { ':' } else { '.' },
+        0x35 => shifted('.', ':', shift),
         0x39 => ' ',
         _ => return None,
     })

@@ -164,7 +164,7 @@ impl Desktop {
         framebuffer: &mut Framebuffer,
         before: DesktopSnapshot,
         after: DesktopSnapshot,
-    ) {
+    ) -> bool {
         // Moving the topmost opaque window is a special case: only the newly
         // exposed part of the old position needs scene composition. The new
         // position can be painted directly without redrawing wallpaper,
@@ -172,7 +172,7 @@ impl Desktop {
         if self.redraw_window_move(framebuffer, before, after) {
             framebuffer.clear_clip();
             self.draw_cursor(framebuffer);
-            return;
+            return true;
         }
 
         let mut damage: [Option<DamageRect>; 20] = [None; 20];
@@ -283,6 +283,7 @@ impl Desktop {
         }
         framebuffer.clear_clip();
         self.draw_cursor(framebuffer);
+        false
     }
 
     fn redraw_window_move(

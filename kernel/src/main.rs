@@ -45,7 +45,11 @@ fn main() -> Status {
     let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
-    serial_write(if inter_ready { b"Inter font atlas: READY\r\n" } else { b"Inter font atlas: UNAVAILABLE\r\n" });
+    serial_write(if inter_ready {
+        b"Inter font atlas: READY\r\n"
+    } else {
+        b"Inter font atlas: UNAVAILABLE\r\n"
+    });
     serial_write(b"Installing GDT and fail-safe IDT...\r\n");
     unsafe { interrupts::initialize() };
     serial_write(b"GDT/IDT initialization: PASS (IRQs remain disabled)\r\n");

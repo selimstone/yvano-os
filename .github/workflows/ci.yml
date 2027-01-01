@@ -63,10 +63,15 @@ jobs:
             rpm2cpio ../shim-x64-16.1-7.x86_64.rpm | cpio --extract --make-directories --no-absolute-filenames
           )
 
-          SHIM="build/shim-extract/boot/efi/EFI/BOOT/BOOTX64.EFI"
-          MOK_MANAGER="build/shim-extract/boot/efi/EFI/fedora/mmx64.efi"
+          find build/shim-extract -type f -print | sort
+          SHIM="$(find build/shim-extract -type f -iname 'BOOTX64.EFI' -print -quit)"
+          MOK_MANAGER="$(find build/shim-extract -type f -iname 'mmx64.efi' -print -quit)"
+          test -n "$SHIM"
+          test -n "$MOK_MANAGER"
           test -s "$SHIM"
           test -s "$MOK_MANAGER"
+          echo "Using shim: $SHIM"
+          echo "Using MokManager: $MOK_MANAGER"
 
           SECURE_ESP=build/secure-boot/EFI/BOOT
           mkdir -p "$SECURE_ESP"

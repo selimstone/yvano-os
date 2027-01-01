@@ -22,6 +22,7 @@ $QemuArgs = @(
     "-accel", "tcg",
     "-smp", "1",
     "-m", ($MemoryMB.ToString() + "M"),
+    "-rtc", "base=localtime",
     "-vga", "none",
     "-device", "VGA,edid=on,xres=1280,yres=720",
     "-drive", "if=pflash,format=raw,readonly=on,file=$Code",

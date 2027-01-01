@@ -189,6 +189,23 @@ def mouse_move(qmp: QmpClient, dx: int, dy: int) -> None:
         time.sleep(0.08)
 
 
+
+
+def mouse_move_fast(qmp: QmpClient, dx: int, dy: int) -> None:
+    """Send a burst of bounded PS/2-relative motion packets without frame delays."""
+    while dx or dy:
+        step_x = max(-48, min(48, dx))
+        step_y = max(-48, min(48, dy))
+        events: list[dict[str, Any]] = []
+        if step_x:
+            events.append({"type": "rel", "data": {"axis": "x", "value": step_x}})
+        if step_y:
+            events.append({"type": "rel", "data": {"axis": "y", "value": step_y}})
+        qmp.input_events(events)
+        dx -= step_x
+        dy -= step_y
+
+
 def left_click(qmp: QmpClient) -> None:
     qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
     time.sleep(0.12)
@@ -229,6 +246,14 @@ def main() -> int:
         target_y = max(0, min(height - 1, target_y))
         mouse_move(qmp, target_x - cursor_x, target_y - cursor_y)
         cursor_x, cursor_y = target_x, target_y
+
+    def move_to_fast(target_x: int, target_y: int) -> None:
+        nonlocal cursor_x, cursor_y
+        target_x = max(0, min(width - 1, target_x))
+        target_y = max(0, min(height - 1, target_y))
+        mouse_move_fast(qmp, target_x - cursor_x, target_y - cursor_y)
+        cursor_x, cursor_y = target_x, target_y
+        time.sleep(0.12)
 
     try:
         # Capture the actual GOP desktop frame before interacting with it.
@@ -377,6 +402,31 @@ def main() -> int:
         moved_x = window_x + 10
         moved_y = window_y - 30
 
+        # Slow multi-step drag: verify intermediate dirty-region composition,
+        # then return to the original placement before keyboard/resize checks.
+        drag_start = (moved_x + 80, moved_y + 15)
+        move_to(*drag_start)
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        move_to(drag_start[0] + 30, drag_start[1] + 12)
+        move_to(drag_start[0] + 60, drag_start[1] + 24)
+        move_to(drag_start[0] + 90, drag_start[1] + 36)
+        move_to(*drag_start)
+        qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        time.sleep(0.15)
+
+        # Fast left/right burst across the desktop. The final position returns
+        # to the same point, while every visible intermediate frame uses the
+        # paint-destination-first window-move path.
+        drag_start = (moved_x + 80, moved_y + 15)
+        move_to(*drag_start)
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        move_to_fast(drag_start[0] + 90, drag_start[1] + 18)
+        move_to_fast(drag_start[0] - 60, drag_start[1] - 8)
+        move_to_fast(drag_start[0], drag_start[1])
+        qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        qmp.screendump(screenshot_dir / "11-window-drag-fast.png")
+        wait_for_log(log_path, "Window drag exposed-region redraw: PASS")
+
         # Focus Terminal's text field and send real emulated key transitions.
         field_x = moved_x + 60
         field_y = moved_y + 120
@@ -419,9 +469,19 @@ def main() -> int:
         wait_for_log(log_path, "Desktop window minimize action: PASS")
 
         terminal_dock_x = width // 2 + 34
+        settings_dock_x = width // 2 - 136 + 72 + 34
         move_to(terminal_dock_x, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window restore action: PASS")
+
+        # Switch between two already-open applications, then click the
+        # already-active Terminal dock item again. The last click must be a
+        # no-op: no z-order churn and no framebuffer repaint.
+        move_to(settings_dock_x, dock_y)
+        left_click(qmp)
+        move_to(terminal_dock_x, dock_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Focused window click avoided redraw: PASS")
 
         # Close the window using its title-bar close control.
         close_x = moved_x + window_width - 20
@@ -430,6 +490,7 @@ def main() -> int:
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window close action: PASS", 2)
 
+        wait_for_log(log_path, "Interaction dirty-region redraw: PASS")
         print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
         return 0
     finally:

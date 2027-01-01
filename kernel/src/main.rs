@@ -44,6 +44,7 @@ fn main() -> Status {
     unsafe { interrupts::initialize() };
     serial_write(b"GDT/IDT initialization: PASS (IRQs remain disabled)\r\n");
     serial_write(b"YVANO OS\r\n");
+    serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");
     serial_write(b"MVP Version 0.1.0\r\n");
     serial_write(b"YVANO OS 0.2.0 interactive input milestone\r\n");
@@ -60,9 +61,17 @@ fn main() -> Status {
     let mut controller = Ps2Controller::new();
     let device_status = controller.initialize();
     serial_write(b"PS/2 keyboard: ");
-    serial_write(if device_status.keyboard { b"READY\r\n" } else { b"NOT AVAILABLE\r\n" });
+    serial_write(if device_status.keyboard {
+        b"READY\r\n"
+    } else {
+        b"NOT AVAILABLE\r\n"
+    });
     serial_write(b"PS/2 mouse: ");
-    serial_write(if device_status.mouse { b"READY\r\n" } else { b"NOT AVAILABLE\r\n" });
+    serial_write(if device_status.mouse {
+        b"READY\r\n"
+    } else {
+        b"NOT AVAILABLE\r\n"
+    });
     serial_write(b"Input mode: bounded PS/2 polling (not USB HID, no IRQs)\r\n");
 
     if let Some(ref mut fb) = framebuffer {
@@ -88,7 +97,9 @@ fn main() -> Status {
     serial_write(b"GOP framebuffer unavailable; halting after diagnostics.\r\n");
     loop {
         // SAFETY: No framebuffer or scheduler is available for an idle loop.
-        unsafe { core::arch::asm!("hlt", options(nomem, nostack)); }
+        unsafe {
+            core::arch::asm!("hlt", options(nomem, nostack));
+        }
     }
 }
 
@@ -107,7 +118,10 @@ fn capture_framebuffer() -> Option<Framebuffer> {
 
     let (base, size) = {
         let mut firmware_framebuffer = gop.frame_buffer();
-        (firmware_framebuffer.as_mut_ptr(), firmware_framebuffer.size())
+        (
+            firmware_framebuffer.as_mut_ptr(),
+            firmware_framebuffer.size(),
+        )
     };
     drop(gop);
 
@@ -148,7 +162,9 @@ fn serial_write(bytes: &[u8]) {
         let mut spins = 0usize;
         while spins < 1_000_000 {
             if unsafe { port_read(0x3FD) } & 0x20 != 0 {
-                unsafe { port_write(0x3F8, *byte); }
+                unsafe {
+                    port_write(0x3F8, *byte);
+                }
                 break;
             }
             spins += 1;

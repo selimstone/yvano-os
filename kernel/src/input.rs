@@ -14,8 +14,13 @@ const QUEUE_CAPACITY: usize = 64;
 
 #[derive(Clone, Copy)]
 pub(super) enum InputEvent {
-    MouseMove { dx: i16, dy: i16 },
-    MouseButtons { buttons: u8 },
+    MouseMove {
+        dx: i16,
+        dy: i16,
+    },
+    MouseButtons {
+        buttons: u8,
+    },
     Key {
         scancode: u8,
         extended: bool,
@@ -98,7 +103,10 @@ impl Ps2Controller {
     /// Initialize the i8042 controller and enable keyboard/mouse scan reporting.
     pub(super) fn initialize(&mut self) -> DeviceStatus {
         if !write_command(0xAD) || !write_command(0xA7) {
-            return DeviceStatus { keyboard: false, mouse: false };
+            return DeviceStatus {
+                keyboard: false,
+                mouse: false,
+            };
         }
 
         for _ in 0..32 {
@@ -109,17 +117,26 @@ impl Ps2Controller {
         }
 
         if !write_command(0x20) {
-            return DeviceStatus { keyboard: false, mouse: false };
+            return DeviceStatus {
+                keyboard: false,
+                mouse: false,
+            };
         }
         let Some(mut command_byte) = read_data() else {
-            return DeviceStatus { keyboard: false, mouse: false };
+            return DeviceStatus {
+                keyboard: false,
+                mouse: false,
+            };
         };
 
         // Disable IRQ1/IRQ12 for polling, enable both ports and set-2 translation.
         command_byte &= !0x33;
         command_byte |= 0x40;
         if !write_command(0x60) || !write_data(command_byte) {
-            return DeviceStatus { keyboard: false, mouse: false };
+            return DeviceStatus {
+                keyboard: false,
+                mouse: false,
+            };
         }
         let _ = write_command(0xAE);
         let _ = write_command(0xA8);
@@ -173,7 +190,9 @@ impl Ps2Controller {
         if dx != 0 || dy != 0 {
             queue.push(InputEvent::MouseMove { dx, dy });
         }
-        queue.push(InputEvent::MouseButtons { buttons: flags & 0x07 });
+        queue.push(InputEvent::MouseButtons {
+            buttons: flags & 0x07,
+        });
     }
 
     fn consume_keyboard_byte(&mut self, byte: u8, queue: &mut EventQueue) {
@@ -209,20 +228,98 @@ impl Ps2Controller {
 
 fn ascii_for(code: u8, shift: bool, caps: bool) -> Option<u8> {
     let upper = shift ^ caps;
-    let letter = |lower: u8| if upper { lower.to_ascii_uppercase() } else { lower };
+    let letter = |lower: u8| {
+        if upper {
+            lower.to_ascii_uppercase()
+        } else {
+            lower
+        }
+    };
     Some(match code {
-        0x02 => if shift { b'!' } else { b'1' },
-        0x03 => if shift { b'@' } else { b'2' },
-        0x04 => if shift { b'#' } else { b'3' },
-        0x05 => if shift { b'$' } else { b'4' },
-        0x06 => if shift { b'%' } else { b'5' },
-        0x07 => if shift { b'^' } else { b'6' },
-        0x08 => if shift { b'&' } else { b'7' },
-        0x09 => if shift { b'*' } else { b'8' },
-        0x0A => if shift { b'(' } else { b'9' },
-        0x0B => if shift { b')' } else { b'0' },
-        0x0C => if shift { b'_' } else { b'-' },
-        0x0D => if shift { b'+' } else { b'=' },
+        0x02 => {
+            if shift {
+                b'!'
+            } else {
+                b'1'
+            }
+        }
+        0x03 => {
+            if shift {
+                b'@'
+            } else {
+                b'2'
+            }
+        }
+        0x04 => {
+            if shift {
+                b'#'
+            } else {
+                b'3'
+            }
+        }
+        0x05 => {
+            if shift {
+                b'$'
+            } else {
+                b'4'
+            }
+        }
+        0x06 => {
+            if shift {
+                b'%'
+            } else {
+                b'5'
+            }
+        }
+        0x07 => {
+            if shift {
+                b'^'
+            } else {
+                b'6'
+            }
+        }
+        0x08 => {
+            if shift {
+                b'&'
+            } else {
+                b'7'
+            }
+        }
+        0x09 => {
+            if shift {
+                b'*'
+            } else {
+                b'8'
+            }
+        }
+        0x0A => {
+            if shift {
+                b'('
+            } else {
+                b'9'
+            }
+        }
+        0x0B => {
+            if shift {
+                b')'
+            } else {
+                b'0'
+            }
+        }
+        0x0C => {
+            if shift {
+                b'_'
+            } else {
+                b'-'
+            }
+        }
+        0x0D => {
+            if shift {
+                b'+'
+            } else {
+                b'='
+            }
+        }
         0x10 => letter(b'q'),
         0x11 => letter(b'w'),
         0x12 => letter(b'e'),
@@ -233,8 +330,20 @@ fn ascii_for(code: u8, shift: bool, caps: bool) -> Option<u8> {
         0x17 => letter(b'i'),
         0x18 => letter(b'o'),
         0x19 => letter(b'p'),
-        0x1A => if shift { b'{' } else { b'[' },
-        0x1B => if shift { b'}' } else { b']' },
+        0x1A => {
+            if shift {
+                b'{'
+            } else {
+                b'['
+            }
+        }
+        0x1B => {
+            if shift {
+                b'}'
+            } else {
+                b']'
+            }
+        }
         0x1E => letter(b'a'),
         0x1F => letter(b's'),
         0x20 => letter(b'd'),
@@ -244,10 +353,34 @@ fn ascii_for(code: u8, shift: bool, caps: bool) -> Option<u8> {
         0x24 => letter(b'j'),
         0x25 => letter(b'k'),
         0x26 => letter(b'l'),
-        0x27 => if shift { b':' } else { b';' },
-        0x28 => if shift { b'"' } else { b'\'' },
-        0x29 => if shift { b'~' } else { 0x60 },
-        0x2B => if shift { b'|' } else { b'\\' },
+        0x27 => {
+            if shift {
+                b':'
+            } else {
+                b';'
+            }
+        }
+        0x28 => {
+            if shift {
+                b'"'
+            } else {
+                b'\''
+            }
+        }
+        0x29 => {
+            if shift {
+                b'~'
+            } else {
+                0x60
+            }
+        }
+        0x2B => {
+            if shift {
+                b'|'
+            } else {
+                b'\\'
+            }
+        }
         0x2C => letter(b'z'),
         0x2D => letter(b'x'),
         0x2E => letter(b'c'),
@@ -255,9 +388,27 @@ fn ascii_for(code: u8, shift: bool, caps: bool) -> Option<u8> {
         0x30 => letter(b'b'),
         0x31 => letter(b'n'),
         0x32 => letter(b'm'),
-        0x33 => if shift { b'<' } else { b',' },
-        0x34 => if shift { b'>' } else { b'.' },
-        0x35 => if shift { b'?' } else { b'/' },
+        0x33 => {
+            if shift {
+                b'<'
+            } else {
+                b','
+            }
+        }
+        0x34 => {
+            if shift {
+                b'>'
+            } else {
+                b'.'
+            }
+        }
+        0x35 => {
+            if shift {
+                b'?'
+            } else {
+                b'/'
+            }
+        }
         0x39 => b' ',
         _ => return None,
     })

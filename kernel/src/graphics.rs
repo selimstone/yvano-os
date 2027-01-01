@@ -57,7 +57,14 @@ impl Framebuffer {
         self.fill_rect(0, 0, self.width, self.height, color);
     }
 
-    pub(super) fn fill_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: u32) {
+    pub(super) fn fill_rect(
+        &mut self,
+        x: usize,
+        y: usize,
+        width: usize,
+        height: usize,
+        color: u32,
+    ) {
         let x_end = x.saturating_add(width).min(self.width);
         let y_end = y.saturating_add(height).min(self.height);
         let x_start = x.min(self.width);
@@ -70,7 +77,14 @@ impl Framebuffer {
         }
     }
 
-    pub(super) fn draw_text(&mut self, mut x: usize, y: usize, text: &str, color: u32, scale: usize) {
+    pub(super) fn draw_text(
+        &mut self,
+        mut x: usize,
+        y: usize,
+        text: &str,
+        color: u32,
+        scale: usize,
+    ) {
         let scale = scale.max(1);
         for character in text.bytes() {
             let glyph = glyph_for(character.to_ascii_uppercase());
@@ -122,7 +136,6 @@ impl Framebuffer {
         }
     }
 }
-
 
 fn glyph_for(character: u8) -> [u8; 7] {
     match character {

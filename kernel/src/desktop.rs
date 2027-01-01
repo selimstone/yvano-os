@@ -80,20 +80,17 @@ impl Desktop {
         framebuffer.fill_rect(0, 0, width, 34, 0x182231);
         framebuffer.fill_rect(0, 0, 5, height, 0x7595f5);
         framebuffer.draw_text(22, 12, "YVANO OS", 0xe8eef8, 1);
-        framebuffer.draw_text(
-            width.saturating_sub(178),
-            13,
-            "EARLY DESKTOP",
-            0x9aacc5,
-            1,
-        );
+        framebuffer.draw_text(width.saturating_sub(178), 13, "EARLY DESKTOP", 0x9aacc5, 1);
 
         self.draw_desktop_icon(framebuffer, 30, 72, "SYSTEM INFO", 0x7595f5);
         self.draw_desktop_icon(framebuffer, 30, 142, "SETTINGS", 0x4f789e);
 
         let mut drawn = [false; MAX_WINDOWS];
         for _ in 0..MAX_WINDOWS {
-            let next = self.windows.iter().enumerate()
+            let next = self
+                .windows
+                .iter()
+                .enumerate()
                 .filter(|(index, window)| window.open && !drawn[*index])
                 .min_by_key(|(_, window)| window.z)
                 .map(|(index, _)| index);
@@ -186,8 +183,8 @@ impl Desktop {
                 framebuffer.draw_text(x + 18, y + 83, "TYPE WITH THE KEYBOARD", 0xb4c2d5, 1);
                 framebuffer.fill_rect(x + 16, y + 105, w.saturating_sub(32), 34, 0x111923);
                 framebuffer.draw_text(x + 24, y + 119, ">", 0x7595f5, 1);
-                let text = core::str::from_utf8(&self.terminal_buffer[..self.terminal_len])
-                    .unwrap_or("");
+                let text =
+                    core::str::from_utf8(&self.terminal_buffer[..self.terminal_len]).unwrap_or("");
                 framebuffer.draw_text(x + 38, y + 119, text, 0xe8eef8, 1);
                 framebuffer.draw_text(x + 18, y + 158, "ENTER CLEARS THE LINE", 0x91a6c4, 1);
                 if self.terminal_focused {
@@ -215,9 +212,13 @@ impl Desktop {
                 self.cursor_y = clamp_add(self.cursor_y, -dy, self.height.saturating_sub(1));
                 if let Some(index) = self.dragging {
                     let window = &mut self.windows[index];
-                    window.x = self.cursor_x.saturating_sub(self.drag_offset_x)
+                    window.x = self
+                        .cursor_x
+                        .saturating_sub(self.drag_offset_x)
                         .min(self.width.saturating_sub(window.width));
-                    window.y = self.cursor_y.saturating_sub(self.drag_offset_y)
+                    window.y = self
+                        .cursor_y
+                        .saturating_sub(self.drag_offset_y)
                         .min(self.height.saturating_sub(window.height + TASKBAR_HEIGHT));
                 }
                 old_x != self.cursor_x || old_y != self.cursor_y
@@ -310,10 +311,17 @@ impl Desktop {
             return;
         }
 
-        let hit = self.windows.iter().enumerate()
-            .filter(|(_, window)| window.open
-                && x >= window.x && x < window.x + window.width
-                && y >= window.y && y < window.y + window.height)
+        let hit = self
+            .windows
+            .iter()
+            .enumerate()
+            .filter(|(_, window)| {
+                window.open
+                    && x >= window.x
+                    && x < window.x + window.width
+                    && y >= window.y
+                    && y < window.y + window.height
+            })
             .max_by_key(|(_, window)| window.z)
             .map(|(index, _)| index);
 
@@ -321,7 +329,8 @@ impl Desktop {
             self.raise_window(index);
             let window = self.windows[index];
             if x >= window.x + window.width.saturating_sub(32)
-                && y >= window.y + 4 && y < window.y + 28
+                && y >= window.y + 4
+                && y < window.y + 28
             {
                 self.windows[index].open = false;
                 self.dragging = None;
@@ -340,7 +349,11 @@ impl Desktop {
     }
 
     fn open_app(&mut self, app: App) {
-        if let Some(index) = self.windows.iter().position(|window| window.open && window.app == app) {
+        if let Some(index) = self
+            .windows
+            .iter()
+            .position(|window| window.open && window.app == app)
+        {
             self.raise_window(index);
             self.terminal_focused = app == App::Terminal;
             return;
@@ -351,8 +364,8 @@ impl Desktop {
         let width = self.width.saturating_sub(40).min(460).max(260);
         let height = self.height.saturating_sub(90).min(270).max(180);
         let offset = index * 24;
-        let x = (self.width.saturating_sub(width) / 2 + offset)
-            .min(self.width.saturating_sub(width));
+        let x =
+            (self.width.saturating_sub(width) / 2 + offset).min(self.width.saturating_sub(width));
         let y = (self.height.saturating_sub(height) / 2 + offset)
             .min(self.height.saturating_sub(height + TASKBAR_HEIGHT));
         self.windows[index] = Window {
@@ -368,8 +381,13 @@ impl Desktop {
     }
 
     fn next_z(&self) -> u8 {
-        self.windows.iter().filter(|window| window.open)
-            .map(|window| window.z).max().unwrap_or(0).saturating_add(1)
+        self.windows
+            .iter()
+            .filter(|window| window.open)
+            .map(|window| window.z)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1)
     }
 
     fn raise_window(&mut self, index: usize) {

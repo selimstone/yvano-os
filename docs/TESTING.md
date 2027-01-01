@@ -21,15 +21,17 @@ Seri çıktıda aynı dört satır kernel'in `ExitBootServices` sonrasında COM1
 
 ### 0.2.0 framebuffer ve PS/2 masaüstü deneyi
 
-`mvp/0.2.0` dalında ek olarak GOP framebuffer yakalanır ve statik grafik doğrulama ekranı çizilir. Seri çıktıda şu satırlar aranır:
+`mvp/0.2.0` dalında ek olarak GOP framebuffer yakalanır ve PS/2 polling tabanlı masaüstü çizim döngüsü başlatılır. Seri çıktıda şu satırlar aranır:
 
 ```text
-GDT/IDT initialization: PASS
+GDT/IDT initialization: PASS (IRQs remain disabled)
 Physical frame allocator self-check: PASS
-GOP framebuffer desktop preview drawn.
+PS/2 keyboard: READY
+PS/2 mouse: READY
+Interactive framebuffer desktop initialized.
 ```
 
-Bu sürümde `Interactive framebuffer desktop initialized.` masaüstü döngüsüne ulaşıldığını, PS/2 satırları ise aygıt ACK durumunu gösterir. Fareyle menü açma, pencere taşıma/kapatma ve terminale yazma QEMU penceresinde elle doğrulanmalıdır.
+Bu sürümde `Interactive framebuffer desktop initialized.` masaüstü döngüsüne ulaşıldığını, PS/2 satırları ise aygıt ACK durumunu gösterir. Fareyle menü açma, pencere taşıma/kapatma ve terminale yazma QEMU penceresinde elle doğrulanmalıdır. Klavye karakter eşlemesi bu prototipte US layout'tur; Türkçe Q henüz desteklenmez.
 
 ## Test kapsamı ve sınırlar
 

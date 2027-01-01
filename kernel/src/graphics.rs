@@ -11,6 +11,14 @@ pub(super) enum PixelOrder {
     Bgr,
 }
 
+#[derive(Clone, Copy)]
+struct ClipRect {
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+}
+
 pub(super) struct Framebuffer {
     base: *mut u8,
     size: usize,
@@ -18,6 +26,7 @@ pub(super) struct Framebuffer {
     height: usize,
     stride: usize,
     order: PixelOrder,
+    clip: Option<ClipRect>,
 }
 
 impl Framebuffer {
@@ -33,6 +42,7 @@ impl Framebuffer {
         order: PixelOrder,
     ) -> Option<Self> {
         if base.is_null()
+            || (base as usize) % core::mem::align_of::<u32>() != 0
             || width == 0
             || height == 0
             || stride < width
@@ -48,11 +58,29 @@ impl Framebuffer {
             height,
             stride,
             order,
+            clip: None,
         })
     }
 
     pub(super) fn dimensions(&self) -> (usize, usize) {
         (self.width, self.height)
+    }
+
+
+    /// Restrict subsequent drawing to a screen-space rectangle.
+    pub(super) fn set_clip(&mut self, x: usize, y: usize, width: usize, height: usize) {
+        let left = x.min(self.width);
+        let top = y.min(self.height);
+        self.clip = Some(ClipRect {
+            left,
+            top,
+            right: x.saturating_add(width).min(self.width),
+            bottom: y.saturating_add(height).min(self.height),
+        });
+    }
+
+    pub(super) fn clear_clip(&mut self) {
+        self.clip = None;
     }
 
     pub(super) fn fill_rect(
@@ -63,14 +91,59 @@ impl Framebuffer {
         height: usize,
         color: u32,
     ) {
-        let x_end = x.saturating_add(width).min(self.width);
-        let y_end = y.saturating_add(height).min(self.height);
-        let x_start = x.min(self.width);
-        let y_start = y.min(self.height);
+        let mut x_start = x.min(self.width);
+        let mut y_start = y.min(self.height);
+        let mut x_end = x.saturating_add(width).min(self.width);
+        let mut y_end = y.saturating_add(height).min(self.height);
+        if let Some(clip) = self.clip {
+            x_start = x_start.max(clip.left);
+            y_start = y_start.max(clip.top);
+            x_end = x_end.min(clip.right);
+            y_end = y_end.min(clip.bottom);
+        }
+        if x_start >= x_end || y_start >= y_end {
+            return;
+        }
+
+        // Pack the pixel once and perform one aligned 32-bit volatile write
+        // per pixel. This avoids four byte stores and repeated per-pixel
+        // bounds/offset calculations on large filled areas.
+        let red = (color >> 16) & 0xff;
+        let green = (color >> 8) & 0xff;
+        let blue = color & 0xff;
+        let (first, third) = match self.order {
+            PixelOrder::Rgb => (red, blue),
+            PixelOrder::Bgr => (blue, red),
+        };
+        let pixel = first | (green << 8) | (third << 16);
+        let Some(row_bytes) = self.stride.checked_mul(4) else {
+            return;
+        };
 
         for py in y_start..y_end {
-            for px in x_start..x_end {
-                self.draw_pixel(px, py, color);
+            let Some(row_offset) = py.checked_mul(row_bytes) else {
+                continue;
+            };
+            let Some(pixel_offset) = x_start.checked_mul(4) else {
+                continue;
+            };
+            let Some(start_offset) = row_offset.checked_add(pixel_offset) else {
+                continue;
+            };
+            let Some(end_offset) = row_offset.checked_add(x_end.saturating_mul(4)) else {
+                continue;
+            };
+            if end_offset > self.size || start_offset >= end_offset {
+                continue;
+            }
+
+            // SAFETY: from_raw validates u32 alignment; row offsets are
+            // multiples of four and the complete span is within framebuffer.
+            let row = unsafe { self.base.add(start_offset).cast::<u32>() };
+            for column in 0..(x_end - x_start) {
+                unsafe {
+                    row.add(column).write_volatile(pixel);
+                }
             }
         }
     }
@@ -176,6 +249,11 @@ impl Framebuffer {
         if alpha == 0 || x >= self.width || y >= self.height {
             return;
         }
+        if let Some(clip) = self.clip
+            && (x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom)
+        {
+            return;
+        }
         if alpha == u8::MAX {
             self.draw_pixel(x, y, color);
             return;
@@ -223,6 +301,11 @@ impl Framebuffer {
 
     fn draw_pixel(&mut self, x: usize, y: usize, color: u32) {
         if x >= self.width || y >= self.height {
+            return;
+        }
+        if let Some(clip) = self.clip
+            && (x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom)
+        {
             return;
         }
 

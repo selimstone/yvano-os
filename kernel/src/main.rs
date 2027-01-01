@@ -114,6 +114,7 @@ fn main() -> Status {
         let mut focused_click_reported = false;
         let mut window_drag_redraw_reported = false;
         let mut window_drag_action_reported = false;
+        let mut window_move_fast_path_reported = false;
 
         loop {
             controller.poll(&mut events);
@@ -196,7 +197,11 @@ fn main() -> Status {
 
             if before != after {
                 let interaction_changed = before.interaction_changed(after);
-                desktop.redraw_changes(fb, before, after);
+                let used_window_move_fast_path = desktop.redraw_changes(fb, before, after);
+                if used_window_move_fast_path && !window_move_fast_path_reported {
+                    serial_write(b"Window drag exposed-region redraw: PASS\r\n");
+                    window_move_fast_path_reported = true;
+                }
                 if interaction_changed && !interaction_redraw_reported {
                     serial_write(b"Interaction dirty-region redraw: PASS\r\n");
                     interaction_redraw_reported = true;

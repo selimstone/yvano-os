@@ -408,13 +408,7 @@ impl Desktop {
                         framebuffer.fill_rect(x + 16, row_y + 2, 3, 22, 0x7595f5);
                     }
                     framebuffer.draw_text(x + 26, row_y + 5, notification.message, 0xe8eef8, 1);
-                    framebuffer.fill_rect(
-                        x + 16,
-                        row_y + 30,
-                        panel_width - 32,
-                        1,
-                        0x2b394c,
-                    );
+                    framebuffer.fill_rect(x + 16, row_y + 30, panel_width - 32, 1, 0x2b394c);
                 }
             }
         }

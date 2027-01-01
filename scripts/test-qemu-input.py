@@ -250,7 +250,7 @@ def main() -> int:
 
         window_width = min(820, max(120, width - 80), max(120, width - 16))
         window_height = min(560, max(120, height - 56 - 80), max(120, height - 56 - 8))
-        offset = 2 * 28
+        offset = 2 * 56
         window_x = min((width - window_width) // 2 + offset, width - window_width)
         window_y = min((height - window_height - 56) // 2 + offset, height - window_height - 56)
 

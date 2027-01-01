@@ -4,7 +4,7 @@
 
 - GOP framebuffer desktop with a graphite/blue visual hierarchy, large application cards, a current graphics/input/storage status panel, taskbar, Start menu, pointer, and distinct window surfaces.
 - System Information and Settings information windows.
-- A bounded window manager with one instance per built-in app, focus/raise, title-bar movement, bottom-right resizing, minimizing, taskbar restore, and close.
+- A bounded window manager with one instance per built-in app, focus/raise, cascaded window placement, title-bar movement, bottom-right resizing, minimizing, taskbar restore, and close.
 - PS/2 keyboard text entry in the terminal's fixed-size RAM buffer, including Backspace and Enter.
 - Four explicit terminal built-ins: `help`, `clear`, `about`, and `status`. Unknown commands return an error line. These commands do not pretend to access files or launch processes.
 - Fixed-capacity input queue and a bounded per-loop PS/2 polling read.

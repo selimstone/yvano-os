@@ -99,7 +99,7 @@ pub(super) unsafe fn initialize() {
         yvano_load_gdt(&gdtr);
     }
 
-    let handler = yvano_exception_halt as usize as u64;
+    let handler = yvano_exception_halt as *const () as usize as u64;
     let idt_ptr = core::ptr::addr_of_mut!(IDT).cast::<IdtEntry>();
 
     // SAFETY: IDT is a static 256-entry table and every write stays in bounds.

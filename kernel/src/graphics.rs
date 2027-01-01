@@ -53,10 +53,6 @@ impl Framebuffer {
         (self.width, self.height)
     }
 
-    pub(super) fn clear(&mut self, color: u32) {
-        self.fill_rect(0, 0, self.width, self.height, color);
-    }
-
     pub(super) fn fill_rect(
         &mut self,
         x: usize,

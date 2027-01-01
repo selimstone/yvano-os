@@ -754,14 +754,6 @@ fn app_color(app: App) -> u32 {
     }
 }
 
-fn app_card_title(app: App) -> &'static str {
-    match app {
-        App::SystemInfo => "SYSTEM INFORMATION",
-        App::Settings => "SETTINGS",
-        App::Terminal => "TERMINAL",
-    }
-}
-
 fn app_card_subtitle(app: App) -> &'static str {
     match app {
         App::SystemInfo => "Kernel and device status",
@@ -773,14 +765,6 @@ fn app_card_subtitle(app: App) -> &'static str {
 fn menu_item_title(app: App) -> &'static str {
     match app {
         App::SystemInfo => "SYSTEM INFO",
-        App::Settings => "SETTINGS",
-        App::Terminal => "TERMINAL",
-    }
-}
-
-fn app_short_title(app: App) -> &'static str {
-    match app {
-        App::SystemInfo => "SYSTEM",
         App::Settings => "SETTINGS",
         App::Terminal => "TERMINAL",
     }

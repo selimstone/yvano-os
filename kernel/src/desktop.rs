@@ -399,13 +399,7 @@ impl Desktop {
                     if notification.unread {
                         framebuffer.fill_rect(x + 16, row_y + 2, 3, 22, 0x7595f5);
                     }
-                    framebuffer.draw_text(
-                        x + 26,
-                        row_y + 5,
-                        notification.message,
-                        0xe8eef8,
-                        1,
-                    );
+                    framebuffer.draw_text(x + 26, row_y + 5, notification.message, 0xe8eef8, 1);
                     framebuffer.fill_rect(
                         x + 16,
                         row_y + 30,
@@ -418,13 +412,7 @@ impl Desktop {
         }
 
         framebuffer.fill_rect(x + 14, y + panel_height - 34, panel_width - 28, 1, 0x46556a);
-        framebuffer.draw_text(
-            x + 18,
-            y + panel_height - 25,
-            "Tumunu temizle",
-            0x9fb5d7,
-            1,
-        );
+        framebuffer.draw_text(x + 18, y + panel_height - 25, "Tumunu temizle", 0x9fb5d7, 1);
     }
 
     fn draw_start_menu(&self, framebuffer: &mut Framebuffer) {

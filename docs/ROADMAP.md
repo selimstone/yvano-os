@@ -33,8 +33,9 @@ A milestone is complete only when its exit criterion is tested and documented. A
 - [ ] Establish GDT and IDT
 - [ ] Handle CPU exceptions and page faults
 - [ ] Establish a versioned boot information ABI
-- [ ] Own and parse the final UEFI memory map
-- [ ] Implement physical frame allocation and virtual memory
+- [x] Parse the final UEFI memory map and identify conventional-memory ranges
+- [x] Add a bounded 4 KiB physical frame allocator (physical addresses only; not yet mapped)
+- [ ] Implement virtual memory
 - [ ] Implement a kernel heap allocator
 
 ## M4 — Interrupts and device discovery

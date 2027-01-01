@@ -114,8 +114,12 @@ $shimSignature = Get-AuthenticodeSignature -FilePath $Shim
 $shimCa = Get-TrustedMicrosoftUefiCa -SignerCertificate $shimSignature.SignerCertificate -ImageName "shim 16.1"
 
 $mokManagerSignature = Get-AuthenticodeSignature -FilePath $MokManager
-if ($null -eq $mokManagerSignature.SignerCertificate -or
-    $mokManagerSignature.SignerCertificate.Issuer -notmatch "Fedora Secure Boot CA") {
+$mokManagerCertificate = $mokManagerSignature.SignerCertificate
+if (-not $mokManagerCertificate) {
+    throw "MokManager imzası okunamadı. USB değiştirilmedi."
+}
+$mokManagerIssuer = [string]$mokManagerCertificate.Issuer
+if ($mokManagerIssuer -notlike "*Fedora Secure Boot CA*") {
     throw "MokManager, shim'in Fedora üretici sertifikasıyla doğrulanamadı. USB değiştirilmedi."
 }
 

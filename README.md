@@ -56,9 +56,9 @@ Ayrıntılar:
 | Firmware | x86-64 UEFI |
 | Bootloader | Rust `no_std` UEFI uygulaması |
 | Kernel | Rust `no_std` UEFI PE/COFF kernel imajı |
-| Ekran | GOP framebuffer doğrudan yazımı (0.2.0 geliştirme dalı); UEFI metin konsolu açılış tanılaması |
+| Ekran | GOP framebuffer CPU çizimi; Inter TTF glyph atlası ve alpha blending; UEFI metin konsolu açılış tanılaması |
 | CPU tabloları | Ring-0 GDT ve fail-safe IDT; kesmeler devre dışı |
-| Bellek | UEFI conventional memory haritasından sınırlı 4 KiB fiziksel frame allocator; sanal eşleme yok |
+| Bellek | UEFI conventional memory haritasından sınırlı 4 KiB fiziksel frame allocator; sanal eşleme/heap yok; masaüstü bileşenleri sabit kapasiteli RAM kullanır |
 | Tanılama | COM1 seri port |
 | Sanal makine | QEMU + OVMF |
 

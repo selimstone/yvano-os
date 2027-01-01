@@ -1661,15 +1661,6 @@ fn dock_app_for_slot(slot: usize) -> Option<App> {
     }
 }
 
-fn app_color(app: App) -> u32 {
-    match app {
-        App::Files => 0xe4b85d,
-        App::SystemInfo => 0x4f9ed1,
-        App::Settings => 0x56b58b,
-        App::Terminal => 0xd94c58,
-    }
-}
-
 fn app_card_subtitle(app: App) -> &'static str {
     match app {
         App::Files => "Dosyalar ve klasörler",

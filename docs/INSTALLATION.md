@@ -1,10 +1,10 @@
-# YVANO OS MVP — USB ile Güvenli Deneme
+# YVANO OS MVP — USB ile güvenli deneme
 
-> **Uyarı:** Bu MVP kalıcı disk kurulum aracı değildir. Windows diskine, EFI System Partition'a veya mevcut önyükleme kayıtlarına yazmaz. Yalnızca FAT32 biçimli çıkarılabilir USB'den başlatılmak üzere hazırlanmıştır.
+> **Önemli durum:** MVP 0.3.0'un UEFI dosyaları şu anda imzasızdır. Secure Boot açık olan gerçek bilgisayarda USB'den başlatma denemesi yapmayın. Secure Boot'u kapatmayın, firmware anahtarlarını değiştirmeyin ve Windows Boot Manager ayarlarına müdahale etmeyin. Güncel durum ve geliştirme planı için [SECURE-BOOT.md](SECURE-BOOT.md) belgesini okuyun.
 
 ## 1. Medya dosyalarını oluşturun
 
-PowerShell'de depo kök dizininde:
+Windows PowerShell'de depo kök dizininden:
 
 ```powershell
 .\scripts\build.ps1
@@ -20,39 +20,19 @@ build\esp\EFI\BOOT\YVANO.EFI
 ## 2. USB belleği hazırlayın
 
 1. En az 1 GB kapasiteli, içindeki verileri yedeklediğiniz bir USB bellek kullanın.
-2. Windows Dosya Gezgini'nde **Bu Bilgisayar** bölümünden doğru USB belleğe sağ tıklayın.
-3. **Biçimlendir** seçeneğini açın.
-4. Dosya sistemi olarak **FAT32** seçin ve biçimlendirmeyi başlatın.
-5. USB belleğin kök dizinine `build\esp` klasörünün **içeriğini** kopyalayın. USB'nin kökünde `EFI` klasörü görünmelidir.
+2. Yalnızca doğru çıkarılabilir USB belleği FAT32 biçiminde hazırlayın.
+3. `build\esp` klasörünün içeriğini USB'nin kök dizinine kopyalayın. USB kökünde `EFI` klasörü bulunmalıdır.
 
-**Dikkat:** Biçimlendirme seçilen USB'deki tüm verileri siler. Windows'un kurulu olduğu diski veya başka dahili diski kesinlikle seçmeyin. Windows, bazı büyük USB belleklerde Dosya Gezgini üzerinden FAT32 seçeneğini göstermeyebilir; bu durumda güvenilir bir FAT32 biçimlendirme aracı kullanın ve doğru çıkarılabilir diski seçtiğinizi iki kez doğrulayın.
+**Dikkat:** Biçimlendirme seçilen USB'deki tüm verileri siler. Windows'un kurulu olduğu diski, başka dahili diski veya EFI System Partition'ı kesinlikle seçmeyin.
 
-## 3. USB'den başlatın
+## 3. Mevcut fiziksel cihaz testi
 
-1. Bilgisayarı tamamen kapatın.
-2. Hazırlanan USB belleği takın.
-3. Bilgisayarı açarken Acer logosunda **F12** tuşuna art arda basın. F12 Boot Menu kapalıysa BIOS/UEFI ayarlarında yalnızca **F12 Boot Menu** seçeneğini etkinleştirin.
-4. Önyükleme menüsünde **UEFI: USB** veya USB belleğinizin UEFI girdisini seçin.
-5. Secure Boot etkinse imzasız geliştirme bootloader'ı engellenebilir. Gerekirse Secure Boot'u geçici olarak kapatın; Windows'a geri dönmeden önce önceki ayarınızı geri yükleyin.
+MVP 0.3.0 USB'si geliştirici tarafından hazırlanıp dosya bütünlüğü açısından doğrulanmıştır. Bir Acer Aspire A315-56 cihazında firmware USB belleği `USB HDD: SanDisk` olarak listelemiştir; ancak YVANO kernel'i fiziksel cihazda başlatılmamıştır. Cihazda UEFI modu ve Secure Boot etkin durumdadır.
 
-## 4. Başarılı açılış
+İki EFI dosyası için Windows `Get-AuthenticodeSignature` sonucu `NotSigned` olmuştur. Bu nedenle **bu cihazda USB'yi başlatmayı denemeyin**. Secure Boot'u kapatmak veya firmware güven veritabanına anahtar eklemek bu MVP için önerilen bir çözüm değildir.
 
-UEFI konsolunda aşağıdaki mesajlar görünmelidir:
+## 4. Güvenli doğrulama kapsamı
 
-```text
-YVANO OS
-Minimal Operating System
-Kernel successfully started.
-MVP Version 0.1.0
-```
+GitHub Actions, UEFI medyasını QEMU + OVMF sanal makinesinde başlatır ve masaüstü etkileşimlerini sanal PS/2 olaylarıyla test eder. Bu testler fiziksel Acer donanımında açılışı, USB HID desteğini veya Secure Boot imza zincirini kanıtlamaz.
 
-MVP, bu mesajlardan sonra işlemciyi duraklatma döngüsünde tutar. Masaüstü veya etkileşimli kabuk bulunmaz.
-
-## 5. Windows'a geri dönme
-
-1. Güç düğmesini kullanarak cihazı kapatın.
-2. USB belleği çıkarın.
-3. Bilgisayarı yeniden açın. Dahili diskteki Windows Boot Manager normal şekilde kullanılmalıdır.
-4. BIOS/UEFI'de değiştirdiğiniz Secure Boot veya F12 Boot Menu ayarlarını önceki durumuna getirin.
-
-YVANO MVP dahili diski, Windows bölümlerini veya EFI System Partition'ı değiştirmez; kalıcı kurulum ya da çift önyükleme yapılandırması yapmaz.
+YVANO MVP dahili diske, Windows bölümlerine, EFI System Partition'a veya Windows Boot Manager'a yazan bir kurulum adımı içermez. Kalıcı kurulum ve çift önyükleme yapılandırması bu projenin mevcut kapsamı dışındadır.

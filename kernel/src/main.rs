@@ -128,24 +128,54 @@ fn main() -> Status {
         serial_write(b"Interactive framebuffer desktop initialized.\r\n");
 
         let mut clock_poll_counter = 0u32;
+        let mut mouse_motion_reported = false;
+        let mut interaction_redraw_reported = false;
+        let mut focused_click_reported = false;
+        let mut window_move_fast_path_reported = false;
+        let mut window_drag_action_reported = false;
+        let mut cursor_redraw_reported = false;
+
         loop {
             controller.poll(&mut events);
+            let before = desktop.snapshot();
+            let mut left_click_seen = false;
+            let mut window_drag_moved = false;
+
             clock_poll_counter = clock_poll_counter.wrapping_add(1);
-            let mut redraw = false;
             if clock_poll_counter >= 10_000_000 {
                 clock_poll_counter = 0;
-                redraw |= desktop.update_clock(rtc::read());
+                desktop.update_clock(rtc::read());
             }
-            let before = desktop.snapshot();
+
+            // Process queued input as one state transition. Repainting happens
+            // once from the before/after snapshots, not once per PS/2 packet.
             while let Some(event) = events.pop() {
-                redraw |= desktop.handle_event(event);
+                match event {
+                    InputEvent::MouseMove { .. } => {
+                        let old_window_position = desktop.snapshot().top_window_position;
+                        let _ = desktop.handle_event(event);
+                        window_drag_moved |=
+                            old_window_position != desktop.snapshot().top_window_position;
+                    }
+                    InputEvent::MouseButtons { buttons } => {
+                        left_click_seen |= buttons & 1 != 0;
+                        let _ = desktop.handle_event(event);
+                    }
+                    _ => {
+                        let _ = desktop.handle_event(event);
+                    }
+                }
             }
+
             let after = desktop.snapshot();
             if after.turkish_input_chars > before.turkish_input_chars {
                 serial_write(b"Turkish Q keyboard mapping: PASS\r\n");
             }
-            if before.cursor != after.cursor {
+            // UART writes are blocking on this polling-only kernel. Emit motion
+            // diagnostics once, never once per mouse packet during a drag.
+            if before.cursor != after.cursor && !mouse_motion_reported {
                 serial_write(b"PS/2 mouse motion event: PASS\r\n");
+                mouse_motion_reported = true;
             }
             if before.notification_open != after.notification_open {
                 serial_write(if after.notification_open {
@@ -171,8 +201,10 @@ fn main() -> Status {
                 && before.top_window_position.is_some()
                 && after.top_window_position.is_some()
                 && before.top_window_position != after.top_window_position
+                && !window_drag_action_reported
             {
                 serial_write(b"Desktop window drag action: PASS\r\n");
+                window_drag_action_reported = true;
             }
             if after.terminal_len > before.terminal_len {
                 serial_write(b"Terminal keyboard text input: PASS\r\n");
@@ -200,8 +232,30 @@ fn main() -> Status {
                     b"Desktop window restore-size action: PASS\r\n"
                 });
             }
-            if redraw {
-                desktop.draw(fb);
+
+            if left_click_seen && before == after && !focused_click_reported {
+                serial_write(b"Focused window click avoided redraw: PASS\r\n");
+                focused_click_reported = true;
+            }
+            if before != after {
+                let interaction_changed = before.interaction_changed(after);
+                let used_window_move_fast_path = desktop.redraw_changes(fb, before, after);
+                if window_drag_moved && used_window_move_fast_path
+                    && !window_move_fast_path_reported
+                {
+                    serial_write(b"Window drag exposed-region redraw: PASS\r\n");
+                    window_move_fast_path_reported = true;
+                }
+                if interaction_changed && !interaction_redraw_reported {
+                    serial_write(b"Interaction dirty-region redraw: PASS\r\n");
+                    interaction_redraw_reported = true;
+                } else if !interaction_changed
+                    && before.cursor != after.cursor
+                    && !cursor_redraw_reported
+                {
+                    serial_write(b"Cursor-only dirty-region redraw: PASS\r\n");
+                    cursor_redraw_reported = true;
+                }
             }
             core::hint::spin_loop();
         }

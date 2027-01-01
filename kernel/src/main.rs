@@ -39,6 +39,10 @@ fn main() -> Status {
     let _memory_map = unsafe { boot::exit_boot_services(None) };
 
     serial_initialize();
+    serial_write(b"YVANO OS\r\n");
+    serial_write(b"Minimal Operating System\r\n");
+    serial_write(b"Kernel successfully started.\r\n");
+    serial_write(b"MVP Version 0.1.0\r\n");
     serial_write(b"YVANO OS 0.2.0 graphics milestone\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
 

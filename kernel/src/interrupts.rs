@@ -56,7 +56,7 @@ static mut IDT: [IdtEntry; 256] = [IdtEntry::MISSING; 256];
 global_asm!(
     ".global yvano_load_gdt",
     "yvano_load_gdt:",
-    "lgdt [rdi]",
+    "lgdt [rcx]",
     "push 0x08",
     "lea rax, [rip + 1f]",
     "push rax",

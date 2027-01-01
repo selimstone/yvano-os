@@ -404,13 +404,13 @@ def main() -> int:
         wait_for_log(log_path, "Desktop window restore-size action: PASS")
 
         # Minimize and restore from the Terminal dock icon.
-        minimize_x = moved_x + window_width - 84
+        minimize_x = moved_x + window_width - 89
         minimize_y = moved_y + 20
         move_to(minimize_x, minimize_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window minimize action: PASS")
 
-        terminal_dock_x = width // 2 + 86
+        terminal_dock_x = width // 2 + 34
         move_to(terminal_dock_x, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window restore action: PASS")

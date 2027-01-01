@@ -143,6 +143,13 @@ fn main() -> Status {
             if before.cursor != after.cursor {
                 serial_write(b"PS/2 mouse motion event: PASS\r\n");
             }
+            if before.notification_open != after.notification_open {
+                serial_write(if after.notification_open {
+                    b"Desktop notification panel open: PASS\r\n"
+                } else {
+                    b"Desktop notification panel close: PASS\r\n"
+                });
+            }
             if !before.start_menu_open && after.start_menu_open {
                 serial_write(b"Desktop Start menu click: PASS\r\n");
             }

@@ -374,13 +374,19 @@ impl Desktop {
             if before.context_menu_open {
                 Self::push_damage(
                     &mut damage,
-                    self.context_menu_bounds(before.context_menu_position, before.context_menu_kind),
+                    self.context_menu_bounds(
+                        before.context_menu_position,
+                        before.context_menu_kind,
+                    ),
                 );
             }
             if after.context_menu_open {
                 Self::push_damage(
                     &mut damage,
-                    self.context_menu_bounds(after.context_menu_position, after.context_menu_kind),
+                    self.context_menu_bounds(
+                        after.context_menu_position,
+                        after.context_menu_kind,
+                    ),
                 );
             }
         }

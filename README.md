@@ -4,7 +4,7 @@
 
 > **Geliştirme notu:** YVANO OS, Selim Aktaş tarafından ChatGPT desteğiyle geliştirilmektedir. ChatGPT; araştırma, mimari planlama, uygulama rehberliği, dokümantasyon ve kod incelemesine katkı sağlar. Projenin yönü ve depo sahipliği proje yürütücüsüne aittir.
 
-## MVP 0.1.0
+## Kararlı temel — MVP 0.1.0
 
 İlk MVP, UEFI üzerinden başlatılan küçük bir bootloader ve ayrı bir Rust `no_std` kernel imajından oluşur.
 
@@ -13,15 +13,17 @@
 - Kernel, ekrana YVANO OS açılış mesajını yazar, `ExitBootServices` çağrısıyla UEFI Boot Services sahipliğini devralır ve COM1 seri porta doğrulama çıktısı verir.
 - Kernel, scheduler bulunmadığından kararlı bir `hlt` döngüsünde bekler.
 
-**Bu sürüm bir masaüstü sistemi veya kalıcı disk kurulum aracı değildir.** Kernel, MVP'de UEFI PE/COFF imajı olarak paketlenir; ELF yükleyici, bellek yöneticisi, sürücüler, dosya sistemi ve kullanıcı alanı henüz yoktur.
+**Bu sürüm masaüstü sistemi veya kalıcı disk kurulum aracı değildir.** Kernel, MVP'de UEFI PE/COFF imajı olarak paketlenir; ELF yükleyici, bellek yöneticisi, sürücüler, dosya sistemi ve kullanıcı alanı henüz yoktur.
 
-## Durum
+## 0.2.0 geliştirme dalı
 
-MVP geliştirme dalı: `mvp/0.1.0`
+`mvp/0.2.0` dalında GOP framebuffer temeli eklenmektedir. Kernel, UEFI GOP modunu ve framebuffer adresini Boot Services kapanmadan önce alır; ExitBootServices sonrasında UEFI protokollerine başvurmadan doğrudan framebuffer'a grafik doğrulama ekranı çizer.
 
-- QEMU/OVMF ve fiziksel USB denemeleri ayrı ayrı doğrulanmalıdır.
-- CI, Rust kontrollerini ve QEMU/OVMF seri çıktı testini çalıştırır.
-- Fiziksel donanım uyumluluğu henüz garanti edilmez.
+Bu aşama **etkileşimli masaüstü değildir**. Fare, klavye, pencere yöneticisi, USB sürücüleri ve kalıcı dosya sistemi henüz tamamlanmış değildir. Gerçek test ve CI sonuçları alınmadan bu özellikler destekleniyor olarak sunulmayacaktır.
+
+- [GOP Grafik Katmanı](docs/GRAPHICS.md)
+- [Mimari](docs/ARCHITECTURE.md)
+- [Geliştirme yol haritası](docs/ROADMAP.md)
 
 ## Derleme ve çalıştırma
 
@@ -40,12 +42,12 @@ Ayrıntılar:
 
 ## Mimari
 
-| Katman | MVP uygulaması |
+| Katman | Mevcut uygulama |
 |---|---|
 | Firmware | x86-64 UEFI |
 | Bootloader | Rust `no_std` UEFI uygulaması |
-| Kernel | Ayrı Rust `no_std` UEFI imajı; Boot Services'i sonlandırır |
-| Ekran | UEFI metin konsolu (Boot Services kapanmadan önce) |
+| Kernel | Rust `no_std` UEFI PE/COFF kernel imajı |
+| Ekran | GOP framebuffer doğrudan yazımı (0.2.0 geliştirme dalı); UEFI metin konsolu açılış tanılaması |
 | Tanılama | COM1 seri port |
 | Sanal makine | QEMU + OVMF |
 

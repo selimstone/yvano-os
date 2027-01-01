@@ -75,6 +75,39 @@ impl Framebuffer {
         }
     }
 
+    pub(super) fn fill_rounded_rect(
+        &mut self,
+        x: usize,
+        y: usize,
+        width: usize,
+        height: usize,
+        radius: usize,
+        color: u32,
+    ) {
+        if width == 0 || height == 0 {
+            return;
+        }
+
+        let radius = radius.min(width / 2).min(height / 2);
+        for row in 0..height {
+            let edge_distance = row.min(height - 1 - row);
+            let depth = radius.saturating_sub(edge_distance);
+            let remaining = radius.saturating_mul(radius).saturating_sub(depth * depth);
+            let mut root = 0usize;
+            while (root + 1).saturating_mul(root + 1) <= remaining {
+                root += 1;
+            }
+            let inset = radius.saturating_sub(root);
+            self.fill_rect(
+                x.saturating_add(inset),
+                y.saturating_add(row),
+                width.saturating_sub(inset.saturating_mul(2)),
+                1,
+                color,
+            );
+        }
+    }
+
     pub(super) fn draw_text(
         &mut self,
         mut x: usize,

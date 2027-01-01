@@ -285,6 +285,18 @@ def main() -> int:
             qmp.input_events([{"type": "btn", "data": {"down": False, "button": "right"}}])
             time.sleep(0.2)
 
+        # Copy a directory first, then delete that copied directory.
+        folder_row_y = file_y + 130 + 3 * 30 + 14
+        right_click_at(file_x + 112, folder_row_y)
+        move_to(file_x + 192, folder_row_y + 76)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 3)
+        copied_folder_row_y = file_y + 130 + 5 * 30 + 14
+        right_click_at(file_x + 112, copied_folder_row_y)
+        move_to(file_x + 192, copied_folder_row_y + 132)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 4)
+
         # Rename the newly created file from its right-click menu.
         file_row_y = file_y + 130 + 4 * 30 + 14
         right_click_at(file_x + 112, file_row_y)
@@ -294,18 +306,18 @@ def main() -> int:
         for key in ("r", "a", "p", "o", "r", "2"):
             press_key(qmp, key)
         press_key(qmp, "ret")
-        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 3)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 5)
 
         # Copy the renamed file, then delete the new copy.
         right_click_at(file_x + 112, file_row_y)
         move_to(file_x + 192, file_row_y + 76)
         left_click(qmp)
-        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 4)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 6)
         copy_row_y = file_y + 130 + 5 * 30 + 14
         right_click_at(file_x + 112, copy_row_y)
         move_to(file_x + 192, copy_row_y + 132)
         left_click(qmp)
-        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 5)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 7)
 
         # Open the renamed file and verify its preview surface.
         right_click_at(file_x + 112, file_row_y)

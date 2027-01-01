@@ -326,6 +326,11 @@ def main() -> int:
         move_to(file_x + 760, file_y + 72)
         left_click(qmp)
 
+        # Close File Manager before capturing the standalone system windows.
+        move_to(file_x + 800, file_y + 16)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop window close action: PASS")
+
         # System Information stays in Start; the dock follows the chosen reference order.
         move_to(84, dock_y)
         left_click(qmp)

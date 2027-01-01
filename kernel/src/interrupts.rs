@@ -95,7 +95,7 @@ pub(super) unsafe fn initialize() {
     // SAFETY: This assembly loads the new GDT, reloads CS, and refreshes the
     // data segment selectors with the ring-0 descriptors defined above.
     unsafe {
-        asm!("cli", options(nomem, nostack, preserves_flags));
+        asm!("cli", options(nomem, nostack));
         yvano_load_gdt(&gdtr);
     }
 

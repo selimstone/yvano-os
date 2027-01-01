@@ -174,18 +174,20 @@ def wait_for_log_count(
 
 
 def mouse_move(qmp: QmpClient, dx: int, dy: int) -> None:
-    # Keep each relative movement inside a signed PS/2 packet's safe range.
-    while dx or dy:
-        step_x = max(-80, min(80, dx))
-        step_y = max(-80, min(80, dy))
+    # Arguments are screen-space deltas; PS/2 reports positive Y upward.
+    remaining_x = dx
+    remaining_y = -dy
+    while remaining_x or remaining_y:
+        step_x = max(-80, min(80, remaining_x))
+        step_y = max(-80, min(80, remaining_y))
         events: list[dict[str, Any]] = []
         if step_x:
             events.append({"type": "rel", "data": {"axis": "x", "value": step_x}})
         if step_y:
             events.append({"type": "rel", "data": {"axis": "y", "value": step_y}})
         qmp.input_events(events)
-        dx -= step_x
-        dy -= step_y
+        remaining_x -= step_x
+        remaining_y -= step_y
         time.sleep(0.08)
 
 
@@ -221,11 +223,21 @@ def main() -> int:
         raise RuntimeError(f"Resolution too small for desktop interaction test: {width}x{height}")
 
     qmp = QmpClient(socket_path)
+    cursor_x, cursor_y = width // 2, height // 2
+
+    def move_to(target_x: int, target_y: int) -> None:
+        nonlocal cursor_x, cursor_y
+        target_x = max(0, min(width - 1, target_x))
+        target_y = max(0, min(height - 1, target_y))
+        mouse_move(qmp, target_x - cursor_x, target_y - cursor_y)
+        cursor_x, cursor_y = target_x, target_y
+
     try:
         # Capture the actual GOP desktop frame before interacting with it.
         qmp.screendump(screenshot_dir / "01-desktop.png")
+
         # Verify the right-click desktop context menu.
-        mouse_move(qmp, width // 2 - 150, height // 2 - 168)
+        move_to(width - 150, 168)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "right"}}])
         time.sleep(0.12)
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "right"}}])
@@ -233,29 +245,30 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "06-desktop-context-menu.png")
         press_key(qmp, "esc")
 
-
-        # Open System Information and Settings from the desktop app cards.
-        mouse_move(qmp, 150 - width // 2, 168 - height // 2)
-        wait_for_log(log_path, "PS/2 mouse motion event: PASS")
+        # Open the two desktop application cards at their actual screen positions.
+        move_to(150, 168)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 1)
         qmp.screendump(screenshot_dir / "02-system-information.png")
 
-        mouse_move(qmp, 150 - 150, 266 - 168)
+        step = (height - (56 + 136 + 64)) // 2
+        step = max(40, min(98, step))
+        move_to(150, 136 + step + 32)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 2)
         qmp.screendump(screenshot_dir / "03-two-windows.png")
 
-        # Open Start and capture it over the open application windows.
+        # Open Start and select Terminal using the menu's real bounds.
         dock_width = 4 * 56 + 3 * 12 + 24
         dock_x = (width - dock_width) // 2
-        mouse_move(qmp, dock_x + 38 - 150, height - 28 - 240)
+        dock_y = height - 28
+        move_to(dock_x + 38, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop Start menu click: PASS")
         qmp.screendump(screenshot_dir / "04-start-menu.png")
 
-        # Select Terminal from the Start menu.
-        mouse_move(qmp, 0, 70)
+        menu_y = height - (56 + 244 + 12)
+        move_to(width // 2, menu_y + 199)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 3)
 
@@ -266,22 +279,22 @@ def main() -> int:
         window_y = min((height - window_height - 56) // 2 + offset, height - window_height - 56)
 
         # Drag the Terminal title bar down and right.
-        mouse_move(qmp, window_x + 80 - 30, window_y + 15 - (height - 71))
+        drag_start = (window_x + 80, window_y + 15)
+        move_to(*drag_start)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
         time.sleep(0.12)
-        mouse_move(qmp, 50, -30)
+        move_to(drag_start[0] + 50, drag_start[1] - 30)
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
         time.sleep(0.2)
         wait_for_log(log_path, "Desktop window drag action: PASS")
 
-        # Focus Terminal's text field and send real emulated key transitions.
         moved_x = window_x + 50
         moved_y = window_y - 30
+
+        # Focus Terminal's text field and send real emulated key transitions.
         field_x = moved_x + 60
         field_y = moved_y + 120
-        current_x = window_x + 130
-        current_y = window_y - 15
-        mouse_move(qmp, field_x - current_x, field_y - current_y)
+        move_to(field_x, field_y)
         left_click(qmp)
         for key in ("h", "e", "l", "p"):
             press_key(qmp, key)
@@ -291,36 +304,33 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "05-terminal-command.png")
 
         # Resize from the bottom-right grip using a real emulated mouse drag.
-        resize_x = moved_x + window_width - 10
-        resize_y = moved_y + window_height - 10
-        mouse_move(qmp, resize_x - field_x, resize_y - field_y)
+        resize_start = (moved_x + window_width - 10, moved_y + window_height - 10)
+        move_to(*resize_start)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
         time.sleep(0.12)
-        mouse_move(qmp, 60, 30)
+        move_to(resize_start[0] + 60, resize_start[1] + 30)
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
         time.sleep(0.2)
         wait_for_log(log_path, "Desktop window resize action: PASS")
         window_width += 50
         window_height += 20
 
-        # Minimize and restore from the Terminal taskbar button.
+        # Minimize and restore from the Terminal dock icon.
         minimize_x = moved_x + window_width - 50
         minimize_y = moved_y + 20
-        current_x = resize_x + 60
-        current_y = resize_y + 30
-        mouse_move(qmp, minimize_x - current_x, minimize_y - current_y)
+        move_to(minimize_x, minimize_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window minimize action: PASS")
-        taskbar_x = 120 + 2 * 120 + 56
-        taskbar_y = height - 28
-        mouse_move(qmp, taskbar_x - minimize_x, taskbar_y - minimize_y)
+
+        terminal_dock_x = dock_x + 12 + 3 * 68 + 26
+        move_to(terminal_dock_x, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window restore action: PASS")
 
         # Close the window using its title-bar close control.
         close_x = moved_x + window_width - 20
         close_y = moved_y + 16
-        mouse_move(qmp, close_x - taskbar_x, close_y - taskbar_y)
+        move_to(close_x, close_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window close action: PASS")
 

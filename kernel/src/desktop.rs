@@ -108,7 +108,8 @@ pub(super) struct DesktopSnapshot {
     context_menu_open: bool,
     context_menu_position: (usize, usize),
     context_menu_kind: u8,
-    active_window: Option<usize>,
+    pub(super) active_window: Option<usize>,
+    pub(super) cursor_on_taskbar: bool,
     windows: [WindowSnapshot; MAX_WINDOWS],
     pub(super) open_windows: usize,
     pub(super) minimized_windows: usize,
@@ -1481,6 +1482,7 @@ impl Desktop {
             context_menu_position: (self.context_menu_x, self.context_menu_y),
             context_menu_kind: self.context_menu_kind,
             active_window: self.active_window,
+            cursor_on_taskbar: self.cursor_y >= self.height.saturating_sub(TASKBAR_HEIGHT),
             windows: core::array::from_fn(|index| {
                 let window = self.windows[index];
                 WindowSnapshot {

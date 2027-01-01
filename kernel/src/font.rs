@@ -109,7 +109,16 @@ fn cache_glyph(
     glyph.offset_y =
         (-metrics.ymin - metrics.height as i32).clamp(i16::MIN as i32, i16::MAX as i32) as i16;
     glyph.advance = (metrics.advance_width + 0.5).clamp(1.0, u8::MAX as f32) as u8;
-    glyph.coverage[..bitmap.len()].copy_from_slice(&bitmap);
+    // fontdue returns tightly packed rows (metrics.width stride), while the
+    // framebuffer renderer reads each cached glyph using GLYPH_STRIDE.
+    // Copy row-by-row so every row begins at the same offset in both paths.
+    for row in 0..metrics.height {
+        let source_start = row * metrics.width;
+        let destination_start = row * GLYPH_STRIDE;
+        let row_end = source_start + metrics.width;
+        glyph.coverage[destination_start..destination_start + metrics.width]
+            .copy_from_slice(&bitmap[source_start..row_end]);
+    }
 
     // SAFETY: The caller supplies the atlas base and a checked index.
     unsafe {

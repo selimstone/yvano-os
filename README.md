@@ -2,6 +2,8 @@
 
 **An independent x86_64 desktop operating system built from scratch with Rust.**
 
+> **Development note:** YVANO OS is being developed by Selim Aktaş with assistance from ChatGPT. ChatGPT supports research, architecture planning, implementation guidance, documentation, and code review. Project direction and repository ownership remain with the project maintainer.
+
 YVANO is an experimental, open-source operating system project. Its long-term goal is to provide a native desktop environment on top of a kernel, boot path, memory manager, process model, drivers, and filesystem developed specifically for YVANO.
 
 > **Status: Pre-alpha / project bootstrap.** Nothing in this repository should be considered a working operating system yet.
@@ -25,7 +27,7 @@ YVANO is an experimental, open-source operating system project. Its long-term go
 | First emulator | QEMU + OVMF |
 | First output | Serial console (COM1) |
 | Graphics | UEFI GOP framebuffer, then a native 2D stack |
-| Repository license | MIT (subject to adding the license text) |
+| Repository license | MIT |
 
 ## Roadmap
 
@@ -52,4 +54,4 @@ This project is under active initial design. APIs, architecture, and directory l
 
 ## License
 
-The project is intended to use the MIT License. A complete `LICENSE` file will be added before the first public code release.
+YVANO OS is released under the MIT License. See the [`LICENSE`](LICENSE) file for the full license text.

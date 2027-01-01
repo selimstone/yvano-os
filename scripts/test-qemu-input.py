@@ -244,7 +244,7 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "04-start-menu.png")
 
         # Select Terminal from the Start menu.
-        mouse_move(qmp, 0, -49)
+        mouse_move(qmp, 0, -70)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 3)
 

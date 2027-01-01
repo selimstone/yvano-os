@@ -165,6 +165,16 @@ impl Desktop {
         before: DesktopSnapshot,
         after: DesktopSnapshot,
     ) {
+        // Moving the topmost opaque window is a special case: only the newly
+        // exposed part of the old position needs scene composition. The new
+        // position can be painted directly without redrawing wallpaper,
+        // unrelated windows, the dock, and desktop chrome underneath it.
+        if self.redraw_window_move(framebuffer, before, after) {
+            framebuffer.clear_clip();
+            self.draw_cursor(framebuffer);
+            return;
+        }
+
         let mut damage: [Option<DamageRect>; 20] = [None; 20];
 
         if before.cursor != after.cursor {
@@ -273,6 +283,151 @@ impl Desktop {
         }
         framebuffer.clear_clip();
         self.draw_cursor(framebuffer);
+    }
+
+    fn redraw_window_move(
+        &self,
+        framebuffer: &mut Framebuffer,
+        before: DesktopSnapshot,
+        after: DesktopSnapshot,
+    ) -> bool {
+        if before.start_menu_open
+            || after.start_menu_open
+            || before.context_menu_open
+            || after.context_menu_open
+            || before.context_menu_open != after.context_menu_open
+            || before.context_menu_position != after.context_menu_position
+            || before.active_window != after.active_window
+            || before.open_windows != after.open_windows
+            || before.minimized_windows != after.minimized_windows
+            || before.terminal_len != after.terminal_len
+            || before.terminal_commands != after.terminal_commands
+            || before.top_window_size != after.top_window_size
+        {
+            return false;
+        }
+
+        let mut moved_index = None;
+        for index in 0..MAX_WINDOWS {
+            let old = before.windows[index];
+            let new = after.windows[index];
+            if old == new {
+                continue;
+            }
+            if moved_index.is_some()
+                || !old.visible()
+                || !new.visible()
+                || old.app != new.app
+                || old.width != new.width
+                || old.height != new.height
+                || old.z != new.z
+                || (old.x == new.x && old.y == new.y)
+            {
+                return false;
+            }
+            moved_index = Some(index);
+        }
+
+        let Some(index) = moved_index else {
+            return false;
+        };
+        let old_window = before.windows[index];
+        let new_window = after.windows[index];
+
+        // The fast path is valid only for the topmost window. Otherwise a
+        // higher window could cover part of the moved window after repaint.
+        if before.windows.iter().enumerate().any(|(other_index, window)| {
+            other_index != index && window.visible() && window.z > old_window.z
+        }) {
+            return false;
+        }
+
+        let old_bounds = Self::window_damage(old_window);
+        let new_bounds = Self::window_damage(new_window);
+
+        // Restore only pixels that the old window occupied but the new one
+        // does not. The four strips never overlap the new window bounds.
+        for exposed in Self::subtract_damage(old_bounds, new_bounds)
+            .into_iter()
+            .flatten()
+        {
+            framebuffer.set_clip(exposed.x, exposed.y, exposed.width, exposed.height);
+            self.draw_scene(framebuffer, false);
+        }
+
+        // The moved window is opaque and topmost, so its new surface can be
+        // drawn directly; there is no reason to repaint the wallpaper below.
+        framebuffer.set_clip(
+            new_bounds.x,
+            new_bounds.y,
+            new_bounds.width,
+            new_bounds.height,
+        );
+        self.draw_window(framebuffer, &self.windows[index]);
+
+        // Remove the previous cursor image after the window has moved.
+        if before.cursor != after.cursor {
+            framebuffer.set_clip(
+                before.cursor.0,
+                before.cursor.1,
+                CURSOR_WIDTH,
+                CURSOR_HEIGHT,
+            );
+            self.draw_scene(framebuffer, false);
+        }
+
+        true
+    }
+
+    fn subtract_damage(rect: DamageRect, cut: DamageRect) -> [Option<DamageRect>; 4] {
+        let rect_right = rect.x.saturating_add(rect.width);
+        let rect_bottom = rect.y.saturating_add(rect.height);
+        let cut_right = cut.x.saturating_add(cut.width);
+        let cut_bottom = cut.y.saturating_add(cut.height);
+
+        let left = rect.x.max(cut.x);
+        let top = rect.y.max(cut.y);
+        let right = rect_right.min(cut_right);
+        let bottom = rect_bottom.min(cut_bottom);
+
+        if left >= right || top >= bottom {
+            return [Some(rect), None, None, None];
+        }
+
+        let mut pieces = [None; 4];
+        if rect.y < top {
+            pieces[0] = Some(DamageRect {
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: top - rect.y,
+            });
+        }
+        if bottom < rect_bottom {
+            pieces[1] = Some(DamageRect {
+                x: rect.x,
+                y: bottom,
+                width: rect.width,
+                height: rect_bottom - bottom,
+            });
+        }
+        if rect.x < left {
+            pieces[2] = Some(DamageRect {
+                x: rect.x,
+                y: top,
+                width: left - rect.x,
+                height: bottom - top,
+            });
+        }
+        if right < rect_right {
+            pieces[3] = Some(DamageRect {
+                x: right,
+                y: top,
+                width: rect_right - right,
+                height: bottom - top,
+            });
+        }
+        pieces
     }
 
     fn push_damage(damage: &mut [Option<DamageRect>; 20], mut rect: DamageRect) {

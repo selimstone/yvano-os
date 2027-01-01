@@ -46,11 +46,13 @@ A milestone is complete only when its exit criterion is tested and documented. A
 - [ ] Implement USB HID keyboard and mouse reports
 
 ## M5 — Interactive desktop
-- [ ] Add a kernel input event queue
-- [ ] Add mouse cursor and keyboard event handling
-- [ ] Add a window manager with focus, movement, resize, and close
-- [ ] Add desktop shell, taskbar, and start menu
-- [ ] Add working system information and settings views
+- [x] Add a bounded single-owner kernel input event queue (polling producer)
+- [x] Add PS/2 polling mouse cursor and keyboard event handling (QEMU compatibility path)
+- [x] Add an early window manager with focus, movement, and close (resize pending)
+- [x] Add desktop shell, taskbar, and start menu
+- [x] Add System Information and Settings information windows
+- [ ] Add resize support and automated real-input interaction tests
+- [ ] Replace PS/2 fallback with PCI-discovered xHCI + USB HID on modern hardware
 
 ## M6 — Persistent storage and file manager
 - [ ] Add USB Mass Storage Bulk-Only Transport

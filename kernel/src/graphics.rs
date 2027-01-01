@@ -49,15 +49,15 @@ impl Framebuffer {
         })
     }
 
-    fn dimensions(&self) -> (usize, usize) {
+    pub(super) fn dimensions(&self) -> (usize, usize) {
         (self.width, self.height)
     }
 
-    fn clear(&mut self, color: u32) {
+    pub(super) fn clear(&mut self, color: u32) {
         self.fill_rect(0, 0, self.width, self.height, color);
     }
 
-    fn fill_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: u32) {
+    pub(super) fn fill_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: u32) {
         let x_end = x.saturating_add(width).min(self.width);
         let y_end = y.saturating_add(height).min(self.height);
         let x_start = x.min(self.width);
@@ -70,7 +70,7 @@ impl Framebuffer {
         }
     }
 
-    fn draw_text(&mut self, mut x: usize, y: usize, text: &str, color: u32, scale: usize) {
+    pub(super) fn draw_text(&mut self, mut x: usize, y: usize, text: &str, color: u32, scale: usize) {
         let scale = scale.max(1);
         for character in text.bytes() {
             let glyph = glyph_for(character.to_ascii_uppercase());
@@ -123,72 +123,6 @@ impl Framebuffer {
     }
 }
 
-pub(super) fn draw_desktop(framebuffer: &mut Framebuffer) {
-    let (width, height) = framebuffer.dimensions();
-    framebuffer.clear(0x111923);
-    framebuffer.fill_rect(0, 0, 8, height, 0x7595f5);
-    framebuffer.fill_rect(8, 0, width.saturating_sub(8), 3, 0x26364d);
-
-    framebuffer.fill_rect(8, 0, width.saturating_sub(8), 42, 0x171f2b);
-    framebuffer.draw_text(28, 15, "YVANO OS", 0xe7edf7, 2);
-    framebuffer.draw_text(
-        width.saturating_sub(190),
-        17,
-        "GRAPHICS PREVIEW",
-        0x91a6c8,
-        1,
-    );
-
-    let panel_width = width.saturating_sub(96).min(620);
-    let panel_height = 190.min(height.saturating_sub(150));
-    let panel_x = width.saturating_sub(panel_width) / 2;
-    let panel_y = height.saturating_sub(panel_height) / 2;
-    framebuffer.fill_rect(
-        panel_x + 4,
-        panel_y + 5,
-        panel_width,
-        panel_height,
-        0x0b1018,
-    );
-    framebuffer.fill_rect(panel_x, panel_y, panel_width, panel_height, 0x202b3a);
-    framebuffer.fill_rect(panel_x, panel_y, panel_width, 4, 0x7595f5);
-    framebuffer.draw_text(panel_x + 28, panel_y + 28, "WELCOME TO YVANO", 0xf2f5fb, 2);
-    framebuffer.draw_text(
-        panel_x + 28,
-        panel_y + 72,
-        "NATIVE FRAMEBUFFER OUTPUT",
-        0x9eb2d4,
-        1,
-    );
-    framebuffer.draw_text(
-        panel_x + 28,
-        panel_y + 98,
-        "GRAPHICS MILESTONE 0.2.0",
-        0x9eb2d4,
-        1,
-    );
-    framebuffer.fill_rect(panel_x + 28, panel_y + 132, 150, 28, 0x354d70);
-    framebuffer.draw_text(panel_x + 43, panel_y + 142, "KERNEL ACTIVE", 0xffffff, 1);
-
-    let taskbar_height = 48.min(height);
-    framebuffer.fill_rect(
-        8,
-        height.saturating_sub(taskbar_height),
-        width.saturating_sub(8),
-        taskbar_height,
-        0x171f2b,
-    );
-    framebuffer.fill_rect(24, height.saturating_sub(37), 28, 26, 0x7595f5);
-    framebuffer.fill_rect(30, height.saturating_sub(31), 16, 14, 0xe7edf7);
-    framebuffer.draw_text(68, height.saturating_sub(29), "START", 0xd8e1ef, 1);
-    framebuffer.draw_text(
-        width.saturating_sub(130),
-        height.saturating_sub(29),
-        "YVANO 0.2",
-        0x9eb2d4,
-        1,
-    );
-}
 
 fn glyph_for(character: u8) -> [u8; 7] {
     match character {

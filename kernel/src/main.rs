@@ -1,18 +1,18 @@
 #![no_main]
 #![no_std]
 
-//! Minimal YVANO kernel entry point.
-//!
-//! The current development milestone captures UEFI GOP metadata before
-//! ExitBootServices, then draws directly to the mapped framebuffer without
-//! calling UEFI services. Native device drivers and input handling are later
-//! milestones and are not claimed by this graphics preview.
+//! YVANO kernel entry point. The first interactive shell currently uses the
+//! firmware-provided framebuffer and a polled legacy PS/2 compatibility path.
 
+mod desktop;
 mod graphics;
+mod input;
 mod interrupts;
 mod memory;
 
+use desktop::Desktop;
 use graphics::{Framebuffer, PixelOrder};
+use input::{EventQueue, Ps2Controller};
 use uefi::{
     boot,
     prelude::*,
@@ -23,9 +23,7 @@ use uefi::{
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
 
-    // Capture the framebuffer pointer and mode while UEFI Boot Services exist.
     let mut framebuffer = capture_framebuffer();
-
     uefi::println!("");
     uefi::println!("YVANO OS");
     uefi::println!("Kernel successfully started.");
@@ -36,20 +34,19 @@ fn main() -> Status {
         uefi::println!("Direct framebuffer unavailable; serial diagnostics remain active.");
     }
 
-    // SAFETY: The kernel takes ownership of the machine. All UEFI protocol
-    // handles and borrowed protocol data are dropped by capture_framebuffer.
+    // SAFETY: The kernel takes ownership of the machine after releasing all
+    // borrowed UEFI protocol handles in capture_framebuffer.
     let memory_map = unsafe { boot::exit_boot_services(None) };
     let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
-    serial_write(b"Installing GDT and IDT...\r\n");
+    serial_write(b"Installing GDT and fail-safe IDT...\r\n");
     unsafe { interrupts::initialize() };
-    serial_write(b"GDT/IDT initialization: PASS\r\n");
+    serial_write(b"GDT/IDT initialization: PASS (IRQs remain disabled)\r\n");
     serial_write(b"YVANO OS\r\n");
-    serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");
     serial_write(b"MVP Version 0.1.0\r\n");
-    serial_write(b"YVANO OS 0.2.0 graphics milestone\r\n");
+    serial_write(b"YVANO OS 0.2.0 interactive input milestone\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
     serial_write(b"Conventional 4 KiB frames: ");
     serial_write_u64(frame_allocator.total_frames());
@@ -60,20 +57,38 @@ fn main() -> Status {
         serial_write(b"Physical frame allocator self-check: NO FRAMES\r\n");
     }
 
+    let mut controller = Ps2Controller::new();
+    let device_status = controller.initialize();
+    serial_write(b"PS/2 keyboard: ");
+    serial_write(if device_status.keyboard { b"READY\r\n" } else { b"NOT AVAILABLE\r\n" });
+    serial_write(b"PS/2 mouse: ");
+    serial_write(if device_status.mouse { b"READY\r\n" } else { b"NOT AVAILABLE\r\n" });
+    serial_write(b"Input mode: bounded PS/2 polling (not USB HID, no IRQs)\r\n");
+
     if let Some(ref mut fb) = framebuffer {
-        graphics::draw_desktop(fb);
-        serial_write(b"GOP framebuffer desktop preview drawn.\r\n");
-    } else {
-        serial_write(b"GOP framebuffer unavailable or unsupported.\r\n");
+        let (width, height) = fb.dimensions();
+        let mut desktop = Desktop::new(width, height);
+        let mut events = EventQueue::new();
+        desktop.draw(fb);
+        serial_write(b"Interactive framebuffer desktop initialized.\r\n");
+
+        loop {
+            controller.poll(&mut events);
+            let mut redraw = false;
+            while let Some(event) = events.pop() {
+                redraw |= desktop.handle_event(event);
+            }
+            if redraw {
+                desktop.draw(fb);
+            }
+            core::hint::spin_loop();
+        }
     }
 
-    // The kernel still has no scheduler or native input drivers. Keep the CPU
-    // halted until those independent subsystems are implemented.
+    serial_write(b"GOP framebuffer unavailable; halting after diagnostics.\r\n");
     loop {
-        // SAFETY: HLT is valid at this privilege level after ExitBootServices.
-        unsafe {
-            core::arch::asm!("hlt", options(nomem, nostack));
-        }
+        // SAFETY: No framebuffer or scheduler is available for an idle loop.
+        unsafe { core::arch::asm!("hlt", options(nomem, nostack)); }
     }
 }
 
@@ -92,15 +107,11 @@ fn capture_framebuffer() -> Option<Framebuffer> {
 
     let (base, size) = {
         let mut firmware_framebuffer = gop.frame_buffer();
-        (
-            firmware_framebuffer.as_mut_ptr(),
-            firmware_framebuffer.size(),
-        )
+        (firmware_framebuffer.as_mut_ptr(), firmware_framebuffer.size())
     };
     drop(gop);
 
     // SAFETY: GOP supplied the device framebuffer address and byte length.
-    // The drawing module validates the dimensions and every pixel access.
     unsafe { Framebuffer::from_raw(base, size, width, height, stride, order) }
 }
 
@@ -136,11 +147,8 @@ fn serial_write(bytes: &[u8]) {
     for byte in bytes {
         let mut spins = 0usize;
         while spins < 1_000_000 {
-            let ready = unsafe { port_read(0x3FD) } & 0x20 != 0;
-            if ready {
-                unsafe {
-                    port_write(0x3F8, *byte);
-                }
+            if unsafe { port_read(0x3FD) } & 0x20 != 0 {
+                unsafe { port_write(0x3F8, *byte); }
                 break;
             }
             spins += 1;
@@ -149,7 +157,7 @@ fn serial_write(bytes: &[u8]) {
 }
 
 unsafe fn port_write(port: u16, value: u8) {
-    // SAFETY: The caller is responsible for using a valid x86 I/O port.
+    // SAFETY: Caller selects a legacy x86 I/O port and has ring-0 privilege.
     unsafe {
         core::arch::asm!(
             "out dx, al",
@@ -162,7 +170,7 @@ unsafe fn port_write(port: u16, value: u8) {
 
 unsafe fn port_read(port: u16) -> u8 {
     let value: u8;
-    // SAFETY: The caller is responsible for using a valid x86 I/O port.
+    // SAFETY: Caller selects a legacy x86 I/O port and has ring-0 privilege.
     unsafe {
         core::arch::asm!(
             "in al, dx",

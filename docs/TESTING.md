@@ -19,7 +19,7 @@ MVP Version 0.1.0
 
 Seri çıktıda aynı dört satır kernel'in `ExitBootServices` sonrasında COM1 üzerinden yazdığı mesajlardır.
 
-### 0.2.0 GOP grafik geliştirme dalı
+### 0.2.0 framebuffer ve PS/2 masaüstü deneyi
 
 `mvp/0.2.0` dalında ek olarak GOP framebuffer yakalanır ve statik grafik doğrulama ekranı çizilir. Seri çıktıda şu satırlar aranır:
 
@@ -29,7 +29,7 @@ Physical frame allocator self-check: PASS
 GOP framebuffer desktop preview drawn.
 ```
 
-Bu mesaj kernel'in çizim koduna ulaştığını gösterir; ekranda görüntünün fiziksel olarak doğru göründüğünü tek başına ispatlamaz. Görüntüyü QEMU penceresinde ayrıca kontrol edin.
+Bu sürümde `Interactive framebuffer desktop initialized.` masaüstü döngüsüne ulaşıldığını, PS/2 satırları ise aygıt ACK durumunu gösterir. Fareyle menü açma, pencere taşıma/kapatma ve terminale yazma QEMU penceresinde elle doğrulanmalıdır.
 
 ## Test kapsamı ve sınırlar
 
@@ -37,8 +37,8 @@ Bu mesaj kernel'in çizim koduna ulaştığını gösterir; ekranda görüntün�
 - QEMU/OVMF testi GitHub Actions üzerinde sanal x86-64 UEFI makinesini başlatır ve COM1 çıktısını doğrular.
 - Windows üzerindeki yerel QEMU testi ayrıca çalıştırılmalıdır.
 - Fiziksel bilgisayar testi otomatik CI tarafından yapılamaz; USB üzerinden kullanıcı tarafından ayrıca doğrulanmalıdır.
-- Bu geliştirme aşamasında native USB HID, fare, klavye, pencere sistemi ve kalıcı dosya sistemi bulunmaz.
+- Girdi şu an yalnızca i8042 PS/2 polling yoludur; USB HID, kendi IRQ handler'larımız, sanal bellek ve kalıcı dosya sistemi henüz yoktur.
 
 ## Beklenen çalışma davranışı
 
-Kernel UEFI Boot Services'i kapattıktan sonra henüz scheduler ve native input sürücüleri bulunmadığından CPU'yu `hlt` döngüsünde tutar. QEMU penceresi açık kalır; kapatmak sanal makineyi durdurur.
+Kernel UEFI Boot Services'i kapattıktan sonra PS/2 uyumlu aygıtları polling ile okur ve GOP masaüstünü olay geldikçe yeniden çizer. QEMU penceresini kapatmak sanal makineyi durdurur.

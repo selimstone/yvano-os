@@ -91,7 +91,8 @@ jobs:
           grep -F "MVP Version 0.1.0" build/qemu-serial.log
           grep -F "GDT/IDT initialization: PASS" build/qemu-serial.log
           grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
-          grep -F "GOP framebuffer desktop preview drawn." build/qemu-serial.log
+          grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
+          grep -F "Input mode: bounded PS/2 polling" build/qemu-serial.log
 
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4

@@ -106,10 +106,16 @@ jobs:
           sbsign --key build/ci-mok.key --cert build/ci-mok.crt \
             --output build/ci-signed-grubx64.efi "$SECURE_ESP/grubx64.efi"
           sbverify --cert build/ci-mok.crt build/ci-signed-grubx64.efi
+          mv build/ci-signed-grubx64.efi "$SECURE_ESP/grubx64.efi"
+
           sbsign --key build/ci-mok.key --cert build/ci-mok.crt \
             --output build/ci-signed-kernel.efi "$SECURE_ESP/YVANO.EFI"
           sbverify --cert build/ci-mok.crt build/ci-signed-kernel.efi
-          echo "Secure Boot shim 16.1, SBAT and both YVANO PE signatures: PASS"
+          mv build/ci-signed-kernel.efi "$SECURE_ESP/YVANO.EFI"
+
+          sbverify --cert build/ci-mok.crt "$SECURE_ESP/grubx64.efi"
+          sbverify --cert build/ci-mok.crt "$SECURE_ESP/YVANO.EFI"
+          echo "Secure Boot shim 16.1, SBAT and both installed YVANO PE signatures: PASS"
 
       - name: Install QEMU and OVMF
         run: |

@@ -30,9 +30,9 @@ Bu henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları
 - [Mimari](docs/ARCHITECTURE.md)
 - [Geliştirme yol haritası](docs/ROADMAP.md)
 
-## MVP 0.3.0 — arayüz yenileme dalı
+## MVP 0.3.0 — masaüstü ve uygulama dalı
 
-`mvp/0.3.0` dalında alt panel, Başlat menüsü, pencere kontrolleri ve Türkçe arayüz metinleri üzerinde çalışma yürütülmektedir. Bu dalın gerçek kapsamı, eksikleri ve test sınırları için [MVP 0.3.0 durum belgesine](docs/MVP-0.3.0-STATUS.md) bakın. Inter font rasterizasyonu, gerçek zamanlı saat, bağlama duyarlı tüm sağ tık menüleri ve dosya sistemi henüz tamamlanmış değildir.
+`mvp/0.3.0` dalı Inter font rasterizasyonu ve alpha-blended çizim, CMOS RTC saat/tarih alanı, bildirim paneli, Türkçe Q PS/2 klavye eşlemesi ve Dosya Yöneticisi içerir. Dosya işlemleri şu anda kalıcı disk üzerinde değil, yeniden başlatmada silinen sınırlı RAM dosya sisteminde gerçekleştirilir. Wi-Fi/ses/pil simgeleri görseldir; bu aygıt sürücüleri mevcut değildir. Dalın doğrulama durumu ve kalan sınırlar [MVP 0.3.0 durum belgesinde](docs/MVP-0.3.0-STATUS.md) yer alır.
 
 ## Derleme ve çalıştırma
 

@@ -247,23 +247,23 @@ impl Desktop {
             );
         }
 
-        if before.terminal_len != after.terminal_len
-            || before.terminal_commands != after.terminal_commands
+        if (before.terminal_len != after.terminal_len
+            || before.terminal_commands != after.terminal_commands)
+            && let Some(index) = self.active_window
+            && self.windows[index].open
+            && !self.windows[index].minimized
+            && self.windows[index].app == App::Terminal
         {
-            if let Some(index) = self.active_window {
-                let window = self.windows[index];
-                if window.open && !window.minimized && window.app == App::Terminal {
-                    Self::push_damage(
-                        &mut damage,
-                        DamageRect {
-                            x: window.x,
-                            y: window.y,
-                            width: window.width.saturating_add(8),
-                            height: window.height.saturating_add(9),
-                        },
-                    );
-                }
-            }
+            let window = self.windows[index];
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: window.x,
+                    y: window.y,
+                    width: window.width.saturating_add(8),
+                    height: window.height.saturating_add(9),
+                },
+            );
         }
 
         for rect in damage.into_iter().flatten() {

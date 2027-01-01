@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "kernel",
+    "crates/boot-info",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/selimstone/yvano-os"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = "warn"

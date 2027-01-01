@@ -105,20 +105,7 @@ impl Desktop {
 
     pub(super) fn draw(&self, framebuffer: &mut Framebuffer) {
         let (width, height) = framebuffer.dimensions();
-        framebuffer.clear(0x121923);
-        framebuffer.fill_rect(0, 0, width, 48, 0x1a2635);
-        framebuffer.fill_rect(0, 47, width, 1, 0x344357);
-        framebuffer.fill_rect(0, 0, 5, height, 0x7595f5);
-        framebuffer.draw_text(28, 17, "YVANO OS", 0xe8eef8, 2);
-        framebuffer.draw_text(width.saturating_sub(164), 20, "UEFI GOP - PS2", 0x9aacc5, 1);
-
-        framebuffer.draw_text(36, 76, "YOUR WORKSPACE", 0xe8eef8, 2);
-        framebuffer.draw_text(36, 101, "A GRAPHITE KERNEL DESKTOP", 0x91a6c4, 2);
-
-        for slot in 0..MAX_WINDOWS {
-            self.draw_app_card(framebuffer, slot);
-        }
-        self.draw_session_panel(framebuffer);
+        draw_wallpaper(framebuffer, width, height);
 
         let mut drawn = [false; MAX_WINDOWS];
         for _ in 0..MAX_WINDOWS {
@@ -136,149 +123,89 @@ impl Desktop {
         }
 
         self.draw_taskbar(framebuffer);
+        self.draw_top_status(framebuffer);
         if self.menu_open {
             self.draw_start_menu(framebuffer);
         }
         self.draw_cursor(framebuffer);
     }
 
-    fn draw_app_card(&self, framebuffer: &mut Framebuffer, slot: usize) {
-        let Some(app) = app_for_slot(slot) else {
-            return;
-        };
-        let step = (self.height.saturating_sub(TASKBAR_HEIGHT + 136 + 64) / 2).clamp(40, 98);
-        let x = 32;
-        let y = 136 + slot * step;
-        let width = 320;
-        let height = 64;
-        framebuffer.fill_rect(x + 3, y + 4, width, height, 0x0c121a);
-        framebuffer.fill_rect(x, y, width, height, 0x1d2a3a);
-        framebuffer.fill_rect(x, y, 3, height, app_color(app));
-        self.draw_app_icon(framebuffer, x + 16, y + 12, app);
-        framebuffer.draw_text(x + 74, y + 17, app_card_title(app), 0xe8eef8, 2);
-        framebuffer.draw_text(x + 74, y + 42, app_card_subtitle(app), 0x91a6c4, 1);
-    }
-
-    fn draw_session_panel(&self, framebuffer: &mut Framebuffer) {
-        if self.width < 1024 || self.height < 500 {
-            return;
-        }
-        let x = 380;
-        let y = 136;
-        let width = self.width.saturating_sub(x + 32);
-        let height = 252;
-        framebuffer.fill_rect(x + 4, y + 5, width, height, 0x0c121a);
-        framebuffer.fill_rect(x, y, width, height, 0x1b2838);
-        framebuffer.fill_rect(x, y, 4, height, 0x7595f5);
-        framebuffer.draw_text(x + 24, y + 20, "SESSION OVERVIEW", 0xe8eef8, 2);
-        framebuffer.draw_text(x + 24, y + 49, "BUILT-IN COMPONENT STATUS", 0x91a6c4, 1);
-
-        let column_gap = 12;
-        let column_width = width.saturating_sub(48 + 2 * column_gap) / 3;
-        let labels = ["GRAPHICS", "INPUT", "STORAGE"];
-        let values = ["UEFI GOP READY", "PS2 POLLING", "NO DRIVER"];
-        let details = [
-            "Framebuffer rendering",
-            "Keyboard and mouse path",
-            "No block device mounted",
-        ];
-        for (column, ((label, value), detail)) in labels
-            .iter()
-            .zip(values.iter())
-            .zip(details.iter())
-            .enumerate()
-        {
-            let card_x = x + 24 + column * (column_width + column_gap);
-            let card_y = y + 84;
-            framebuffer.fill_rect(card_x, card_y, column_width, 132, 0x243449);
-            framebuffer.fill_rect(card_x, card_y, column_width, 2, 0x405a78);
-            framebuffer.draw_text(card_x + 14, card_y + 18, label, 0x91a6c4, 1);
-            framebuffer.draw_text(card_x + 14, card_y + 46, value, 0xe8eef8, 2);
-            framebuffer.draw_text(card_x + 14, card_y + 88, detail, 0x91a6c4, 1);
-        }
+    fn draw_top_status(&self, framebuffer: &mut Framebuffer) {
+        let label = "YVANO OS  -  DESKTOP";
+        let x = self.width.saturating_sub(label.len() * 12) / 2;
+        framebuffer.draw_text(x, 9, label, 0xf0f0f0, 2);
     }
 
     fn draw_app_icon(&self, framebuffer: &mut Framebuffer, x: usize, y: usize, app: App) {
         let color = app_color(app);
-        framebuffer.fill_rect(x, y, 40, 40, color);
+        framebuffer.fill_rect(x, y, 52, 52, color);
         match app {
             App::SystemInfo => {
-                framebuffer.fill_rect(x + 8, y + 8, 24, 24, 0xeaf0f8);
-                framebuffer.fill_rect(x + 13, y + 13, 14, 14, 0x26374b);
-                framebuffer.fill_rect(x + 17, y + 3, 6, 5, 0xeaf0f8);
-                framebuffer.fill_rect(x + 17, y + 32, 6, 5, 0xeaf0f8);
+                framebuffer.fill_rect(x + 11, y + 10, 30, 30, 0xf4f4f4);
+                framebuffer.fill_rect(x + 16, y + 15, 20, 20, 0x7597a8);
+                framebuffer.fill_rect(x + 23, y + 5, 6, 5, 0xf4f4f4);
+                framebuffer.fill_rect(x + 23, y + 40, 6, 5, 0xf4f4f4);
             }
             App::Settings => {
-                framebuffer.fill_rect(x + 7, y + 7, 26, 26, 0xeaf0f8);
-                framebuffer.fill_rect(x + 12, y + 12, 16, 16, 0x3a536f);
-                framebuffer.fill_rect(x + 17, y + 17, 6, 6, color);
+                framebuffer.fill_rect(x + 10, y + 10, 32, 32, 0xf7f7f7);
+                framebuffer.fill_rect(x + 16, y + 16, 20, 20, 0x58a78e);
+                framebuffer.fill_rect(x + 23, y + 23, 6, 6, 0xf7f7f7);
             }
             App::Terminal => {
-                framebuffer.fill_rect(x + 6, y + 7, 28, 26, 0x111923);
-                framebuffer.draw_text(x + 11, y + 16, ">", 0xeaf0f8, 2);
+                framebuffer.fill_rect(x + 8, y + 9, 36, 34, 0x202020);
+                framebuffer.draw_text(x + 16, y + 20, ">_", 0xffffff, 2);
             }
         }
     }
 
     fn draw_taskbar(&self, framebuffer: &mut Framebuffer) {
-        let y = self.height.saturating_sub(TASKBAR_HEIGHT);
-        framebuffer.fill_rect(0, y, self.width, TASKBAR_HEIGHT, 0x1a2431);
-        framebuffer.fill_rect(0, y, self.width, 1, 0x3a4b60);
-        framebuffer.fill_rect(12, y + 8, 112, 40, 0x344d70);
-        framebuffer.fill_rect(18, y + 14, 28, 28, 0x7595f5);
-        framebuffer.draw_text(23, y + 23, "Y", 0xffffff, 2);
-        framebuffer.draw_text(54, y + 21, "START", 0xe8eef8, 2);
+        let dock_width = 4 * 56 + 3 * 12 + 24;
+        let dock_x = self.width.saturating_sub(dock_width) / 2;
+        let dock_y = self.height.saturating_sub(TASKBAR_HEIGHT - 4);
+        framebuffer.fill_rect(0, self.height.saturating_sub(48), self.width, 48, 0x080808);
+        framebuffer.fill_rect(dock_x, dock_y, dock_width, 58, 0x171717);
+        framebuffer.fill_rect(dock_x, dock_y, dock_width, 1, 0x303030);
+
+        // Launcher tile.
+        framebuffer.fill_rect(dock_x + 12, dock_y + 3, 52, 52, 0x83a33b);
+        framebuffer.draw_text(dock_x + 22, dock_y + 18, "Y", 0xffffff, 3);
 
         for slot in 0..MAX_WINDOWS {
-            let Some(index) = self.window_index_for_app(app_for_slot(slot).unwrap()) else {
-                continue;
-            };
-            let Some((x, width)) = self.taskbar_button(slot) else {
-                continue;
-            };
-            let window = &self.windows[index];
-            let active = self.active_window == Some(index) && !window.minimized;
-            framebuffer.fill_rect(
-                x,
-                y + 8,
-                width,
-                40,
-                if active { 0x2b3d54 } else { 0x222f40 },
-            );
-            framebuffer.draw_text(x + 9, y + 21, app_short_title(window.app), 0xe0e8f4, 2);
-            if active {
-                framebuffer.fill_rect(x + 8, y + 45, width.saturating_sub(16), 2, 0x7595f5);
-            } else if window.minimized {
-                framebuffer.fill_rect(x + 8, y + 45, width.saturating_sub(16), 1, 0x56677e);
+            let app = app_for_slot(slot).unwrap();
+            let x = dock_x + 12 + (slot + 1) * 68;
+            self.draw_app_icon(framebuffer, x, dock_y + 3, app);
+            if let Some(index) = self.window_index_for_app(app) {
+                let window = &self.windows[index];
+                let marker = if self.active_window == Some(index) && !window.minimized {
+                    0xf0f0f0
+                } else {
+                    0x777777
+                };
+                framebuffer.fill_rect(x + 18, dock_y + 56, 16, 2, marker);
             }
         }
-
-        framebuffer.draw_text(
-            self.width.saturating_sub(124),
-            y + 24,
-            "PS2 AND GOP",
-            0x9aacc5,
-            1,
-        );
     }
 
     fn draw_start_menu(&self, framebuffer: &mut Framebuffer) {
-        let menu_y = self.height.saturating_sub(TASKBAR_HEIGHT + 210);
-        framebuffer.fill_rect(16, menu_y + 5, 264, 210, 0x0c121a);
-        framebuffer.fill_rect(12, menu_y, 264, 210, 0x202c3b);
-        framebuffer.fill_rect(12, menu_y, 4, 210, 0x7595f5);
-        framebuffer.draw_text(32, menu_y + 18, "YVANO", 0xe8eef8, 2);
-        framebuffer.draw_text(32, menu_y + 47, "APPLICATIONS", 0x91a6c4, 2);
-        framebuffer.fill_rect(28, menu_y + 68, 226, 1, 0x3b4b60);
-        self.draw_menu_item(framebuffer, menu_y + 84, App::SystemInfo);
-        self.draw_menu_item(framebuffer, menu_y + 126, App::Settings);
-        self.draw_menu_item(framebuffer, menu_y + 168, App::Terminal);
+        let menu_width = 320usize.min(self.width.saturating_sub(24));
+        let menu_height = 244usize;
+        let menu_x = self.width.saturating_sub(menu_width) / 2;
+        let menu_y = self.height.saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
+        framebuffer.fill_rect(menu_x + 5, menu_y + 6, menu_width, menu_height, 0x080808);
+        framebuffer.fill_rect(menu_x, menu_y, menu_width, menu_height, 0x202020);
+        framebuffer.fill_rect(menu_x, menu_y, menu_width, 1, 0x555555);
+        framebuffer.draw_text(menu_x + 22, menu_y + 18, "YVANO", 0xffffff, 3);
+        framebuffer.draw_text(menu_x + 22, menu_y + 52, "APPLICATIONS", 0xbcbcbc, 2);
+        framebuffer.fill_rect(menu_x + 20, menu_y + 76, menu_width - 40, 1, 0x494949);
+        self.draw_menu_item(framebuffer, menu_x, menu_y + 91, App::SystemInfo);
+        self.draw_menu_item(framebuffer, menu_x, menu_y + 137, App::Settings);
+        self.draw_menu_item(framebuffer, menu_x, menu_y + 183, App::Terminal);
     }
 
-    fn draw_menu_item(&self, framebuffer: &mut Framebuffer, y: usize, app: App) {
-        self.draw_app_icon(framebuffer, 30, y, app);
-        framebuffer.draw_text(84, y + 7, menu_item_title(app), 0xe8eef8, 2);
-        framebuffer.draw_text(84, y + 27, app_card_subtitle(app), 0x91a6c4, 1);
+    fn draw_menu_item(&self, framebuffer: &mut Framebuffer, menu_x: usize, y: usize, app: App) {
+        self.draw_app_icon(framebuffer, menu_x + 18, y, app);
+        framebuffer.draw_text(menu_x + 86, y + 9, menu_item_title(app), 0xf1f1f1, 2);
+        framebuffer.draw_text(menu_x + 86, y + 29, app_card_subtitle(app), 0xb0b0b0, 1);
     }
 
     fn draw_window(&self, framebuffer: &mut Framebuffer, window: &Window) {
@@ -286,17 +213,17 @@ impl Desktop {
         let y = window.y;
         let w = window.width;
         let h = window.height;
-        framebuffer.fill_rect(x + 6, y + 7, w, h, 0x0a0f15);
-        framebuffer.fill_rect(x, y, w, h, 0x222e3e);
-        framebuffer.fill_rect(x, y, w, WINDOW_HEADER, 0x2c3e53);
-        framebuffer.fill_rect(x, y, w, 2, 0x7595f5);
+        framebuffer.fill_rect(x + 6, y + 7, w, h, 0x050505);
+        framebuffer.fill_rect(x, y, w, h, 0x252525);
+        framebuffer.fill_rect(x, y, w, WINDOW_HEADER, 0x303030);
+        framebuffer.fill_rect(x, y, w, 2, 0x777777);
         framebuffer.draw_text(x + 18, y + 16, window_title(window.app), 0xf0f4fa, 2);
 
         let minimize_x = x + w.saturating_sub(66);
         let close_x = x + w.saturating_sub(34);
-        framebuffer.fill_rect(minimize_x, y + 10, 24, 22, 0x40546c);
+        framebuffer.fill_rect(minimize_x, y + 10, 24, 22, 0x555555);
         framebuffer.draw_text(minimize_x + 8, y + 18, "-", 0xffffff, 1);
-        framebuffer.fill_rect(close_x, y + 10, 24, 22, 0x8d5360);
+        framebuffer.fill_rect(close_x, y + 10, 24, 22, 0x9b3434);
         framebuffer.draw_text(close_x + 8, y + 18, "X", 0xffffff, 1);
 
         match window.app {
@@ -498,19 +425,24 @@ impl Desktop {
         let y = self.cursor_y;
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if y >= taskbar_y {
-            if x <= 112 {
-                self.menu_open = !self.menu_open;
-                return;
-            }
-            for slot in 0..MAX_WINDOWS {
-                if let (Some(app), Some((button_x, button_width))) =
-                    (app_for_slot(slot), self.taskbar_button(slot))
-                    && x >= button_x
-                    && x < button_x + button_width
+            let dock_width = 4 * 56 + 3 * 12 + 24;
+            let dock_x = self.width.saturating_sub(dock_width) / 2;
+            let dock_y = self.height.saturating_sub(TASKBAR_HEIGHT - 4);
+            if x >= dock_x + 12 && x < dock_x + dock_width - 12 && y >= dock_y {
+                let slot = x.saturating_sub(dock_x + 12) / 68;
+                if slot == 0 {
+                    self.menu_open = !self.menu_open;
+                    return;
+                }
+                if let Some(app) = app_for_slot(slot - 1)
                     && let Some(index) = self.window_index_for_app(app)
                 {
                     self.windows[index].minimized = false;
                     self.raise_window(index);
+                    self.menu_open = false;
+                    return;
+                } else if let Some(app) = app_for_slot(slot - 1) {
+                    self.open_app(app);
                     self.menu_open = false;
                     return;
                 }
@@ -518,13 +450,16 @@ impl Desktop {
         }
 
         if self.menu_open {
-            let menu_y = self.height.saturating_sub(TASKBAR_HEIGHT + 210);
-            if (12..276).contains(&x) {
-                let app = if (menu_y + 78..menu_y + 120).contains(&y) {
+            let menu_width = 320usize.min(self.width.saturating_sub(24));
+            let menu_height = 244usize;
+            let menu_x = self.width.saturating_sub(menu_width) / 2;
+            let menu_y = self.height.saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
+            if (menu_x..menu_x + menu_width).contains(&x) {
+                let app = if (menu_y + 84..menu_y + 130).contains(&y) {
                     Some(App::SystemInfo)
-                } else if (menu_y + 120..menu_y + 162).contains(&y) {
+                } else if (menu_y + 130..menu_y + 176).contains(&y) {
                     Some(App::Settings)
-                } else if (menu_y + 162..menu_y + 204).contains(&y) {
+                } else if (menu_y + 176..menu_y + 222).contains(&y) {
                     Some(App::Terminal)
                 } else {
                     None
@@ -675,16 +610,6 @@ impl Desktop {
             .position(|window| window.open && window.app == app)
     }
 
-    fn taskbar_button(&self, slot: usize) -> Option<(usize, usize)> {
-        let width = 112usize;
-        let x = 120usize.saturating_add(slot.saturating_mul(120));
-        if x + width <= self.width.saturating_sub(128) {
-            Some((x, width))
-        } else {
-            None
-        }
-    }
-
     fn next_z(&self) -> u32 {
         self.windows
             .iter()
@@ -710,6 +635,72 @@ impl Desktop {
             .filter(|(_, window)| window.open && !window.minimized)
             .max_by_key(|(_, window)| window.z)
             .map(|(index, _)| index);
+    }
+}
+
+fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
+    for y in 0..height {
+        let shade = 20usize + (y.saturating_mul(34) / height.max(1));
+        let channel = shade.min(54) as u32;
+        let color = (channel << 16) | (channel << 8) | channel;
+        framebuffer.fill_rect(0, y, width, 1, color);
+    }
+
+    let h = height;
+    draw_ridge(
+        framebuffer,
+        width,
+        height,
+        [h * 58 / 100, h * 57 / 100, h * 62 / 100, h * 59 / 100, h * 61 / 100, h * 56 / 100],
+        0x292929,
+    );
+    draw_ridge(
+        framebuffer,
+        width,
+        height,
+        [h * 68 / 100, h * 65 / 100, h * 70 / 100, h * 66 / 100, h * 68 / 100, h * 64 / 100],
+        0x202020,
+    );
+    draw_ridge(
+        framebuffer,
+        width,
+        height,
+        [h * 82 / 100, h * 78 / 100, h * 85 / 100, h * 81 / 100, h * 75 / 100, h * 76 / 100],
+        0x111111,
+    );
+    draw_ridge(
+        framebuffer,
+        width,
+        height,
+        [h * 86 / 100, h * 84 / 100, h * 88 / 100, h * 85 / 100, h * 79 / 100, h * 78 / 100],
+        0x050505,
+    );
+}
+
+fn draw_ridge(
+    framebuffer: &mut Framebuffer,
+    width: usize,
+    height: usize,
+    points: [usize; 6],
+    color: u32,
+) {
+    if width == 0 || height == 0 {
+        return;
+    }
+    for x in 0..width {
+        let scaled = x.saturating_mul(5);
+        let segment = (scaled / width).min(4);
+        let remainder = scaled.saturating_sub(segment * width);
+        let start = points[segment];
+        let end = points[segment + 1];
+        let y = if end >= start {
+            start + (end - start).saturating_mul(remainder) / width
+        } else {
+            start.saturating_sub(start - end).saturating_add(
+                (start - end).saturating_mul(width.saturating_sub(remainder)) / width
+            )
+        }.min(height.saturating_sub(1));
+        framebuffer.fill_rect(x, y, 1, height.saturating_sub(y), color);
     }
 }
 

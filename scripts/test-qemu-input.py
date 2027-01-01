@@ -414,9 +414,8 @@ def main() -> int:
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
         time.sleep(0.15)
 
-        # Fast left/right burst across the desktop. The final position returns
-        # to the same point, while every visible intermediate frame uses the
-        # paint-destination-first window-move path.
+        # Fast left/right burst across the desktop with a distinct final
+        # offset; every intermediate movement uses the paint-first fast path.
         drag_start = (moved_x + 80, moved_y + 15)
         move_to(*drag_start)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
@@ -484,6 +483,7 @@ def main() -> int:
         move_to(terminal_dock_x, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Focused window click avoided redraw: PASS")
+        wait_for_log_count(log_path, "Taskbar window switch: PASS", 5)
 
         # Close the window using its title-bar close control.
         close_x = moved_x + window_width - 20

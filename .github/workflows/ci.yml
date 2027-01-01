@@ -89,6 +89,7 @@ jobs:
           grep -F "Minimal Operating System" build/qemu-serial.log
           grep -F "Kernel successfully started." build/qemu-serial.log
           grep -F "MVP Version 0.1.0" build/qemu-serial.log
+          grep -F "GDT/IDT initialization: PASS" build/qemu-serial.log
           grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
           grep -F "GOP framebuffer desktop preview drawn." build/qemu-serial.log
 

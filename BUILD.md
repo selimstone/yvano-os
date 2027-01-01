@@ -45,5 +45,5 @@ Betik MSYS2 UCRT64 QEMU çalıştırılabilir dosyasını ve EDK II firmware dos
 cargo fmt --all -- --check
 cargo check -p yvano-bootloader -p yvano-kernel --target x86_64-unknown-uefi
 cargo clippy -p yvano-bootloader -p yvano-kernel --target x86_64-unknown-uefi -- -D warnings
-cargo build --release -p yvano-bootloader -p yvano-kernel --target x86_64-unknown-uefi
+cargo build --locked --release -p yvano-bootloader -p yvano-kernel --target x86_64-unknown-uefi
 ```

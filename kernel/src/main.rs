@@ -10,6 +10,7 @@ mod graphics;
 mod input;
 mod interrupts;
 mod memory;
+mod notifications;
 mod rtc;
 
 use desktop::Desktop;

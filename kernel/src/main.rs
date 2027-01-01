@@ -151,8 +151,16 @@ fn main() -> Status {
             if before.top_window_position == after.top_window_position
                 && before.top_window_size != after.top_window_size
                 && after.top_window_size.is_some()
+                && before.top_window_maximized == after.top_window_maximized
             {
                 serial_write(b"Desktop window resize action: PASS\r\n");
+            }
+            if before.top_window_maximized != after.top_window_maximized {
+                serial_write(if after.top_window_maximized == Some(true) {
+                    b"Desktop window maximize action: PASS\r\n"
+                } else {
+                    b"Desktop window restore-size action: PASS\r\n"
+                });
             }
             if redraw {
                 desktop.draw(fb);

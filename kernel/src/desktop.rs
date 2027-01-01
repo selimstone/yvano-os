@@ -587,8 +587,8 @@ impl Desktop {
             .clamp(120, 560)
             .min(self.height.saturating_sub(TASKBAR_HEIGHT + 8).max(120));
         let offset = index * 28;
-        let x = (self.width.saturating_sub(width) / 2 + offset)
-            .min(self.width.saturating_sub(width));
+        let x =
+            (self.width.saturating_sub(width) / 2 + offset).min(self.width.saturating_sub(width));
         let y = (self.height.saturating_sub(height + TASKBAR_HEIGHT) / 2 + offset)
             .min(self.height.saturating_sub(height + TASKBAR_HEIGHT));
         self.windows[index] = Window {

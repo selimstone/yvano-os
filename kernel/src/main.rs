@@ -111,11 +111,13 @@ fn main() -> Status {
         let mut mouse_motion_reported = false;
         let mut cursor_redraw_reported = false;
         let mut interaction_redraw_reported = false;
+        let mut focused_click_reported = false;
 
         loop {
             controller.poll(&mut events);
             let before = desktop.snapshot();
             let mut full_redraw = false;
+            let mut left_click_seen = false;
 
             while let Some(event) = events.pop() {
                 match event {
@@ -124,6 +126,10 @@ fn main() -> Status {
                             full_redraw = true;
                         }
                     }
+                    InputEvent::MouseButtons { buttons } => {
+                        left_click_seen |= buttons & 1 != 0;
+                        let _ = desktop.handle_event(event);
+                    }
                     _ => {
                         let _ = desktop.handle_event(event);
                     }
@@ -131,6 +137,10 @@ fn main() -> Status {
             }
 
             let after = desktop.snapshot();
+            if left_click_seen && before == after && !focused_click_reported {
+                serial_write(b"Focused window click avoided redraw: PASS\r\n");
+                focused_click_reported = true;
+            }
             // Serial output is intentionally one-shot: logging every PS/2 packet
             // would itself stall the guest while the pointer is moving.
             if before.cursor != after.cursor && !mouse_motion_reported {

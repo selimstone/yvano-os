@@ -898,6 +898,18 @@ impl Desktop {
     }
 
     fn raise_window(&mut self, index: usize) {
+        let already_frontmost = self.active_window == Some(index)
+            && self.windows[index].open
+            && !self.windows[index].minimized
+            && self
+                .windows
+                .iter()
+                .filter(|window| window.open && !window.minimized)
+                .all(|window| window.z <= self.windows[index].z);
+        if already_frontmost {
+            return;
+        }
+
         let z = self.next_z();
         self.windows[index].z = z;
         self.windows[index].minimized = false;

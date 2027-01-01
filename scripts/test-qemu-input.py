@@ -313,6 +313,7 @@ def main() -> int:
         field_y = moved_y + 120
         move_to(field_x, field_y)
         left_click(qmp)
+        wait_for_log(log_path, "Focused window click avoided redraw: PASS")
         for key in ("h", "e", "l", "p"):
             press_key(qmp, key)
         wait_for_log(log_path, "Terminal keyboard text input: PASS")
@@ -357,6 +358,8 @@ def main() -> int:
         final_serial = wait_for_log(log_path, "Interaction dirty-region redraw: PASS")
         if final_serial.count("Interaction dirty-region redraw: PASS") != 1:
             raise RuntimeError("Repeated click redraw diagnostics detected")
+        if final_serial.count("Focused window click avoided redraw: PASS") != 1:
+            raise RuntimeError("Focused-window clicks unexpectedly changed desktop state")
         print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
         return 0
     finally:

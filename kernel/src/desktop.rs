@@ -215,27 +215,28 @@ impl Desktop {
             );
         }
 
-        let mut windows_changed = false;
+        let mut taskbar_changed = before.active_window != after.active_window
+            || before.open_windows != after.open_windows
+            || before.minimized_windows != after.minimized_windows;
         for index in 0..MAX_WINDOWS {
             let old = before.windows[index];
             let new = after.windows[index];
             if old == new {
                 continue;
             }
-            windows_changed = true;
             if old.visible() {
                 Self::push_damage(&mut damage, Self::window_damage(old));
             }
             if new.visible() {
                 Self::push_damage(&mut damage, Self::window_damage(new));
             }
+            taskbar_changed |= old.app != new.app
+                || old.z != new.z
+                || old.open != new.open
+                || old.minimized != new.minimized;
         }
 
-        if before.active_window != after.active_window
-            || before.open_windows != after.open_windows
-            || before.minimized_windows != after.minimized_windows
-            || windows_changed
-        {
+        if taskbar_changed {
             Self::push_damage(
                 &mut damage,
                 DamageRect {
@@ -274,15 +275,44 @@ impl Desktop {
         self.draw_cursor(framebuffer);
     }
 
-    pub(super) fn has_active_gesture(&self) -> bool {
-        self.gesture.is_some()
-    }
-
-    fn push_damage(damage: &mut [Option<DamageRect>; 20], rect: DamageRect) {
-        if rect.width == 0 || rect.height == 0 || damage.iter().flatten().any(|item| *item == rect)
-        {
+    fn push_damage(damage: &mut [Option<DamageRect>; 20], mut rect: DamageRect) {
+        if rect.width == 0 || rect.height == 0 {
             return;
         }
+
+        // A dragged window's old and new bounds usually overlap. Merge them
+        // (including touching edges) so the shared pixels are rendered once.
+        let mut index = 0;
+        while index < damage.len() {
+            if let Some(existing) = damage[index] {
+                let rect_right = rect.x.saturating_add(rect.width);
+                let rect_bottom = rect.y.saturating_add(rect.height);
+                let existing_right = existing.x.saturating_add(existing.width);
+                let existing_bottom = existing.y.saturating_add(existing.height);
+                let overlaps = rect.x <= existing_right
+                    && existing.x <= rect_right
+                    && rect.y <= existing_bottom
+                    && existing.y <= rect_bottom;
+
+                if overlaps {
+                    let left = rect.x.min(existing.x);
+                    let top = rect.y.min(existing.y);
+                    let right = rect_right.max(existing_right);
+                    let bottom = rect_bottom.max(existing_bottom);
+                    rect = DamageRect {
+                        x: left,
+                        y: top,
+                        width: right.saturating_sub(left),
+                        height: bottom.saturating_sub(top),
+                    };
+                    damage[index] = None;
+                    index = 0;
+                    continue;
+                }
+            }
+            index += 1;
+        }
+
         if let Some(slot) = damage.iter_mut().find(|slot| slot.is_none()) {
             *slot = Some(rect);
         }
@@ -928,11 +958,12 @@ impl Desktop {
 }
 
 fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
-    for y in 0..height {
+    let (clip_left, clip_top, clip_right, clip_bottom) = framebuffer.clip_bounds();
+    for y in clip_top..clip_bottom {
         let shade = 20usize + (y.saturating_mul(34) / height.max(1));
         let channel = shade.min(54) as u32;
         let color = (channel << 16) | (channel << 8) | channel;
-        framebuffer.fill_rect(0, y, width, 1, color);
+        framebuffer.fill_rect(clip_left, y, clip_right.saturating_sub(clip_left), 1, color);
     }
 
     let h = height;
@@ -1004,7 +1035,8 @@ fn draw_ridge(
     if width == 0 || height == 0 {
         return;
     }
-    for x in 0..width {
+    let (clip_left, clip_top, clip_right, clip_bottom) = framebuffer.clip_bounds();
+    for x in clip_left..clip_right {
         let scaled = x.saturating_mul(5);
         let segment = (scaled / width).min(4);
         let remainder = scaled.saturating_sub(segment * width);
@@ -1018,7 +1050,15 @@ fn draw_ridge(
             )
         }
         .min(height.saturating_sub(1));
-        framebuffer.fill_rect(x, y, 1, height.saturating_sub(y), color);
+        let fill_top = y.max(clip_top);
+        let fill_bottom = height.min(clip_bottom);
+        framebuffer.fill_rect(
+            x,
+            fill_top,
+            1,
+            fill_bottom.saturating_sub(fill_top),
+            color,
+        );
     }
 }
 

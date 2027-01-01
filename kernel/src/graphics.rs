@@ -79,6 +79,13 @@ impl Framebuffer {
         self.clip = None;
     }
 
+    /// Return the active screen-space drawing bounds, or the full framebuffer.
+    pub(super) fn clip_bounds(&self) -> (usize, usize, usize, usize) {
+        self.clip
+            .map(|clip| (clip.left, clip.top, clip.right, clip.bottom))
+            .unwrap_or((0, 0, self.width, self.height))
+    }
+
     pub(super) fn fill_rect(
         &mut self,
         x: usize,

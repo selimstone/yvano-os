@@ -112,19 +112,21 @@ fn main() -> Status {
         let mut cursor_redraw_reported = false;
         let mut interaction_redraw_reported = false;
         let mut focused_click_reported = false;
+        let mut window_drag_redraw_reported = false;
 
         loop {
             controller.poll(&mut events);
             let before = desktop.snapshot();
-            let mut full_redraw = false;
             let mut left_click_seen = false;
+            let mut window_drag_moved = false;
 
             while let Some(event) = events.pop() {
                 match event {
                     InputEvent::MouseMove { .. } => {
-                        if desktop.handle_event(event) && desktop.has_active_gesture() {
-                            full_redraw = true;
-                        }
+                        let old_window_position = desktop.snapshot().top_window_position;
+                        let _ = desktop.handle_event(event);
+                        window_drag_moved |=
+                            old_window_position != desktop.snapshot().top_window_position;
                     }
                     InputEvent::MouseButtons { buttons } => {
                         left_click_seen |= buttons & 1 != 0;
@@ -140,6 +142,10 @@ fn main() -> Status {
             if left_click_seen && before == after && !focused_click_reported {
                 serial_write(b"Focused window click avoided redraw: PASS\r\n");
                 focused_click_reported = true;
+            }
+            if window_drag_moved && !window_drag_redraw_reported {
+                serial_write(b"Window drag used dirty-region redraw: PASS\r\n");
+                window_drag_redraw_reported = true;
             }
             // Serial output is intentionally one-shot: logging every PS/2 packet
             // would itself stall the guest while the pointer is moving.
@@ -183,9 +189,7 @@ fn main() -> Status {
                 serial_write(b"Desktop window resize action: PASS\r\n");
             }
 
-            if full_redraw {
-                desktop.draw(fb);
-            } else if before != after {
+            if before != after {
                 let interaction_changed = before.interaction_changed(after);
                 desktop.redraw_changes(fb, before, after);
                 if interaction_changed && !interaction_redraw_reported {

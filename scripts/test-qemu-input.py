@@ -300,10 +300,12 @@ def main() -> int:
         move_to(*drag_start)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
         time.sleep(0.12)
-        move_to(drag_start[0] + 50, drag_start[1] - 30)
+        for offset_x, offset_y in ((10, -6), (20, -12), (30, -18), (40, -24), (50, -30)):
+            move_to(drag_start[0] + offset_x, drag_start[1] + offset_y)
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
         time.sleep(0.2)
         wait_for_log(log_path, "Desktop window drag action: PASS")
+        wait_for_log(log_path, "Window drag used dirty-region redraw: PASS")
 
         moved_x = window_x + 50
         moved_y = window_y - 30
@@ -360,6 +362,8 @@ def main() -> int:
             raise RuntimeError("Repeated click redraw diagnostics detected")
         if final_serial.count("Focused window click avoided redraw: PASS") != 1:
             raise RuntimeError("Focused-window clicks unexpectedly changed desktop state")
+        if final_serial.count("Window drag used dirty-region redraw: PASS") != 1:
+            raise RuntimeError("Window dragging did not use one-shot dirty-region rendering")
         print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
         return 0
     finally:

@@ -66,7 +66,6 @@ impl Framebuffer {
         (self.width, self.height)
     }
 
-
     /// Restrict subsequent drawing to a screen-space rectangle.
     pub(super) fn set_clip(&mut self, x: usize, y: usize, width: usize, height: usize) {
         let left = x.min(self.width);

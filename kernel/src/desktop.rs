@@ -146,11 +146,7 @@ impl Desktop {
         let Some(app) = app_for_slot(slot) else {
             return;
         };
-        let step = (self
-            .height
-            .saturating_sub(TASKBAR_HEIGHT + 136 + 64)
-            / 2)
-            .clamp(40, 98);
+        let step = (self.height.saturating_sub(TASKBAR_HEIGHT + 136 + 64) / 2).clamp(40, 98);
         let x = 32;
         let y = 136 + slot * step;
         let width = 320;
@@ -308,13 +304,7 @@ impl Desktop {
                 framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.2.0", 0xe8eef8, 2);
                 if h >= 340 {
                     framebuffer.draw_text(x + 22, y + 108, "KERNEL", 0x91a6c4, 2);
-                    framebuffer.draw_text(
-                        x + 22,
-                        y + 130,
-                        "RUST NO-STD X86-64 UEFI",
-                        0xe8eef8,
-                        2,
-                    );
+                    framebuffer.draw_text(x + 22, y + 130, "RUST NO-STD X86-64 UEFI", 0xe8eef8, 2);
                     framebuffer.draw_text(x + 22, y + 172, "DISPLAY", 0x91a6c4, 2);
                     framebuffer.draw_text(x + 22, y + 194, "UEFI GOP FRAMEBUFFER", 0xe8eef8, 2);
                     framebuffer.draw_text(x + 22, y + 236, "INPUT", 0x91a6c4, 2);
@@ -549,11 +539,7 @@ impl Desktop {
         }
 
         for slot in 0..MAX_WINDOWS {
-            let step = (self
-                .height
-                .saturating_sub(TASKBAR_HEIGHT + 136 + 64)
-                / 2)
-                .clamp(40, 98);
+            let step = (self.height.saturating_sub(TASKBAR_HEIGHT + 136 + 64) / 2).clamp(40, 98);
             let card_y = 136 + slot * step;
             if (32..352).contains(&x) && (card_y..card_y + 64).contains(&y) {
                 if let Some(app) = app_for_slot(slot) {

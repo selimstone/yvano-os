@@ -15,7 +15,7 @@
 
 **Bu sürüm masaüstü sistemi veya kalıcı disk kurulum aracı değildir.** Kernel, MVP'de UEFI PE/COFF imajı olarak paketlenir; ELF yükleyici, bellek yöneticisi, sürücüler, dosya sistemi ve kullanıcı alanı henüz yoktur.
 
-## 0.2.0 geliştirme dalı
+## MVP 0.2.0 — birleştirilmiş temel
 
 `mvp/0.2.0` dalı GOP framebuffer üzerinde çalışan erken bir masaüstü kabuğu ve QEMU için i8042/PS/2 polling girdi yolu içerir. Masaüstünde uygulama kartları, görev çubuğu, Başlat menüsü ve Sistem Bilgisi/Ayarlar/Terminal pencereleri bulunur. Pencere yöneticisi odaklama, öne getirme, başlık çubuğundan taşıma, boyutlandırma, küçültme, görev çubuğundan geri getirme ve kapatma davranışlarını uygular. Terminal sınırlı RAM tamponuna klavye girdisi alır ve `help`, `clear`, `about`, `status` yerleşik komutlarını çalıştırır; süreç başlatma veya dosya erişimi iddia etmez.
 
@@ -29,6 +29,10 @@ Bu henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları
 - [Dosya sistemi durumu](docs/FILESYSTEM.md)
 - [Mimari](docs/ARCHITECTURE.md)
 - [Geliştirme yol haritası](docs/ROADMAP.md)
+
+## MVP 0.3.0 — arayüz yenileme dalı
+
+`mvp/0.3.0` dalında alt panel, Başlat menüsü, pencere kontrolleri ve Türkçe arayüz metinleri üzerinde çalışma yürütülmektedir. Bu dalın gerçek kapsamı, eksikleri ve test sınırları için [MVP 0.3.0 durum belgesine](docs/MVP-0.3.0-STATUS.md) bakın. Inter font rasterizasyonu, gerçek zamanlı saat, bağlama duyarlı tüm sağ tık menüleri ve dosya sistemi henüz tamamlanmış değildir.
 
 ## Derleme ve çalıştırma
 

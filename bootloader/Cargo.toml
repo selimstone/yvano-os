@@ -1,0 +1,19 @@
+[package]
+name = "yvano-bootloader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "yvano-bootloader"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+log = "0.4"
+uefi = { version = "0.42", features = ["logger", "panic_handler"] }
+
+[lints]
+workspace = true

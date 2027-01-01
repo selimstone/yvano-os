@@ -23,6 +23,13 @@ use uefi::{
     proto::console::gop::{GraphicsOutput, PixelFormat},
 };
 
+
+/// SBAT metadata embedded by the linker in this EFI image.
+#[used]
+#[unsafe(link_section = ".sbat")]
+static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.0,https://github.com/selimstone/yvano-os\n";
+
+
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");

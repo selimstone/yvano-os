@@ -290,6 +290,11 @@ impl Desktop {
     }
 
     fn draw_menu_item(&self, framebuffer: &mut Framebuffer, menu_x: usize, y: usize, app: App) {
+        if (menu_x + 12..menu_x + 308).contains(&self.cursor_x)
+            && (y..y + 52).contains(&self.cursor_y)
+        {
+            framebuffer.fill_rect(menu_x + 10, y, 300, 52, 0x34465f);
+        }
         self.draw_app_icon(framebuffer, menu_x + 18, y, app);
         framebuffer.draw_text(menu_x + 86, y + 9, menu_item_title(app), 0xf1f1f1, 2);
         framebuffer.draw_text(menu_x + 86, y + 29, app_card_subtitle(app), 0xb0b0b0, 1);
@@ -309,12 +314,36 @@ impl Desktop {
         let minimize_x = x + w.saturating_sub(102);
         let maximize_x = x + w.saturating_sub(68);
         let close_x = x + w.saturating_sub(34);
-        framebuffer.fill_rect(minimize_x, y + 10, 26, 22, 0x3b4657);
+        let minimize_hover = (minimize_x..minimize_x + 26).contains(&self.cursor_x)
+            && (y + 10..y + 32).contains(&self.cursor_y);
+        let maximize_hover = (maximize_x..maximize_x + 26).contains(&self.cursor_x)
+            && (y + 10..y + 32).contains(&self.cursor_y);
+        let close_hover = (close_x..close_x + 26).contains(&self.cursor_x)
+            && (y + 10..y + 32).contains(&self.cursor_y);
+        framebuffer.fill_rect(
+            minimize_x,
+            y + 10,
+            26,
+            22,
+            if minimize_hover { 0x536783 } else { 0x3b4657 },
+        );
         framebuffer.draw_text(minimize_x + 9, y + 17, "-", 0xe7edf7, 1);
-        framebuffer.fill_rect(maximize_x, y + 10, 26, 22, 0x3b4657);
+        framebuffer.fill_rect(
+            maximize_x,
+            y + 10,
+            26,
+            22,
+            if maximize_hover { 0x536783 } else { 0x3b4657 },
+        );
         framebuffer.fill_rect(maximize_x + 7, y + 15, 12, 11, 0xb9c9df);
         framebuffer.fill_rect(maximize_x + 9, y + 17, 8, 7, 0x3b4657);
-        framebuffer.fill_rect(close_x, y + 10, 26, 22, 0x9c4652);
+        framebuffer.fill_rect(
+            close_x,
+            y + 10,
+            26,
+            22,
+            if close_hover { 0xc65361 } else { 0x9c4652 },
+        );
         framebuffer.draw_text(close_x + 9, y + 17, "X", 0xffffff, 1);
 
         match window.app {

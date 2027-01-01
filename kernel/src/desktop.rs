@@ -723,17 +723,11 @@ impl Desktop {
             || command.eq_ignore_ascii_case("help")
         {
             "yardim  temizle  hakkinda  durum"
-        } else if command.eq_ignore_ascii_case("temizle")
-            || command.eq_ignore_ascii_case("clear")
-        {
+        } else if command.eq_ignore_ascii_case("temizle") || command.eq_ignore_ascii_case("clear") {
             ""
-        } else if command.eq_ignore_ascii_case("hakkinda")
-            || command.eq_ignore_ascii_case("about")
-        {
+        } else if command.eq_ignore_ascii_case("hakkinda") || command.eq_ignore_ascii_case("about") {
             "YVANO 0.3.0 | Rust x86_64 UEFI cekirdegi"
-        } else if command.eq_ignore_ascii_case("durum")
-            || command.eq_ignore_ascii_case("status")
-        {
+        } else if command.eq_ignore_ascii_case("durum") || command.eq_ignore_ascii_case("status") {
             "GOP + PS2 | USB veya disk surucusu yok"
         } else if command.is_empty() {
             ""

@@ -4,7 +4,7 @@
 
 > **Geliştirme notu:** YVANO OS, Selim Aktaş tarafından ChatGPT desteğiyle geliştirilmektedir. ChatGPT; araştırma, mimari planlama, uygulama rehberliği, dokümantasyon ve kod incelemesine katkı sağlar. Projenin yönü ve depo sahipliği proje yürütücüsüne aittir.
 
-## MVP 0.1.0
+## Kararlı temel — MVP 0.1.0
 
 İlk MVP, UEFI üzerinden başlatılan küçük bir bootloader ve ayrı bir Rust `no_std` kernel imajından oluşur.
 
@@ -13,15 +13,22 @@
 - Kernel, ekrana YVANO OS açılış mesajını yazar, `ExitBootServices` çağrısıyla UEFI Boot Services sahipliğini devralır ve COM1 seri porta doğrulama çıktısı verir.
 - Kernel, scheduler bulunmadığından kararlı bir `hlt` döngüsünde bekler.
 
-**Bu sürüm bir masaüstü sistemi veya kalıcı disk kurulum aracı değildir.** Kernel, MVP'de UEFI PE/COFF imajı olarak paketlenir; ELF yükleyici, bellek yöneticisi, sürücüler, dosya sistemi ve kullanıcı alanı henüz yoktur.
+**Bu sürüm masaüstü sistemi veya kalıcı disk kurulum aracı değildir.** Kernel, MVP'de UEFI PE/COFF imajı olarak paketlenir; ELF yükleyici, bellek yöneticisi, sürücüler, dosya sistemi ve kullanıcı alanı henüz yoktur.
 
-## Durum
+## 0.2.0 geliştirme dalı
 
-MVP geliştirme dalı: `mvp/0.1.0`
+`mvp/0.2.0` dalı GOP framebuffer üzerinde çalışan erken bir masaüstü kabuğu ve QEMU için i8042/PS/2 polling girdi yolu içerir. Masaüstünde uygulama kartları, görev çubuğu, Başlat menüsü ve Sistem Bilgisi/Ayarlar/Terminal pencereleri bulunur. Pencere yöneticisi odaklama, öne getirme, başlık çubuğundan taşıma, boyutlandırma, küçültme, görev çubuğundan geri getirme ve kapatma davranışlarını uygular. Terminal sınırlı RAM tamponuna klavye girdisi alır ve `help`, `clear`, `about`, `status` yerleşik komutlarını çalıştırır; süreç başlatma veya dosya erişimi iddia etmez.
 
-- QEMU/OVMF ve fiziksel USB denemeleri ayrı ayrı doğrulanmalıdır.
-- CI, Rust kontrollerini ve QEMU/OVMF seri çıktı testini çalıştırır.
-- Fiziksel donanım uyumluluğu henüz garanti edilmez.
+**Doğrulama durumu:** CI; rustfmt, Clippy, UEFI derlemesi, Windows PowerShell build'i ve QEMU/OVMF kernel açılışını doğrular. Ayrı QEMU örneğinde QMP üzerinden sanal PS/2 fare/klavye olayları gönderilerek imleç hareketi, Başlat menüsü, pencere açma/taşıma/boyutlandırma/küçültme/geri getirme/kapatma, klavye metin girişi ve Terminal komut yürütmesi test edilir. Bunlar QEMU emülasyon testleridir; USB HID veya fiziksel Acer testi değildir.
+
+Bu henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları kapalıdır ve girdi polling ile okunur. PCI/xHCI/USB HID sürücüsü veya Acer dahili klavye/touchpad desteği yoktur; karakter eşlemesi geçici US düzenidir, Türkçe Q değildir. Sanal bellek, heap, CPU exception, APIC/IRQ/timer ve kalıcı dosya sistemi henüz uygulanmamıştır. Terminal metni yalnızca RAM'dedir. Dosya yöneticisi, metin editörü, kalıcı kayıt, gerçek zamanlı saat veya yeniden başlatma sonrası dosya koruma testi yoktur.
+- [GOP Grafik Katmanı](docs/GRAPHICS.md)
+- [Donanım sürücüsü durumu](docs/DRIVERS.md)
+- [Bellek yönetimi](docs/MEMORY.md)
+- [GDT, IDT ve kesmeler](docs/INTERRUPTS.md)
+- [Dosya sistemi durumu](docs/FILESYSTEM.md)
+- [Mimari](docs/ARCHITECTURE.md)
+- [Geliştirme yol haritası](docs/ROADMAP.md)
 
 ## Derleme ve çalıştırma
 
@@ -40,12 +47,14 @@ Ayrıntılar:
 
 ## Mimari
 
-| Katman | MVP uygulaması |
+| Katman | Mevcut uygulama |
 |---|---|
 | Firmware | x86-64 UEFI |
 | Bootloader | Rust `no_std` UEFI uygulaması |
-| Kernel | Ayrı Rust `no_std` UEFI imajı; Boot Services'i sonlandırır |
-| Ekran | UEFI metin konsolu (Boot Services kapanmadan önce) |
+| Kernel | Rust `no_std` UEFI PE/COFF kernel imajı |
+| Ekran | GOP framebuffer doğrudan yazımı (0.2.0 geliştirme dalı); UEFI metin konsolu açılış tanılaması |
+| CPU tabloları | Ring-0 GDT ve fail-safe IDT; kesmeler devre dışı |
+| Bellek | UEFI conventional memory haritasından sınırlı 4 KiB fiziksel frame allocator; sanal eşleme yok |
 | Tanılama | COM1 seri port |
 | Sanal makine | QEMU + OVMF |
 

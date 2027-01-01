@@ -1,27 +1,33 @@
-# YVANO OS Architecture
+# YVANO OS Mimarisi
 
-## MVP 0.1.0 scope
+## Mevcut açılış zinciri
 
-The MVP is a two-image UEFI boot chain for x86-64:
+1. UEFI firmware, `EFI/BOOT/BOOTX64.EFI` dosyasını başlatır.
+2. Rust UEFI bootloader, aynı EFI bölümünden `EFI/BOOT/YVANO.EFI` kernel imajını okur.
+3. Bootloader, kernel'i UEFI `LoadImage` / `StartImage` servisleriyle başlatır.
+4. Kernel GOP framebuffer bilgisini Boot Services açıkken alır.
+5. Kernel `ExitBootServices` çağırır ve kendi GDT/IDT tablolarını yükler.
+6. Kernel, son UEFI bellek haritasındaki conventional memory bölgelerinden sınırlı 4 KiB fiziksel frame allocator oluşturur.
+7. GOP framebuffer masaüstü çizimi ve polled PS/2 uyumlu giriş döngüsü devam eder.
 
-1. Firmware launches `EFI/BOOT/BOOTX64.EFI`.
-2. The Rust UEFI bootloader opens the filesystem associated with its own image, reads `EFI/BOOT/YVANO.EFI`, and loads/starts that image through UEFI `LoadImage` and `StartImage`.
-3. The kernel image prints the YVANO banner through the UEFI text console.
-4. The kernel calls `ExitBootServices`, takes responsibility for the machine, writes a confirmation banner to COM1, and enters a `hlt` loop.
+## Bellek başlangıç katmanı
 
-For this first milestone the kernel is also packaged as a UEFI PE/COFF image. This keeps the initial loader small and lets the project validate the bootloader-to-kernel transition before implementing a custom ELF loader. It is a deliberate MVP simplification, not the intended final kernel image format.
+Fiziksel frame allocator; toplam frame, kullanılabilir frame, tahsis edilmiş frame ve tutulan conventional memory bölge sayılarını raporlar. Açılış öz denetimi iki frame'in hizalı ve farklı olduğunu ve sayaçların tutarlı kaldığını doğrular.
 
-## Current boundaries
+Bu allocator fiziksel adres döndürür; henüz page table oluşturmaz, adres eşlemez, frame içeriğine erişmez veya serbest bırakma yapmaz. Bu yüzden sanal bellek ve heap mevcut değildir.
 
-- Architecture: x86-64
-- Firmware: UEFI
-- Language: Rust, `no_std`
-- Boot path: removable-media fallback path `EFI/BOOT/BOOTX64.EFI`
-- Kernel image: `EFI/BOOT/YVANO.EFI`
-- Console: UEFI text output before ExitBootServices
-- Diagnostics: COM1 serial output after ExitBootServices
-- Emulator: QEMU + OVMF
+## UEFI / ELF geçiş planı
 
-## Post-MVP work
+Kernel halen UEFI PE/COFF imajıdır. Bağımsız ELF kernel'e geçiş, mevcut UEFI açılış zinciri korunarak ayrı bir yükleyici kilometre taşı olarak uygulanacaktır. Paylaşılan `yvano-boot-info` crate'i sürümlü ABI taslağıdır; şu anda aktif boot handoff olarak kullanılmamaktadır.
 
-The MVP does not include a custom ELF loader, GDT/IDT setup, exception handlers, physical or virtual memory manager, scheduler, filesystem, device drivers, userspace, or desktop environment. Those remain future milestones.
+## Donanım ve masaüstü
+
+- Ekran: GOP framebuffer doğrudan yazımı.
+- Girdi: i8042 PS/2 polling; USB HID değildir.
+- CPU tabloları: ring-0 GDT ve fail-safe IDT; maskable IRQ'lar kapalıdır.
+- Depolama, PCI keşfi, xHCI/USB HID, ağ ve kullanıcı alanı: henüz uygulanmamıştır.
+- Masaüstü: görev çubuğu, Başlat menüsü, Sistem Bilgisi, Ayarlar ve Terminal; pencere taşıma, boyutlandırma, küçültme/geri getirme ve kapatma QEMU QMP testleriyle doğrulanmıştır.
+
+## Test kapsamı
+
+CI, 512 MiB ve 1024 MiB QEMU/OVMF açılışlarını, 1280x720 hedefini ve PS/2 emülasyonu üzerinden masaüstü etkileşimlerini doğrular. Bu testler gerçek fiziksel donanım desteğini kanıtlamaz.

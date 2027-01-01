@@ -1,46 +1,214 @@
 #![no_main]
 #![no_std]
 
-//! Minimal YVANO kernel entry point.
-//!
-//! The MVP kernel is delivered as a small UEFI PE/COFF image. The bootloader
-//! loads this image from the EFI system partition and starts it as a child
-//! image. The kernel prints its banner, exits UEFI boot services, and halts.
+//! YVANO kernel entry point. The first interactive shell currently uses the
+//! firmware-provided framebuffer and a polled legacy PS/2 compatibility path.
 
-use uefi::prelude::*;
+mod desktop;
+mod graphics;
+mod input;
+mod interrupts;
+mod memory;
+
+use desktop::Desktop;
+use graphics::{Framebuffer, PixelOrder};
+use input::{EventQueue, Ps2Controller};
+use uefi::{
+    boot,
+    prelude::*,
+    proto::console::gop::{GraphicsOutput, PixelFormat},
+};
 
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
 
-    // This is the last screen output: UEFI console services are unavailable
-    // after ExitBootServices succeeds.
+    let mut framebuffer = capture_framebuffer();
     uefi::println!("");
     uefi::println!("YVANO OS");
-    uefi::println!("Minimal Operating System");
     uefi::println!("Kernel successfully started.");
-    uefi::println!("MVP Version 0.1.0");
-    uefi::println!("");
-    uefi::println!("Leaving UEFI boot services...");
+    uefi::println!("Capturing UEFI GOP framebuffer...");
+    if framebuffer.is_some() {
+        uefi::println!("Framebuffer available. Leaving UEFI boot services...");
+    } else {
+        uefi::println!("Direct framebuffer unavailable; serial diagnostics remain active.");
+    }
 
-    // SAFETY: This image is the OS kernel entry point. It intentionally takes
-    // ownership of the machine from UEFI and does not call boot services again.
-    let _memory_map = unsafe { uefi::boot::exit_boot_services(None) };
+    // SAFETY: The kernel takes ownership of the machine after releasing all
+    // borrowed UEFI protocol handles in capture_framebuffer.
+    let memory_map = unsafe { boot::exit_boot_services(None) };
+    let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
+    serial_write(b"Installing GDT and fail-safe IDT...\r\n");
+    unsafe { interrupts::initialize() };
+    serial_write(b"GDT/IDT initialization: PASS (IRQs remain disabled)\r\n");
     serial_write(b"YVANO OS\r\n");
     serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");
     serial_write(b"MVP Version 0.1.0\r\n");
+    serial_write(b"YVANO OS 0.2.0 interactive input milestone\r\n");
+    serial_write(b"UEFI Boot Services exited.\r\n");
+    serial_write(b"Conventional memory regions: ");
+    serial_write_u64(frame_allocator.region_count() as u64);
+    serial_write(b"\r\n");
+    serial_write(b"Total conventional 4 KiB frames: ");
+    serial_write_u64(frame_allocator.total_frames());
+    serial_write(b"\r\n");
+    serial_write(b"Available 4 KiB frames before self-check: ");
+    serial_write_u64(frame_allocator.available_frames());
+    serial_write(b"\r\n");
 
-    // The MVP has no scheduler yet. Keep the CPU in a low-power halt loop.
+    let first_frame = frame_allocator.allocate_frame();
+    let second_frame = frame_allocator.allocate_frame();
+    let allocator_ok = matches!(
+        (first_frame, second_frame),
+        (Some(first), Some(second))
+            if first != second
+                && first % memory::PAGE_SIZE_FOR_DIAGNOSTICS == 0
+                && second % memory::PAGE_SIZE_FOR_DIAGNOSTICS == 0
+    );
+    if allocator_ok
+        && frame_allocator.allocated_frames() == 2
+        && frame_allocator.available_frames() + frame_allocator.allocated_frames()
+            == frame_allocator.total_frames()
+    {
+        serial_write(
+            b"Physical frame allocator self-check: PASS (alignment, uniqueness, accounting)\r\n",
+        );
+    } else {
+        serial_write(b"Physical frame allocator self-check: FAIL\r\n");
+    }
+
+    let mut controller = Ps2Controller::new();
+    let device_status = controller.initialize();
+    serial_write(b"PS/2 keyboard: ");
+    serial_write(if device_status.keyboard {
+        b"READY\r\n"
+    } else {
+        b"NOT AVAILABLE\r\n"
+    });
+    serial_write(b"PS/2 mouse: ");
+    serial_write(if device_status.mouse {
+        b"READY\r\n"
+    } else {
+        b"NOT AVAILABLE\r\n"
+    });
+    serial_write(b"Input mode: bounded PS/2 polling (not USB HID, no IRQs)\r\n");
+
+    if let Some(ref mut fb) = framebuffer {
+        let (width, height) = fb.dimensions();
+        let mut desktop = Desktop::new(width, height);
+        let mut events = EventQueue::new();
+        serial_write(b"Framebuffer resolution: ");
+        serial_write_u64(width as u64);
+        serial_write(b"x");
+        serial_write_u64(height as u64);
+        serial_write(b"\r\n");
+        desktop.draw(fb);
+        serial_write(b"Interactive framebuffer desktop initialized.\r\n");
+
+        loop {
+            controller.poll(&mut events);
+            let before = desktop.snapshot();
+            let mut redraw = false;
+            while let Some(event) = events.pop() {
+                redraw |= desktop.handle_event(event);
+            }
+            let after = desktop.snapshot();
+            if before.cursor != after.cursor {
+                serial_write(b"PS/2 mouse motion event: PASS\r\n");
+            }
+            if !before.start_menu_open && after.start_menu_open {
+                serial_write(b"Desktop Start menu click: PASS\r\n");
+            }
+            if after.open_windows > before.open_windows {
+                serial_write(b"Desktop window open action: PASS\r\n");
+            }
+            if after.open_windows < before.open_windows {
+                serial_write(b"Desktop window close action: PASS\r\n");
+            }
+            if before.open_windows == after.open_windows
+                && after.open_windows > 0
+                && before.top_window_position.is_some()
+                && after.top_window_position.is_some()
+                && before.top_window_position != after.top_window_position
+            {
+                serial_write(b"Desktop window drag action: PASS\r\n");
+            }
+            if after.terminal_len > before.terminal_len {
+                serial_write(b"Terminal keyboard text input: PASS\r\n");
+            }
+            if after.terminal_commands > before.terminal_commands {
+                serial_write(b"Terminal command execution: PASS\r\n");
+            }
+            if after.minimized_windows > before.minimized_windows {
+                serial_write(b"Desktop window minimize action: PASS\r\n");
+            }
+            if after.minimized_windows < before.minimized_windows {
+                serial_write(b"Desktop window restore action: PASS\r\n");
+            }
+            if before.top_window_position == after.top_window_position
+                && before.top_window_size != after.top_window_size
+                && after.top_window_size.is_some()
+            {
+                serial_write(b"Desktop window resize action: PASS\r\n");
+            }
+            if redraw {
+                desktop.draw(fb);
+            }
+            core::hint::spin_loop();
+        }
+    }
+
+    serial_write(b"GOP framebuffer unavailable; halting after diagnostics.\r\n");
     loop {
-        // SAFETY: HLT is valid at this privilege level and the kernel owns the
-        // machine after ExitBootServices.
+        // SAFETY: No framebuffer or scheduler is available for an idle loop.
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack));
         }
     }
+}
+
+fn capture_framebuffer() -> Option<Framebuffer> {
+    let handle = boot::get_handle_for_protocol::<GraphicsOutput>().ok()?;
+    let mut gop = boot::open_protocol_exclusive::<GraphicsOutput>(handle).ok()?;
+    let mode = gop.current_mode_info();
+    let (width, height) = mode.resolution();
+    let stride = mode.stride();
+
+    let order = match mode.pixel_format() {
+        PixelFormat::Rgb => PixelOrder::Rgb,
+        PixelFormat::Bgr => PixelOrder::Bgr,
+        PixelFormat::Bitmask | PixelFormat::BltOnly => return None,
+    };
+
+    let (base, size) = {
+        let mut firmware_framebuffer = gop.frame_buffer();
+        (
+            firmware_framebuffer.as_mut_ptr(),
+            firmware_framebuffer.size(),
+        )
+    };
+    drop(gop);
+
+    // SAFETY: GOP supplied the device framebuffer address and byte length.
+    unsafe { Framebuffer::from_raw(base, size, width, height, stride, order) }
+}
+
+fn serial_write_u64(mut value: u64) {
+    let mut buffer = [0u8; 20];
+    let mut index = buffer.len();
+    if value == 0 {
+        serial_write(b"0");
+        return;
+    }
+    while value > 0 {
+        index -= 1;
+        buffer[index] = b'0' + (value % 10) as u8;
+        value /= 10;
+    }
+    serial_write(&buffer[index..]);
 }
 
 fn serial_initialize() {
@@ -60,8 +228,7 @@ fn serial_write(bytes: &[u8]) {
     for byte in bytes {
         let mut spins = 0usize;
         while spins < 1_000_000 {
-            let ready = unsafe { port_read(0x3FD) } & 0x20 != 0;
-            if ready {
+            if unsafe { port_read(0x3FD) } & 0x20 != 0 {
                 unsafe {
                     port_write(0x3F8, *byte);
                 }
@@ -73,7 +240,7 @@ fn serial_write(bytes: &[u8]) {
 }
 
 unsafe fn port_write(port: u16, value: u8) {
-    // SAFETY: The caller is responsible for using a valid x86 I/O port.
+    // SAFETY: Caller selects a legacy x86 I/O port and has ring-0 privilege.
     unsafe {
         core::arch::asm!(
             "out dx, al",
@@ -86,7 +253,7 @@ unsafe fn port_write(port: u16, value: u8) {
 
 unsafe fn port_read(port: u16) -> u8 {
     let value: u8;
-    // SAFETY: The caller is responsible for using a valid x86 I/O port.
+    // SAFETY: Caller selects a legacy x86 I/O port and has ring-0 privilege.
     unsafe {
         core::arch::asm!(
             "in al, dx",

@@ -89,11 +89,105 @@ jobs:
           grep -F "Minimal Operating System" build/qemu-serial.log
           grep -F "Kernel successfully started." build/qemu-serial.log
           grep -F "MVP Version 0.1.0" build/qemu-serial.log
+          grep -F "GDT/IDT initialization: PASS" build/qemu-serial.log
+          grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
+          grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
+          grep -F "Input mode: bounded PS/2 polling" build/qemu-serial.log
+
+      - name: Boot YVANO in QEMU with 1024 MB RAM
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f /usr/share/OVMF/OVMF_CODE_4M.fd ]; then
+            CODE=/usr/share/OVMF/OVMF_CODE_4M.fd
+            VARS_SOURCE=/usr/share/OVMF/OVMF_VARS_4M.fd
+          else
+            CODE=/usr/share/OVMF/OVMF_CODE.fd
+            VARS_SOURCE=/usr/share/OVMF/OVMF_VARS.fd
+          fi
+          cp "$VARS_SOURCE" build/OVMF_1024_VARS.fd
+          set +e
+          timeout 20s qemu-system-x86_64 \
+            -machine q35 \
+            -accel tcg \
+            -smp 1 \
+            -m 1024M \
+            -vga none \
+            -device VGA,edid=on,xres=1280,yres=720 \
+            -drive if=pflash,format=raw,readonly=on,file="$CODE" \
+            -drive if=pflash,format=raw,file=build/OVMF_1024_VARS.fd \
+            -device qemu-xhci,id=xhci \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
+            -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
+            -display none \
+            -serial stdio \
+            -monitor none \
+            -no-reboot \
+            > build/qemu-1024-serial.log 2>&1
+          qemu_status=$?
+          set -e
+          if [ "$qemu_status" -ne 124 ]; then
+            cat build/qemu-1024-serial.log
+            echo "QEMU 1024 MB boot exited unexpectedly (status $qemu_status)"
+            exit 1
+          fi
+          grep -F "Kernel successfully started." build/qemu-1024-serial.log
+          grep -F "Interactive framebuffer desktop initialized." build/qemu-1024-serial.log
+          grep -F "Framebuffer resolution: 1280x720" build/qemu-1024-serial.log
+
+      - name: Exercise the PS/2 desktop with QEMU input events
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f /usr/share/OVMF/OVMF_CODE_4M.fd ]; then
+            CODE=/usr/share/OVMF/OVMF_CODE_4M.fd
+            VARS_SOURCE=/usr/share/OVMF/OVMF_VARS_4M.fd
+          else
+            CODE=/usr/share/OVMF/OVMF_CODE.fd
+            VARS_SOURCE=/usr/share/OVMF/OVMF_VARS.fd
+          fi
+          cp "$VARS_SOURCE" build/OVMF_INPUT_VARS.fd
+          rm -f build/qemu-input-qmp.sock build/qemu-input-serial.log
+
+          qemu-system-x86_64 \
+            -machine q35 \
+            -m 512M \
+            -drive if=pflash,format=raw,readonly=on,file="$CODE" \
+            -drive if=pflash,format=raw,file=build/OVMF_INPUT_VARS.fd \
+            -device qemu-xhci,id=xhci \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
+            -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
+            -qmp unix:build/qemu-input-qmp.sock,server=on,wait=off \
+            -display none \
+            -serial file:build/qemu-input-serial.log \
+            -monitor none \
+            -no-reboot \
+            > /dev/null 2>&1 &
+          QEMU_PID=$!
+          cleanup() {
+            kill "$QEMU_PID" 2>/dev/null || true
+            wait "$QEMU_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          mkdir -p build/screenshots
+          python3 scripts/test-qemu-input.py \
+            build/qemu-input-qmp.sock \
+            build/qemu-input-serial.log \
+            build/screenshots
+
+      - name: Upload QEMU desktop screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yvano-os-0.2.0-qemu-desktop-screenshots
+          path: build/screenshots/
+          if-no-files-found: ignore
 
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-mvp-0.1.0-uefi
+          name: yvano-os-0.2.0-graphics-preview-uefi
           path: build/esp/
           if-no-files-found: error
 
@@ -123,6 +217,6 @@ jobs:
       - name: Upload Windows UEFI media
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-mvp-0.1.0-windows-uefi
+          name: yvano-os-0.2.0-graphics-preview-windows-uefi
           path: build/esp/
           if-no-files-found: error

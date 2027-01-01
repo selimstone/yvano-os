@@ -108,11 +108,15 @@ function Get-TrustedMicrosoftUefiCa {
 
 $shimSignature = Get-AuthenticodeSignature -FilePath $Shim
 $shimCa = Get-TrustedMicrosoftUefiCa -SignerCertificate $shimSignature.SignerCertificate -ImageName "shim 16.1"
+
 $mokManagerSignature = Get-AuthenticodeSignature -FilePath $MokManager
-$mokManagerCa = Get-TrustedMicrosoftUefiCa -SignerCertificate $mokManagerSignature.SignerCertificate -ImageName "MokManager"
+if ($null -eq $mokManagerSignature.SignerCertificate -or
+    $mokManagerSignature.SignerCertificate.Issuer -notmatch "Fedora Secure Boot CA") {
+    throw "MokManager, shim'in Fedora üretici sertifikasıyla doğrulanamadı. USB değiştirilmedi."
+}
 
 Write-Host "shim imza zinciri firmware db ile eşleşiyor: $shimCa" -ForegroundColor Green
-Write-Host "MokManager imza zinciri firmware db ile eşleşiyor: $mokManagerCa" -ForegroundColor Green
+Write-Host "MokManager Fedora Secure Boot CA imzası taşıyor; shim bunu üretici anahtarıyla doğrulayacak." -ForegroundColor Green
 
 if ($PreflightOnly) {
     Remove-Item $Stage -Recurse -Force -ErrorAction SilentlyContinue

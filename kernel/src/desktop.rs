@@ -257,16 +257,14 @@ impl Desktop {
                     self.terminal_len = 0;
                     return true;
                 }
-                if self.terminal_focused {
-                    if let Some(byte) = character {
-                        if byte.is_ascii_graphic() || byte == b' ' {
-                            if self.terminal_len < self.terminal_buffer.len() {
-                                self.terminal_buffer[self.terminal_len] = byte;
-                                self.terminal_len += 1;
-                                return true;
-                            }
-                        }
-                    }
+                if self.terminal_focused
+                    && let Some(byte) = character
+                    && (byte.is_ascii_graphic() || byte == b' ')
+                    && self.terminal_len < self.terminal_buffer.len()
+                {
+                    self.terminal_buffer[self.terminal_len] = byte;
+                    self.terminal_len += 1;
+                    return true;
                 }
                 false
             }
@@ -361,8 +359,8 @@ impl Desktop {
         let Some(index) = self.windows.iter().position(|window| !window.open) else {
             return;
         };
-        let width = self.width.saturating_sub(40).min(460).max(260);
-        let height = self.height.saturating_sub(90).min(270).max(180);
+        let width = self.width.saturating_sub(40).clamp(260, 460);
+        let height = self.height.saturating_sub(90).clamp(180, 270);
         let offset = index * 24;
         let x =
             (self.width.saturating_sub(width) / 2 + offset).min(self.width.saturating_sub(width));

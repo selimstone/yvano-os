@@ -174,6 +174,13 @@ impl Desktop {
             self.draw_cursor(framebuffer);
             return true;
         }
+        if self.redraw_window_raise(framebuffer, before, after) {
+            framebuffer.clear_clip();
+            self.redraw_taskbar(framebuffer);
+            framebuffer.clear_clip();
+            self.draw_cursor(framebuffer);
+            return true;
+        }
 
         let mut damage: [Option<DamageRect>; 20] = [None; 20];
 
@@ -246,18 +253,6 @@ impl Desktop {
                 || old.minimized != new.minimized;
         }
 
-        if taskbar_changed {
-            Self::push_damage(
-                &mut damage,
-                DamageRect {
-                    x: 0,
-                    y: self.height.saturating_sub(TASKBAR_HEIGHT + 4),
-                    width: self.width,
-                    height: TASKBAR_HEIGHT + 4,
-                },
-            );
-        }
-
         if (before.terminal_len != after.terminal_len
             || before.terminal_commands != after.terminal_commands)
             && let Some(index) = self.active_window
@@ -282,8 +277,93 @@ impl Desktop {
             self.draw_scene(framebuffer, false);
         }
         framebuffer.clear_clip();
+        if taskbar_changed {
+            self.redraw_taskbar(framebuffer);
+        }
+        framebuffer.clear_clip();
         self.draw_cursor(framebuffer);
         false
+    }
+
+    /// Update only the centered dock area; the rest of the bottom bar is
+    /// already solid black and does not need to be repainted on every action.
+    fn redraw_taskbar(&self, framebuffer: &mut Framebuffer) {
+        let dock_width = 4 * 56 + 3 * 12 + 24;
+        let dock_x = self.width.saturating_sub(dock_width) / 2;
+        framebuffer.set_clip(
+            dock_x,
+            self.height.saturating_sub(TASKBAR_HEIGHT + 4),
+            dock_width,
+            TASKBAR_HEIGHT + 8,
+        );
+        self.draw_taskbar(framebuffer);
+        framebuffer.clear_clip();
+    }
+
+    /// When an already-open window is selected from the dock, raising it to
+    /// the top only changes pixels inside that window's own bounds.
+    fn redraw_window_raise(
+        &self,
+        framebuffer: &mut Framebuffer,
+        before: DesktopSnapshot,
+        after: DesktopSnapshot,
+    ) -> bool {
+        if before.start_menu_open
+            || after.start_menu_open
+            || before.context_menu_open
+            || after.context_menu_open
+            || before.context_menu_open != after.context_menu_open
+            || before.context_menu_position != after.context_menu_position
+            || before.active_window == after.active_window
+            || before.cursor != after.cursor
+            || before.open_windows != after.open_windows
+            || before.minimized_windows != after.minimized_windows
+            || before.terminal_len != after.terminal_len
+            || before.terminal_commands != after.terminal_commands
+        {
+            return false;
+        }
+
+        let mut raised_index = None;
+        for index in 0..MAX_WINDOWS {
+            let old = before.windows[index];
+            let new = after.windows[index];
+            if old == new {
+                continue;
+            }
+            if raised_index.is_some()
+                || !old.visible()
+                || !new.visible()
+                || old.app != new.app
+                || old.x != new.x
+                || old.y != new.y
+                || old.width != new.width
+                || old.height != new.height
+                || old.open != new.open
+                || old.minimized != new.minimized
+                || old.z == new.z
+            {
+                return false;
+            }
+            raised_index = Some(index);
+        }
+
+        let Some(index) = raised_index else {
+            return false;
+        };
+        if after.active_window != Some(index)
+            || after.windows.iter().enumerate().any(|(other, window)| {
+                other != index && window.visible() && window.z >= after.windows[index].z
+            })
+        {
+            return false;
+        }
+
+        let window = after.windows[index];
+        let bounds = Self::window_damage(window);
+        framebuffer.set_clip(bounds.x, bounds.y, bounds.width, bounds.height);
+        self.draw_window(framebuffer, &self.windows[index]);
+        true
     }
 
     fn redraw_window_move(

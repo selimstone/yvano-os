@@ -1695,7 +1695,10 @@ fn window_title(app: App) -> &'static str {
 }
 
 fn is_turkish_character(character: char) -> bool {
-    matches!(character, 'ğ' | 'Ğ' | 'ü' | 'Ü' | 'ş' | 'Ş' | 'ı' | 'İ' | 'ö' | 'Ö' | 'ç' | 'Ç')
+    matches!(
+        character,
+        'ğ' | 'Ğ' | 'ü' | 'Ü' | 'ş' | 'Ş' | 'ı' | 'İ' | 'ö' | 'Ö' | 'ç' | 'Ç'
+    )
 }
 
 fn clamp_add(value: usize, delta: i16, maximum: usize) -> usize {

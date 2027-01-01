@@ -649,38 +649,37 @@ impl Desktop {
                             && self.windows[index].open
                         {
                             match row {
-                                    0 => self.raise_window(index),
-                                    1 => {
-                                        self.windows[index].minimized = true;
-                                        self.refresh_active_window();
+                                0 => self.raise_window(index),
+                                1 => {
+                                    self.windows[index].minimized = true;
+                                    self.refresh_active_window();
+                                }
+                                2 => {
+                                    let window = self.windows[index];
+                                    if window.maximized {
+                                        self.windows[index].x = window.restore_x;
+                                        self.windows[index].y = window.restore_y;
+                                        self.windows[index].width = window.restore_width;
+                                        self.windows[index].height = window.restore_height;
+                                        self.windows[index].maximized = false;
+                                    } else {
+                                        self.windows[index].restore_x = window.x;
+                                        self.windows[index].restore_y = window.y;
+                                        self.windows[index].restore_width = window.width;
+                                        self.windows[index].restore_height = window.height;
+                                        self.windows[index].x = 16;
+                                        self.windows[index].y = 44;
+                                        self.windows[index].width = self.width.saturating_sub(32);
+                                        self.windows[index].height =
+                                            self.height.saturating_sub(TASKBAR_HEIGHT + 52);
+                                        self.windows[index].maximized = true;
                                     }
-                                    2 => {
-                                        let window = self.windows[index];
-                                        if window.maximized {
-                                            self.windows[index].x = window.restore_x;
-                                            self.windows[index].y = window.restore_y;
-                                            self.windows[index].width = window.restore_width;
-                                            self.windows[index].height = window.restore_height;
-                                            self.windows[index].maximized = false;
-                                        } else {
-                                            self.windows[index].restore_x = window.x;
-                                            self.windows[index].restore_y = window.y;
-                                            self.windows[index].restore_width = window.width;
-                                            self.windows[index].restore_height = window.height;
-                                            self.windows[index].x = 16;
-                                            self.windows[index].y = 44;
-                                            self.windows[index].width =
-                                                self.width.saturating_sub(32);
-                                            self.windows[index].height =
-                                                self.height.saturating_sub(TASKBAR_HEIGHT + 52);
-                                            self.windows[index].maximized = true;
-                                        }
-                                    }
-                                    3 => {
-                                        self.windows[index].open = false;
-                                        self.refresh_active_window();
-                                    }
-                                    _ => {}
+                                }
+                                3 => {
+                                    self.windows[index].open = false;
+                                    self.refresh_active_window();
+                                }
+                                _ => {}
                             }
                         }
                     }

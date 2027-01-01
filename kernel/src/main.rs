@@ -22,7 +22,6 @@ use uefi::{
     prelude::*,
     proto::console::gop::{GraphicsOutput, PixelFormat},
 };
-
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
 #[unsafe(link_section = ".sbat")]

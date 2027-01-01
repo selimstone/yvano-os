@@ -4,10 +4,7 @@
 //! memory descriptors. It does not map or dereference those addresses; a
 //! virtual-memory subsystem must be established before using allocated frames.
 
-use uefi::{
-    boot::MemoryType,
-    mem::memory_map::MemoryMap,
-};
+use uefi::{boot::MemoryType, mem::memory_map::MemoryMap};
 
 const PAGE_SIZE: u64 = 4096;
 const MIN_ALLOCATABLE_ADDRESS: u64 = 0x10_0000;
@@ -45,9 +42,7 @@ impl PhysicalFrameAllocator {
         };
 
         for descriptor in map.entries() {
-            if descriptor.ty != MemoryType::CONVENTIONAL
-                || allocator.region_count == MAX_REGIONS
-            {
+            if descriptor.ty != MemoryType::CONVENTIONAL || allocator.region_count == MAX_REGIONS {
                 continue;
             }
 

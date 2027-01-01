@@ -261,8 +261,8 @@ impl Desktop {
         before: DesktopSnapshot,
         after: DesktopSnapshot,
     ) -> bool {
-        let no_visual_change =
-            before == after || (!before.interaction_changed(after) && before.cursor == after.cursor);
+        let no_visual_change = before == after
+            || (!before.interaction_changed(after) && before.cursor == after.cursor);
         if no_visual_change {
             return false;
         }

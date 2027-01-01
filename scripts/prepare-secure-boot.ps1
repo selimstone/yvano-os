@@ -1,4 +1,4 @@
-#Requires -RunAsAdministrator
+﻿#Requires -RunAsAdministrator
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
@@ -6,6 +6,13 @@ param(
     [string]$DriveLetter = "D",
     [switch]$PreflightOnly
 )
+
+# Windows PowerShell 5.1 needs a UTF-8 BOM to decode Turkish source literals correctly.
+# Also use UTF-8 for console and native-process output.
+$Utf8Encoding = [System.Text.UTF8Encoding]::new($false)
+try { & "$env:SystemRoot\System32\chcp.com" 65001 *> $null } catch { }
+[Console]::OutputEncoding = $Utf8Encoding
+$OutputEncoding = $Utf8Encoding
 
 $ErrorActionPreference = "Stop"
 $Repo = "selimstone/yvano-os"

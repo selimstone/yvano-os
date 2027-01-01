@@ -20,6 +20,12 @@
 - Inter glif önbelleği ASCII ve Türkçe harfleri kapsar; bu aralığın dışındaki semboller geçici bitmap fallback kullanabilir.
 - GPU hızlandırması, compositor ve pencere efektleri yerine GOP framebuffer'a CPU üzerinden piksel yazılır.
 
+## Secure Boot ve fiziksel cihaz sınırı
+
+MVP 0.3.0'un `BOOTX64.EFI` ve `YVANO.EFI` dosyaları imzalı değildir; Windows Authenticode kontrolü her ikisi için `NotSigned` döndürmüştür. Secure Boot açıkken firmware'in ilk EFI imajını reddetmesi veya UEFI `LoadImage` çağrısının kernel imajını reddetmesi olasıdır. Bu durum gerçek cihazda henüz test edilmemiştir.
+
+Acer Aspire A315-56 üzerinde USB firmware tarafından `USB HDD: SanDisk` olarak görülmüştür. Cihaz UEFI modunda ve Secure Boot etkin durumdayken fiziksel kernel açılışı denenmemiştir. Güvenlik nedeniyle Secure Boot kapatılmayacak, firmware anahtarları değiştirilmeyecek ve Windows'un EFI bölümü/önyükleme kayıtları kullanılmayacaktır. Secure Boot uyumlu bir güven zinciri QEMU/OVMF üzerinde doğrulanana kadar fiziksel açılış testi beklemededir. Ayrıntı: [SECURE-BOOT.md](SECURE-BOOT.md).
+
 ## Test yaklaşımı
 
 GitHub Actions; rustfmt, Clippy, UEFI derlemesi, Windows PowerShell derlemesi ve QEMU + OVMF testlerini çalıştırır. QEMU otomasyonu 1280×720 sanal masaüstünde PS/2 olayları üzerinden Başlat menüsü, bildirim paneli, Dosya Yöneticisi dosya/klasör işlemleri ve pencere etkileşimlerini doğrular. Bu testler gerçek USB HID veya fiziksel dizüstü donanımını kanıtlamaz.

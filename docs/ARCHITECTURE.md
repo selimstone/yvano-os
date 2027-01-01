@@ -1,49 +1,57 @@
-# YVANO OS Architecture
+# YVANO OS Mimarisi
 
-## MVP 0.1.0
+## MVP 0.1.0 — UEFI açılış zinciri
 
-The stable baseline is a two-image UEFI boot chain for x86-64:
+Kararlı temel, x86-64 için iki imajlı UEFI açılış zinciridir:
 
-1. Firmware launches `EFI/BOOT/BOOTX64.EFI`.
-2. The Rust UEFI bootloader opens the filesystem associated with its own image, reads `EFI/BOOT/YVANO.EFI`, and loads/starts that image through UEFI `LoadImage` and `StartImage`.
-3. The kernel image prints the YVANO banner through the UEFI text console.
-4. The kernel calls `ExitBootServices`, takes responsibility for the machine, writes a confirmation banner to COM1, and enters a `hlt` loop.
+1. Firmware, `EFI/BOOT/BOOTX64.EFI` dosyasını başlatır.
+2. Rust UEFI bootloader, kendi imajının bulunduğu dosya sisteminden `EFI/BOOT/YVANO.EFI` dosyasını okur ve UEFI `LoadImage` / `StartImage` servisleriyle başlatır.
+3. Kernel, UEFI metin konsoluna YVANO açılış mesajını yazar.
+4. Kernel `ExitBootServices` çağırır, COM1 seri porta doğrulama mesajı gönderir ve `hlt` döngüsüne girer.
 
-For this first milestone the kernel is also packaged as a UEFI PE/COFF image. This is a deliberate bootstrap simplification, not the intended final kernel image format.
+İlk aşamada kernel de UEFI PE/COFF imajı olarak paketlenmiştir. Bu, özel ELF yükleyici geliştirilene kadar kullanılan geçici bir bootstrap sadeleştirmesidir.
 
-## 0.2.0 graphics milestone
+## 0.2.0 — GOP grafik temeli
 
-The development branch `mvp/0.2.0` adds a first GOP framebuffer path:
+`mvp/0.2.0` geliştirme dalı ilk GOP framebuffer yolunu ekler:
 
-1. The kernel locates and opens `GraphicsOutput` while Boot Services are available.
-2. It captures framebuffer base, byte size, resolution, scanline stride, and supported RGB/BGR pixel order.
-3. It closes the GOP protocol handle before calling `ExitBootServices`.
-4. After the handoff, the graphics module writes pixels directly to the captured framebuffer using volatile byte writes. It does not call UEFI protocols or allocate memory.
-5. A small bitmap-font renderer and bounded rectangle/pixel primitives draw a static graphics milestone screen.
+1. Kernel, Boot Services açıkken `GraphicsOutput` protokolünü bulur ve açar.
+2. Framebuffer başlangıç adresi, byte uzunluğu, çözünürlük, scanline stride ve RGB/BGR piksel sırası alınır.
+3. UEFI protokol tanıtıcısı `ExitBootServices` çağrısından önce kapatılır.
+4. Devirden sonra grafik modülü UEFI protokollerini çağırmadan framebuffer belleğine volatile byte yazımları yapar.
+5. Basit bitmap font ve sınır kontrollü dikdörtgen/piksel çizimi statik grafik doğrulama ekranı oluşturur.
 
-The framebuffer is firmware-configured device memory, not general RAM. The kernel does not yet establish its own page tables or PCI/GPU driver. Direct access is therefore limited to firmware modes whose framebuffer remains mapped and writable after handoff. Bitmask and BltOnly modes are rejected.
+Framebuffer, genel amaçlı RAM değil aygıt belleğidir. Kernel henüz kendi page table'larını veya PCI/GPU sürücüsünü kurmaz. Bu nedenle doğrudan erişim, firmware'in bıraktığı modun ve bellek eşlemesinin korunmasına bağlıdır. Bitmask ve BltOnly piksel biçimleri desteklenmez.
 
-## Current boundaries
+## Fiziksel bellek çerçeve ayırıcı
 
-- Architecture: x86-64
+0.2.0 geliştirme dalı, `ExitBootServices` sonrasında alınan son UEFI bellek haritasından yalnızca conventional memory bölgelerini toplar. İlk 1 MiB alanı atlar ve sabit kapasiteli bir bölge dizisinden 4 KiB fiziksel frame adresleri döndürür.
+
+Bu ilk allocator fiziksel adresleri döndürür; henüz sanal eşleme yapmaz ve döndürülen adresleri dereference etmez. Bu nedenle tam sanal bellek yöneticisi veya kernel heap'i değildir. Ayrıntılar [MEMORY.md](MEMORY.md) içinde.
+
+## Mevcut sınırlar
+
+- Mimari: x86-64
 - Firmware: UEFI
-- Language: Rust, `no_std`
-- Boot path: removable-media fallback path `EFI/BOOT/BOOTX64.EFI`
-- Kernel image: `EFI/BOOT/YVANO.EFI` (UEFI PE/COFF during bootstrap)
-- Graphics: GOP framebuffer direct access in the 0.2.0 development branch
-- Diagnostics: COM1 serial output
-- Emulator: QEMU + OVMF
+- Dil: Rust, `no_std`
+- Boot yolu: çıkarılabilir medya fallback yolu `EFI/BOOT/BOOTX64.EFI`
+- Kernel imajı: bootstrap aşamasında `EFI/BOOT/YVANO.EFI` (UEFI PE/COFF)
+- Grafik: 0.2.0 geliştirme dalında GOP framebuffer doğrudan erişimi
+- Tanılama: COM1 seri port
+- Emülatör: QEMU + OVMF
 
-## Not implemented yet
+## Henüz uygulanmayan sistemler
 
-The project still lacks a custom ELF loader, GDT/IDT setup, CPU exception handlers, physical and virtual memory management, interrupt controller setup, scheduler, native USB/xHCI/HID drivers, a window manager, persistent storage drivers, FAT32, userspace, and an interactive desktop. Firmware input or filesystem protocols must not be described as native kernel drivers.
+Özel ELF yükleyici, GDT/IDT kurulumu, CPU exception handler'ları, sanal bellek ve kernel heap'i, interrupt controller, scheduler, native USB/xHCI/HID sürücüleri, pencere yöneticisi, kalıcı depolama sürücüleri, FAT32, kullanıcı alanı ve etkileşimli masaüstü henüz yoktur.
 
-## Next milestones
+Firmware giriş veya dosya sistemi protokolleri native kernel sürücüsü olarak tanımlanmayacaktır.
 
-1. Native kernel entry ABI and versioned boot information.
-2. GDT, IDT, exception handlers, and memory map ownership.
-3. Physical frame allocator and kernel heap.
-4. Native PCI and xHCI controller discovery.
-5. USB HID keyboard and mouse.
-6. Storage transport and FAT32 read/write.
-7. Interactive window manager and desktop applications.
+## Sonraki kilometre taşları
+
+1. Sürüm kontrollü boot-info ABI ve native kernel giriş noktası.
+2. GDT, IDT ve CPU exception handler'ları.
+3. Fiziksel frame allocator'ı sanal bellek ve kernel heap ile birleştirme.
+4. Native PCI ve xHCI keşfi.
+5. USB HID klavye ve fare.
+6. Depolama taşıma katmanı ve FAT32 okuma/yazma.
+7. Etkileşimli pencere yöneticisi ve masaüstü uygulamaları.

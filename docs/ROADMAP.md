@@ -14,7 +14,7 @@ A milestone is complete only when its exit criterion is tested and documented.
 - [x] Print the MVP banner from the kernel
 - [x] Exit UEFI Boot Services in the kernel
 - [x] Emit a post-handoff COM1 confirmation
-- [ ] Verify QEMU/OVMF test in CI
+- [x] Verify QEMU/OVMF test in CI
 - [ ] Verify local QEMU boot on Windows
 - [ ] Verify physical USB boot on supported x86-64 UEFI hardware
 

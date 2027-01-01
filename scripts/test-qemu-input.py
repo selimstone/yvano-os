@@ -306,6 +306,7 @@ def main() -> int:
         time.sleep(0.2)
         wait_for_log(log_path, "Desktop window drag action: PASS")
         wait_for_log(log_path, "Window drag used dirty-region redraw: PASS")
+        wait_for_log(log_path, "Window drag exposed-region redraw: PASS")
 
         moved_x = window_x + 50
         moved_y = window_y - 30

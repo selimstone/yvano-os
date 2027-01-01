@@ -9,7 +9,7 @@
 - Four explicit terminal built-ins: `help`, `clear`, `about`, and `status`. Unknown commands return an error line. These commands do not pretend to access files or launch processes.
 - Fixed-capacity input queue and a bounded per-loop PS/2 polling read.
 - Cursor-only movement redraws the previous pointer footprint instead of repainting the full desktop; window drags and UI state changes still trigger a full redraw.
-- Mouse-motion serial diagnostics are emitted once, not once per movement packet.
+- Mouse-motion serial diagnostics are emitted once, not once per movement packet.\n- Clicks and keyboard-driven UI state changes repaint only affected window, menu, cursor, and taskbar regions instead of repainting the whole desktop.
 - CI QEMU/QMP test that injects events into QEMU's emulated PS/2 devices and checks serial markers for cursor movement, Start, app open, move, text entry, command execution, resize, minimize, restore, and close.
 
 ## Hardware and correctness limits
@@ -29,7 +29,7 @@ From Windows PowerShell in the repository root:
 .\scripts\run-qemu.ps1
 ```
 
-The QEMU input CI test starts a separate QEMU/OVMF instance and uses QMP `input-send-event` to drive virtual mouse and keyboard device events. It also performs a rapid 32-point pointer sweep and checks that the cursor-only redraw path is reached and mouse-motion serial diagnostics remain one-shot. The test verifies state transitions through kernel serial markers; it does not inject synthetic `InputEvent` values into the desktop itself.
+The QEMU input CI test starts a separate QEMU/OVMF instance and uses QMP `input-send-event` to drive virtual mouse and keyboard device events. It performs a rapid 32-point pointer sweep, opens the context menu through a real click, and verifies that click-driven state changes use dirty-region redraws. Mouse-motion and interaction diagnostics remain one-shot. The test verifies state transitions through kernel serial markers; it does not inject synthetic `InputEvent` values into the desktop itself.
 
 The result is an **emulator integration test**, not a physical USB or Acer laptop test. QEMU's PS/2 path does not demonstrate xHCI/HID compatibility.
 

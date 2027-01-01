@@ -1,76 +1,60 @@
 # YVANO OS Roadmap
 
-A milestone is complete only when its exit criterion is tested and documented. A visual placeholder does not count as an interactive feature, and a successful build does not count as a hardware test.
+Bir kilometre taşı ancak çıkış kriteri test edilip belgelendiğinde tamamlanır. Görsel bir placeholder etkileşimli özellik sayılmaz; başarılı derleme tek başına donanım testi değildir.
 
-## M0 — Repository bootstrap
-- [x] Establish repository identity and initial documentation
-- [x] Add Rust workspace and toolchain configuration
-- [x] Add CI formatting, lint, and target checks
+## M0 — Depo temeli
+- [x] Rust workspace, UEFI hedefi ve CI
+- [x] Bootloader/kernel ayrımı
 
-## M1 — Minimal UEFI MVP 0.1.0
-- [x] Add Rust UEFI bootloader
-- [x] Load a separate kernel image from the EFI system partition
-- [x] Start the kernel image through UEFI image services
-- [x] Print the MVP banner from the kernel
-- [x] Exit UEFI Boot Services in the kernel
-- [x] Emit a post-handoff COM1 confirmation
-- [x] Verify QEMU/OVMF test in CI
-- [ ] Verify local QEMU boot on Windows
-- [ ] Verify physical USB boot on supported x86-64 UEFI hardware
+## M1 — UEFI MVP 0.1.0
+- [x] UEFI bootloader ayrı kernel imajını başlatır
+- [x] Kernel UEFI Boot Services'i bırakır ve COM1 tanılama verir
+- [x] QEMU/OVMF açılış testi
 
-## M2 — GOP framebuffer graphics foundation (0.2.0 development)
-- [x] Capture GOP framebuffer address and mode before ExitBootServices
-- [x] Release the GOP protocol handle before firmware handoff
-- [x] Add bounded pixel and rectangle drawing
-- [x] Add a minimal bitmap text renderer
-- [x] Use framebuffer primitives for the post-ExitBootServices desktop rendering prototype
-- [ ] Verify framebuffer output in QEMU/OVMF CI
-- [ ] Verify framebuffer output in local Windows QEMU
-- [ ] Verify framebuffer output on physical Acer hardware
+## M2 — GOP ve yazı katmanı
+- [x] GOP framebuffer yakalama ve piksel/şekil çizimi
+- [x] Inter Variable TTF `fontdue` rasterizasyonu
+- [x] ASCII/Türkçe glyph atlası ve alpha-blended coverage çizimi
+- [x] QEMU framebuffer görüntüleri
+- [ ] GPU acceleration/compositor (ayrı kapsam)
 
-## M3 — Native kernel foundations
-- [ ] Replace the UEFI PE/COFF kernel image with a freestanding ELF kernel and custom loader
-- [x] Establish ring-0 GDT and fail-safe IDT (all vectors halt; IRQs remain disabled)
-- [ ] Handle CPU exceptions and page faults
-- [ ] Establish a versioned boot information ABI
-- [x] Parse the final UEFI memory map and identify conventional-memory ranges
-- [x] Add a bounded 4 KiB physical frame allocator (physical addresses only; not yet mapped)
-- [ ] Implement virtual memory
-- [ ] Implement a kernel heap allocator
+## M3 — Çekirdek bellek temeli
+- [x] Ring-0 GDT ve fail-safe IDT
+- [x] UEFI memory map üzerinden sınırlı fiziksel frame allocator
+- [ ] CPU exception/diagnostics
+- [ ] Sanal bellek/page table
+- [ ] Kernel heap
+- [ ] ELF kernel loader
 
-## M4 — Interrupts and device discovery
-- [ ] Add interrupt descriptor and controller setup
-- [ ] Add PCI configuration-space discovery
-- [ ] Discover xHCI controllers without claiming device support prematurely
-- [ ] Implement USB enumeration and transfer primitives
-- [ ] Implement USB HID keyboard and mouse reports
+## M4 — Donanım keşfi ve IRQ
+- [ ] PIC/APIC ve gerçek IRQ handler'ları
+- [ ] Timer/scheduler
+- [ ] PCI configuration-space keşfi
+- [ ] xHCI/USB enumeration/transfer
+- [ ] USB HID keyboard/mouse
+- [ ] I2C HID dahili laptop klavyesi/touchpad
 
-## M5 — Interactive desktop
-- [ ] Add a bounded single-owner kernel input event queue (polling producer; runtime validation pending)
-- [ ] Add PS/2 polling mouse cursor and keyboard event handling (QEMU compatibility path; runtime validation pending)
-- [ ] Add an early window manager with focus, movement, and close (resize pending; runtime validation pending)
-- [ ] Add desktop shell, taskbar, and start menu (runtime validation pending)
-- [ ] Add System Information and Settings information windows (runtime validation pending)
-- [ ] Add resize support and automated real-input interaction tests
-- [ ] Replace PS/2 fallback with PCI-discovered xHCI + USB HID on modern hardware
+## M5 — Etkileşimli masaüstü MVP 0.3.0
+- [x] PS/2 polling girdi kuyruğu ve QEMU emülatör doğrulaması
+- [x] Türkçe Q scancode eşlemesi ve QEMU karakter testi
+- [x] Pencere odaklama, taşıma, resize, minimize, maximize/restore, close
+- [x] Başlat menüsü, görev çubuğu, uygulama pencereleri
+- [x] CMOS RTC saat/tarih ve QEMU localtime ayarı
+- [x] Bildirim servisi ve açılır panel
+- [x] Dosya Yöneticisi ve dosya satırı sağ tık menüsü
+- [x] RAMFS üzerinde klasör/dosya oluşturma, kopyalama, rename, delete, preview
+- [ ] Fiziksel USB/dizüstü girdi testi
 
-## M6 — Persistent storage and file manager
-- [ ] Add USB Mass Storage Bulk-Only Transport
-- [ ] Add block-device abstraction and partition discovery
-- [ ] Implement FAT32 read support
-- [ ] Implement FAT32 write support
-- [ ] Add directory and file operations
-- [ ] Add file manager and text editor
-- [ ] Verify data survives a full QEMU reboot
+## M6 — Kalıcı depolama
+- [ ] Block-device abstraction
+- [ ] GPT/MBR partition discovery
+- [ ] FAT32 read/write
+- [ ] Ayrı QEMU disk imajında create/write/reboot/read doğrulaması
+- [ ] Kalıcı dosya sistemine bağlı File Manager
 
-## M7 — Integration and physical hardware
-- [ ] Run repeatable QEMU/OVMF boot and interaction tests
-- [ ] Verify USB keyboard and mouse in QEMU
-- [ ] Verify persistent storage in QEMU
-- [ ] Prepare a removable-media image without touching internal disks
-- [ ] Test external USB keyboard, mouse, and storage on Acer Nitro ANV15-52
-- [ ] Document unsupported internal laptop devices and remaining limitations
+**Not:** M5 Dosya Yöneticisi işlemleri yalnızca geçici RAMFS üzerindedir. M6 ve kalıcı depolama tamamlanmış değildir.
 
-## Release gate for 0.2.0
-
-Do not tag or publish 0.2.0 as a completed desktop MVP until the interactive desktop, native input, persistent FAT32 writes, and reboot persistence criteria above have actually passed. The current GOP screen is an intermediate graphics milestone only.
+## M7 — Donanım entegrasyonu
+- [ ] Harici USB keyboard/mouse/storage
+- [ ] Acer Nitro ANV15-52 üzerinde kontrollü fiziksel doğrulama
+- [ ] Desteklenmeyen aygıtları ve sınırları belgeleme

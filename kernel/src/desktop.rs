@@ -225,11 +225,19 @@ impl Desktop {
         let menu_width = 320usize.min(self.width.saturating_sub(24));
         let menu_height = 244usize;
         let menu_x = self.width.saturating_sub(menu_width) / 2;
-        let menu_y = self.height.saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
+        let menu_y = self
+            .height
+            .saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
         framebuffer.fill_rect(menu_x + 6, menu_y + 7, menu_width, menu_height, 0x070a10);
         framebuffer.fill_rect(menu_x, menu_y, menu_width, menu_height, 0x202a38);
         framebuffer.fill_rect(menu_x, menu_y, menu_width, 2, 0x6687bd);
-        framebuffer.fill_rect(menu_x + 1, menu_y + 2, menu_width - 2, menu_height - 3, 0x202a38);
+        framebuffer.fill_rect(
+            menu_x + 1,
+            menu_y + 2,
+            menu_width - 2,
+            menu_height - 3,
+            0x202a38,
+        );
         framebuffer.draw_text(menu_x + 20, menu_y + 14, "YVANO OS", 0xf4f7fc, 2);
         framebuffer.draw_text(menu_x + 20, menu_y + 42, "UYGULAMALAR", 0x9fb5d7, 1);
         framebuffer.fill_rect(menu_x + 16, menu_y + 62, menu_width - 32, 1, 0x46556a);
@@ -293,7 +301,13 @@ impl Desktop {
                     framebuffer.draw_text(x + 22, y + 236, "GİRDİ", 0x91a6c4, 2);
                     framebuffer.draw_text(x + 22, y + 258, "PS2 KLAVYE / FARE", 0xe8eef8, 2);
                     framebuffer.draw_text(x + 22, y + 300, "DEPOLAMA", 0x91a6c4, 2);
-                    framebuffer.draw_text(x + 22, y + 322, "ÇEKİRDEK DİSK SÜRÜCÜSÜ YOK", 0xd6ad80, 2);
+                    framebuffer.draw_text(
+                        x + 22,
+                        y + 322,
+                        "ÇEKİRDEK DİSK SÜRÜCÜSÜ YOK",
+                        0xd6ad80,
+                        2,
+                    );
                 } else {
                     framebuffer.draw_text(x + 22, y + 100, "ÇEKİRDEK: RUST NO_STD", 0xe8eef8, 2);
                     framebuffer.draw_text(x + 22, y + 124, "EKRAN: UEFI GOP", 0xe8eef8, 2);
@@ -325,7 +339,13 @@ impl Desktop {
                 let text =
                     core::str::from_utf8(&self.terminal_buffer[..self.terminal_len]).unwrap_or("");
                 framebuffer.draw_text(x + 42, y + 128, text, 0xe8eef8, 2);
-                framebuffer.draw_text(x + 22, y + 164, "YARDIM TEMİZLE HAKKINDA DURUM", 0x91a6c4, 2);
+                framebuffer.draw_text(
+                    x + 22,
+                    y + 164,
+                    "YARDIM TEMİZLE HAKKINDA DURUM",
+                    0x91a6c4,
+                    2,
+                );
                 if h >= 230 {
                     framebuffer.draw_text(
                         x + 22,

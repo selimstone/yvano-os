@@ -1,39 +1,27 @@
 # YVANO OS Architecture
 
-## Scope
+## MVP 0.1.0 scope
 
-YVANO is a from-scratch operating-system project targeting x86_64 PCs. The initial implementation uses UEFI firmware and a custom Rust boot application to load a custom Rust kernel. Linux is not part of the runtime system.
+The MVP is a two-image UEFI boot chain for x86-64:
 
-## High-level layers
+1. Firmware launches `EFI/BOOT/BOOTX64.EFI`.
+2. The Rust UEFI bootloader opens the filesystem associated with its own image, reads `EFI/BOOT/YVANO.EFI`, and loads/starts that image through UEFI `LoadImage` and `StartImage`.
+3. The kernel image prints the YVANO banner through the UEFI text console.
+4. The kernel calls `ExitBootServices`, takes responsibility for the machine, writes a confirmation banner to COM1, and enters a `hlt` loop.
 
-1. **Firmware:** UEFI initializes the platform and launches the YVANO boot application.
-2. **Boot application:** discovers firmware services, loads the kernel image, gathers the memory map and framebuffer metadata, then exits boot services and transfers control.
-3. **Kernel:** a freestanding `no_std` Rust binary/library responsible for CPU setup, memory, interrupts, scheduling, drivers, system calls, and core resource management.
-4. **Userspace:** a future set of isolated processes, system services, shell, compositor, and desktop applications.
-5. **Desktop:** a native graphics stack and windowing environment running above the kernel interfaces.
+For this first milestone the kernel is also packaged as a UEFI PE/COFF image. This keeps the initial loader small and lets the project validate the bootloader-to-kernel transition before implementing a custom ELF loader. It is a deliberate MVP simplification, not the intended final kernel image format.
 
-## Kernel design
+## Current boundaries
 
-The initial kernel direction is a modular monolithic kernel. Core services execute in kernel mode, but the codebase is divided into explicit subsystems. The long-term desktop and ordinary applications are intended to run in user mode rather than being embedded in the kernel.
-
-## Initial platform
-
-- Architecture: x86_64
+- Architecture: x86-64
 - Firmware: UEFI
-- Emulator: QEMU with OVMF firmware
-- First diagnostics: serial output through COM1
-- First graphics interface: UEFI GOP framebuffer information passed through a versioned boot-information structure
+- Language: Rust, `no_std`
+- Boot path: removable-media fallback path `EFI/BOOT/BOOTX64.EFI`
+- Kernel image: `EFI/BOOT/YVANO.EFI`
+- Console: UEFI text output before ExitBootServices
+- Diagnostics: COM1 serial output after ExitBootServices
+- Emulator: QEMU + OVMF
 
-## Boot handoff contract
+## Post-MVP work
 
-The boot application must collect all information the kernel needs before calling `ExitBootServices`, including the final UEFI memory map, framebuffer description, and relevant firmware table pointers. After boot services are exited, the kernel must not call UEFI boot-service functions.
-
-The handoff structure will live in `crates/boot-info` and will be versioned as it evolves. Pointers and memory regions must have documented ownership and lifetime rules.
-
-## Engineering constraints
-
-- Keep unsafe Rust small, documented, and isolated behind subsystem boundaries.
-- Do not assume a fixed physical memory layout.
-- Validate all addresses, lengths, and alignment at trust boundaries.
-- Prefer QEMU reproducibility before adding real-hardware-specific behavior.
-- Add a test or an observable boot-time check for each milestone.
+The MVP does not include a custom ELF loader, GDT/IDT setup, exception handlers, physical or virtual memory manager, scheduler, filesystem, device drivers, userspace, or desktop environment. Those remain future milestones.

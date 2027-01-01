@@ -34,7 +34,13 @@ Bu henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları
 
 `mvp/0.3.0` dalı Inter font rasterizasyonu ve alpha-blended çizim, CMOS RTC saat/tarih alanı, bildirim paneli, Türkçe Q PS/2 klavye eşlemesi ve Dosya Yöneticisi içerir. Dosya işlemleri şu anda kalıcı disk üzerinde değil, yeniden başlatmada silinen sınırlı RAM dosya sisteminde gerçekleştirilir. Wi-Fi/ses/pil simgeleri görseldir; bu aygıt sürücüleri mevcut değildir. Dalın doğrulama durumu ve kalan sınırlar [MVP 0.3.0 durum belgesinde](docs/MVP-0.3.0-STATUS.md) yer alır.
 
-## Derleme ve çalıştırma
+## Secure Boot ve fiziksel cihaz testi
+
+MVP 0.3.0'un `BOOTX64.EFI` önyükleyicisi ve `YVANO.EFI` kernel imajı şu an imzalanmamıştır. PowerShell `Get-AuthenticodeSignature` kontrolü her iki dosya için de `NotSigned` döndürmüştür. Bu sonuç tek başına belirli bir firmware'in davranışını kanıtlamaz; ancak Secure Boot açıkken UEFI firmware'in imzasız önyükleyiciyi reddetmesi ve önyükleyicinin imzasız kernel imajını `LoadImage` sırasında başlatamaması beklenen bir uyumluluk engelidir.
+
+**Güvenli test politikası:** Secure Boot kapatılmayacak, firmware anahtarları (PK/KEK/db/dbx) değiştirilmeyecek, Windows Boot Manager veya dahili EFI System Partition'a dokunulmayacaktır. Secure Boot uyumlu, doğrulanabilir bir imza zinciri hazırlanıp QEMU/OVMF üzerinde test edilene kadar fiziksel cihazda YVANO başlatma denemesi yapılmamalıdır. Ayrıntılar: [Secure Boot durumu ve güvenli yol](docs/SECURE-BOOT.md).
+
+
 
 Windows PowerShell'de depo kökünden:
 

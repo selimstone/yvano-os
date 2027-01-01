@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0] — masaüstü ve uygulama dalı (henüz yayın değil)
+
+- Inter Variable TTF, `fontdue` ile Boot Services öncesinde rasterize edilip ASCII/Türkçe glyph atlasına alınır; framebuffer çiziminde coverage alpha blending kullanılır.
+- Alt panel; YVANO başlatıcı ve arama alanı, merkezi uygulama simgeleri/ızgara ve sağ sistem tepsisi-saat-bildirim düzenine geçirildi.
+- CMOS RTC tarih/saat okuması, QEMU yerel saat ayarı ve sabit kapasiteli bildirim servisi eklendi.
+- Türkçe Q PS/2 karakter eşlemesi ve UTF-8 dosya adı girişi eklendi.
+- Dosya Yöneticisi ve dosya satırlarında Aç/Kopyala/Yeniden adlandır/Sil sağ tık menüsü eklendi.
+- Geçici RAMFS üzerinde klasör/dosya oluşturma, listeleme, klasöre girme, dosya önizleme, kopyalama, silme ve yeniden adlandırma eklendi.
+- Pencere başlık çubuğu ve pencere kontrolleri; taşıma, boyutlandırma, minimize, maximize/restore ve close davranışları iyileştirildi.
+- QEMU QMP testi; bildirim paneli, File Manager işlemleri, Türkçe Q karakter girişi ve pencere davranışlarını kapsayacak şekilde genişletildi.
+- Gerçek QEMU framebuffer ekran görüntüleri ve UEFI medya artifact'ları CI'da saklanır.
+
+**Sınırlar:** RAMFS geçicidir (32 giriş, 32 bayt isim, 256 bayt dosya içeriği); kalıcı blok aygıtı/FAT32, USB HID, fiziksel laptop testleri, gerçek Wi-Fi/ses/pil sürücüleri, GPU acceleration/compositor ve tam timer/APIC/scheduler mevcut değildir. Inter atlası ASCII ve Türkçe harf aralığıyla sınırlıdır.
+
 ## [0.2.0] — geliştirme aşaması (henüz yayın değil)
 
 - Ring-0 GDT ve fail-safe IDT kurulur; maskable interrupts kapalı kalır ve tüm IDT vektörleri güvenli halt stub'ına yönlenir.

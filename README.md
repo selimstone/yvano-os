@@ -23,6 +23,7 @@ Bu aşama **etkileşimli masaüstü değildir**. Fare, klavye, pencere yönetici
 
 - [GOP Grafik Katmanı](docs/GRAPHICS.md)
 - [Donanım sürücüsü durumu](docs/DRIVERS.md)
+- [Bellek yönetimi](docs/MEMORY.md)
 - [Dosya sistemi durumu](docs/FILESYSTEM.md)
 - [Mimari](docs/ARCHITECTURE.md)
 - [Geliştirme yol haritası](docs/ROADMAP.md)

@@ -111,9 +111,9 @@ impl Framebuffer {
         // The GOP framebuffer is a 32-bit pixel surface. Pack the pixel once
         // and issue one aligned volatile store per pixel instead of four
         // byte-sized stores plus repeated bounds/address calculations.
-        let red = ((color >> 16) & 0xff) as u32;
-        let green = ((color >> 8) & 0xff) as u32;
-        let blue = (color & 0xff) as u32;
+        let red = (color >> 16) & 0xff;
+        let green = (color >> 8) & 0xff;
+        let blue = color & 0xff;
         let (first, third) = match self.order {
             PixelOrder::Rgb => (red, blue),
             PixelOrder::Bgr => (blue, red),

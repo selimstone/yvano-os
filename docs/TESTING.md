@@ -31,6 +31,18 @@ QMP üzerinden emüle PS/2 fare/klavye olayları gönderilen etkileşim testi ş
 
 Ekran görüntüleri GitHub Actions artifact'ı olarak yüklenir. Bunlar QEMU konuk framebuffer'ından alınan gerçek ekran görüntüleridir; maket değildir.
 
+## Pencere yeniden çizim ve performans regresyon testleri
+
+QEMU QMP etkileşim testi, masaüstünün dirty-region çizim yolunu da doğrular:
+
+- Yavaş, çok adımlı pencere sürükleme ve hızlı sağ-sol sürükleme.
+- Hızlı sürüklemede hedef pencere bölgesinin önce çizilmesi ve eski konumda açığa çıkan alanların yeniden birleştirilmesi.
+- Görev çubuğundan açık pencereler arasında geçiş; aynı öndeki pencerenin sekmesine tekrar basıldığında no-op davranışı.
+- Pencere küçültme, görev çubuğundan geri getirme, kapatma ve birden fazla pencere açıkken bu işlemler.
+- QEMU seri tanılamasında dirty-region çizim ve sürükleme hızlı yolunun işaretleri.
+
+Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU açılış testleri ise 512 MB ve 1024 MB yapılandırmalarını doğrular. Bu sanal testler gerçek monitörde tarama kaynaklı tearing/flicker ölçümü veya fiziksel dizüstü donanımı doğrulaması değildir.
+
 ## Sürüm sınırları
 
 - Dosya Yöneticisi şu anda 32 giriş, isim başına 32 UTF-8 baytı ve dosya başına 256 bayt içerik ile sınırlı geçici RAMFS kullanır. Yeniden başlatmada veriler kaybolur; FAT32 veya kalıcı disk desteği yoktur.

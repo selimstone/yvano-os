@@ -19,7 +19,7 @@ MVP Version 0.1.0
 
 Seri çıktıda aynı dört satır kernel'in `ExitBootServices` sonrasında COM1 üzerinden yazdığı mesajlardır.
 
-### 0.2.0 framebuffer ve PS/2 masaüstü deneyi
+### 0.2.0 framebuffer ve PS/2 masaüstü temeli
 
 `mvp/0.2.0` dalında ek olarak GOP framebuffer yakalanır ve PS/2 polling tabanlı masaüstü çizim döngüsü başlatılır. Seri çıktıda şu satırlar aranır:
 
@@ -32,6 +32,12 @@ Interactive framebuffer desktop initialized.
 ```
 
 Bu sürümde `Interactive framebuffer desktop initialized.` masaüstü döngüsüne ulaşıldığını, PS/2 satırları ise aygıt ACK durumunu gösterir. GitHub Actions ayrıca QMP üzerinden emüle PS/2 olayları göndererek fare hareketi, Başlat menüsü, Terminal açma/taşıma/boyutlandırma/küçültme/geri getirme/kapatma, metin girişi ve yerleşik komut yürütmesini seri log marker'larıyla test eder. Bu QEMU emülasyon testidir, fiziksel donanım testi değildir. Klavye karakter eşlemesi bu prototipte US layout'tur; Türkçe Q henüz desteklenmez.
+
+## 0.3.0 arayüz etkileşimleri
+
+`mvp/0.3.0` dalında QEMU test senaryosu pencere küçültme, büyütme ve geri yükleme kontrollerini de çalıştırır. Alt panel, Başlat menüsü, dock ve pencere sağ tık menülerinin tıklama alanları sanal fare ile kontrol edilmelidir. Masaüstü, dock ve pencere bağlam menülerinin desteklenen eylemleri bulunur; dosya bağlam menüsü ve dosya sistemi mevcut değildir. Türkçe karakter glifleri test kapsamına alınır, ancak bu bitmap glifler Inter fontu değildir.
+
+Inter TTF rasterizasyonu, anti-aliasing, gerçek zamanlı saat/tarih, bildirim servisi ve dosya işlemleri henüz uygulanmamıştır. Bu özellikler için başarılı test iddiasında bulunulmaz.
 
 ## Test kapsamı ve sınırlar
 

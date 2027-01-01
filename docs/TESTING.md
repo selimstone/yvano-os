@@ -21,9 +21,11 @@ Seri çıktıda aynı dört satır kernel'in `ExitBootServices` sonrasında COM1
 
 ### 0.2.0 GOP grafik geliştirme dalı
 
-`mvp/0.2.0` dalında ek olarak GOP framebuffer yakalanır ve statik grafik doğrulama ekranı çizilir. Seri çıktıda şu satır aranır:
+`mvp/0.2.0` dalında ek olarak GOP framebuffer yakalanır ve statik grafik doğrulama ekranı çizilir. Seri çıktıda şu satırlar aranır:
 
 ```text
+GDT/IDT initialization: PASS
+Physical frame allocator self-check: PASS
 GOP framebuffer desktop preview drawn.
 ```
 

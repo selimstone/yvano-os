@@ -224,6 +224,15 @@ def main() -> int:
     try:
         # Capture the actual GOP desktop frame before interacting with it.
         qmp.screendump(screenshot_dir / "01-desktop.png")
+        # Verify the right-click desktop context menu.
+        mouse_move(qmp, width // 2 - 150, height // 2 - 168)
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "right"}}])
+        time.sleep(0.12)
+        qmp.input_events([{"type": "btn", "data": {"down": False, "button": "right"}}])
+        time.sleep(0.2)
+        qmp.screendump(screenshot_dir / "06-desktop-context-menu.png")
+        press_key(qmp, "esc")
+
 
         # Open System Information and Settings from the desktop app cards.
         mouse_move(qmp, 150 - width // 2, 168 - height // 2)
@@ -238,7 +247,9 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "03-two-windows.png")
 
         # Open Start and capture it over the open application windows.
-        mouse_move(qmp, 30 - 150, height - 28 - 240)
+        dock_width = 4 * 56 + 3 * 12 + 24
+        dock_x = (width - dock_width) // 2
+        mouse_move(qmp, dock_x + 38 - 150, height - 28 - 240)
         left_click(qmp)
         wait_for_log(log_path, "Desktop Start menu click: PASS")
         qmp.screendump(screenshot_dir / "04-start-menu.png")

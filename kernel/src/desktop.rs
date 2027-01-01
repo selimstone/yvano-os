@@ -75,6 +75,9 @@ pub(super) struct Desktop {
     cursor_y: usize,
     buttons: u8,
     menu_open: bool,
+    context_menu_open: bool,
+    context_menu_x: usize,
+    context_menu_y: usize,
     windows: [Window; MAX_WINDOWS],
     gesture: Option<WindowGesture>,
     active_window: Option<usize>,
@@ -93,6 +96,9 @@ impl Desktop {
             cursor_y: height / 2,
             buttons: 0,
             menu_open: false,
+            context_menu_open: false,
+            context_menu_x: 0,
+            context_menu_y: 0,
             windows: [Window::EMPTY; MAX_WINDOWS],
             gesture: None,
             active_window: None,
@@ -126,6 +132,9 @@ impl Desktop {
         self.draw_top_status(framebuffer);
         if self.menu_open {
             self.draw_start_menu(framebuffer);
+        }
+        if self.context_menu_open {
+            self.draw_context_menu(framebuffer);
         }
         self.draw_cursor(framebuffer);
     }
@@ -202,6 +211,19 @@ impl Desktop {
         self.draw_menu_item(framebuffer, menu_x, menu_y + 91, App::SystemInfo);
         self.draw_menu_item(framebuffer, menu_x, menu_y + 137, App::Settings);
         self.draw_menu_item(framebuffer, menu_x, menu_y + 183, App::Terminal);
+    }
+
+    fn draw_context_menu(&self, framebuffer: &mut Framebuffer) {
+        let x = self.context_menu_x;
+        let y = self.context_menu_y;
+        framebuffer.fill_rect(x + 4, y + 5, 196, 126, 0x050505);
+        framebuffer.fill_rect(x, y, 196, 126, 0x242424);
+        framebuffer.fill_rect(x, y, 196, 1, 0x606060);
+        framebuffer.draw_text(x + 14, y + 12, "DESKTOP", 0xaaaaaa, 1);
+        framebuffer.fill_rect(x + 10, y + 32, 176, 1, 0x484848);
+        framebuffer.draw_text(x + 14, y + 44, "Refresh", 0xf0f0f0, 2);
+        framebuffer.draw_text(x + 14, y + 72, "System Information", 0xf0f0f0, 1);
+        framebuffer.draw_text(x + 14, y + 98, "Settings", 0xf0f0f0, 1);
     }
 
     fn draw_menu_item(&self, framebuffer: &mut Framebuffer, menu_x: usize, y: usize, app: App) {
@@ -379,6 +401,9 @@ impl Desktop {
                 if released & 1 != 0 {
                     self.gesture = None;
                 }
+                if pressed & 2 != 0 {
+                    self.right_click();
+                }
                 if pressed & 1 != 0 {
                     self.left_click();
                 }
@@ -395,6 +420,7 @@ impl Desktop {
                 }
                 if !extended && scancode == 0x01 {
                     self.menu_open = false;
+                    self.context_menu_open = false;
                     return true;
                 }
                 if !self.terminal_is_active() {
@@ -422,9 +448,42 @@ impl Desktop {
         }
     }
 
+    fn right_click(&mut self) {
+        self.menu_open = false;
+        let menu_width = 196usize;
+        let menu_height = 126usize;
+        self.context_menu_x = self.cursor_x.min(self.width.saturating_sub(menu_width));
+        self.context_menu_y = self.cursor_y.min(
+            self.height.saturating_sub(TASKBAR_HEIGHT + menu_height),
+        );
+        self.context_menu_open = true;
+        self.gesture = None;
+    }
+
     fn left_click(&mut self) {
         let x = self.cursor_x;
         let y = self.cursor_y;
+        if self.context_menu_open {
+            let menu_x = self.context_menu_x;
+            let menu_y = self.context_menu_y;
+            if (menu_x..menu_x + 196).contains(&x) && (menu_y + 36..menu_y + 126).contains(&y) {
+                if (menu_y + 36..menu_y + 68).contains(&y) {
+                    self.context_menu_open = false;
+                    return;
+                }
+                let app = if y < menu_y + 96 {
+                    Some(App::SystemInfo)
+                } else {
+                    Some(App::Settings)
+                };
+                if let Some(app) = app {
+                    self.open_app(app);
+                }
+                self.context_menu_open = false;
+                return;
+            }
+            self.context_menu_open = false;
+        }
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if y >= taskbar_y {
             let dock_width = 4 * 56 + 3 * 12 + 24;

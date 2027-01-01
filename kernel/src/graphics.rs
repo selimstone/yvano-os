@@ -94,22 +94,62 @@ impl Framebuffer {
         height: usize,
         color: u32,
     ) {
-        let x_end = x.saturating_add(width).min(self.width);
-        let y_end = y.saturating_add(height).min(self.height);
         let mut x_start = x.min(self.width);
         let mut y_start = y.min(self.height);
-        let mut x_end = x_end;
-        let mut y_end = y_end;
+        let mut x_end = x.saturating_add(width).min(self.width);
+        let mut y_end = y.saturating_add(height).min(self.height);
         if let Some(clip) = self.clip {
             x_start = x_start.max(clip.left);
             y_start = y_start.max(clip.top);
             x_end = x_end.min(clip.right);
             y_end = y_end.min(clip.bottom);
         }
+        if x_start >= x_end || y_start >= y_end {
+            return;
+        }
+
+        // The GOP framebuffer is a 32-bit pixel surface. Pack the pixel once
+        // and issue one aligned volatile store per pixel instead of four
+        // byte-sized stores plus repeated bounds/address calculations.
+        let red = ((color >> 16) & 0xff) as u32;
+        let green = ((color >> 8) & 0xff) as u32;
+        let blue = (color & 0xff) as u32;
+        let (first, third) = match self.order {
+            PixelOrder::Rgb => (red, blue),
+            PixelOrder::Bgr => (blue, red),
+        };
+        let pixel = first | (green << 8) | (third << 16);
+        let row_bytes = self.stride.checked_mul(4);
+        let Some(row_bytes) = row_bytes else {
+            return;
+        };
 
         for py in y_start..y_end {
-            for px in x_start..x_end {
-                self.draw_pixel(px, py, color);
+            let Some(row_offset) = py.checked_mul(row_bytes) else {
+                continue;
+            };
+            let Some(pixel_offset) = x_start.checked_mul(4) else {
+                continue;
+            };
+            let Some(start_offset) = row_offset.checked_add(pixel_offset) else {
+                continue;
+            };
+            let Some(end_offset) = row_offset
+                .checked_add(x_end.saturating_mul(4))
+            else {
+                continue;
+            };
+            if end_offset > self.size || start_offset >= end_offset {
+                continue;
+            }
+
+            // SAFETY: GOP base is page-aligned, pixel offsets are multiples
+            // of four, and the complete row span was checked against size.
+            let row = unsafe { self.base.add(start_offset).cast::<u32>() };
+            for column in 0..(x_end - x_start) {
+                unsafe {
+                    row.add(column).write_volatile(pixel);
+                }
             }
         }
     }
@@ -139,39 +179,7 @@ impl Framebuffer {
         }
     }
 
-    fn draw_pixel(&mut self, x: usize, y: usize, color: u32) {
-        if x >= self.width || y >= self.height {
-            return;
-        }
 
-        let Some(offset) = y
-            .checked_mul(self.stride)
-            .and_then(|row| row.checked_add(x))
-            .and_then(|pixel| pixel.checked_mul(4))
-        else {
-            return;
-        };
-        if offset.saturating_add(4) > self.size {
-            return;
-        }
-
-        let red = ((color >> 16) & 0xff) as u8;
-        let green = ((color >> 8) & 0xff) as u8;
-        let blue = (color & 0xff) as u8;
-        let (first, third) = match self.order {
-            PixelOrder::Rgb => (red, blue),
-            PixelOrder::Bgr => (blue, red),
-        };
-
-        // SAFETY: Constructor validates the mapped framebuffer range and this
-        // method checks the pixel offset against both dimensions and byte size.
-        unsafe {
-            self.base.add(offset).write_volatile(first);
-            self.base.add(offset + 1).write_volatile(green);
-            self.base.add(offset + 2).write_volatile(third);
-            self.base.add(offset + 3).write_volatile(0);
-        }
-    }
 }
 
 fn glyph_for(character: u8) -> [u8; 7] {

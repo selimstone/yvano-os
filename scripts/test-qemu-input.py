@@ -289,7 +289,7 @@ def main() -> int:
         file_row_y = file_y + 130 + 4 * 30 + 14
         right_click_at(file_x + 112, file_row_y)
         qmp.screendump(screenshot_dir / "09-file-context-menu.png")
-        move_to(file_x + 80, file_row_y + 104)
+        move_to(file_x + 192, file_row_y + 104)
         left_click(qmp)
         for key in ("r", "a", "p", "o", "r", "2"):
             press_key(qmp, key)
@@ -298,18 +298,18 @@ def main() -> int:
 
         # Copy the renamed file, then delete the new copy.
         right_click_at(file_x + 112, file_row_y)
-        move_to(file_x + 80, file_row_y + 76)
+        move_to(file_x + 192, file_row_y + 76)
         left_click(qmp)
         wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 4)
         copy_row_y = file_y + 130 + 5 * 30 + 14
         right_click_at(file_x + 112, copy_row_y)
-        move_to(file_x + 80, copy_row_y + 132)
+        move_to(file_x + 192, copy_row_y + 132)
         left_click(qmp)
         wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 5)
 
         # Open the renamed file and verify its preview surface.
         right_click_at(file_x + 112, file_row_y)
-        move_to(file_x + 80, file_row_y + 48)
+        move_to(file_x + 192, file_row_y + 48)
         left_click(qmp)
         qmp.screendump(screenshot_dir / "10-file-preview.png")
         move_to(file_x + 760, file_y + 72)

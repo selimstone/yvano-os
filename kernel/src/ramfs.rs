@@ -105,7 +105,10 @@ impl RamFs {
     }
 
     pub(super) fn kind(&self, index: usize) -> Option<EntryKind> {
-        self.entries.get(index).filter(|entry| entry.used).map(|entry| entry.kind)
+        self.entries
+            .get(index)
+            .filter(|entry| entry.used)
+            .map(|entry| entry.kind)
     }
 
     pub(super) fn content(&self, index: usize) -> Option<&str> {
@@ -264,22 +267,30 @@ impl RamFs {
     }
 
     fn find_child(&self, parent: usize, name: &str) -> Option<usize> {
-        self.entries.iter().enumerate().skip(1).find_map(|(index, entry)| {
-            (entry.used
-                && usize::from(entry.parent) == parent
-                && self.name(index) == Some(name))
-            .then_some(index)
-        })
+        self.entries
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find_map(|(index, entry)| {
+                (entry.used
+                    && usize::from(entry.parent) == parent
+                    && self.name(index) == Some(name))
+                .then_some(index)
+            })
     }
 
     fn find_child_except(&self, parent: usize, name: &str, except: usize) -> Option<usize> {
-        self.entries.iter().enumerate().skip(1).find_map(|(index, entry)| {
-            (index != except
-                && entry.used
-                && usize::from(entry.parent) == parent
-                && self.name(index) == Some(name))
-            .then_some(index)
-        })
+        self.entries
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find_map(|(index, entry)| {
+                (index != except
+                    && entry.used
+                    && usize::from(entry.parent) == parent
+                    && self.name(index) == Some(name))
+                .then_some(index)
+            })
     }
 }
 
@@ -300,7 +311,11 @@ fn name_bytes(name: &str) -> ([u8; NAME_CAPACITY], u8) {
 fn decimal(value: u8) -> ([u8; 3], usize) {
     if value >= 100 {
         (
-            [b'0' + value / 100, b'0' + (value / 10) % 10, b'0' + value % 10],
+            [
+                b'0' + value / 100,
+                b'0' + (value / 10) % 10,
+                b'0' + value % 10,
+            ],
             3,
         )
     } else if value >= 10 {

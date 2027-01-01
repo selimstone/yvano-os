@@ -43,3 +43,8 @@ The result is an **emulator integration test**, not a physical USB or Acer lapto
 8. Run QEMU long-duration and failure-path tests, capture and inspect desktop screenshots, then test supported external USB peripherals on the Acer Nitro ANV15-52.
 
 Acer compatibility, physical-device operation, file persistence, and the 0.2.0 desktop MVP release are not claimed until their tests pass.
+
+
+## QEMU visual captures
+
+The CI interaction test uses the QMP `screendump` command to save the real guest framebuffer as PNG files: initial desktop, System Information, two open windows, Start menu, and Terminal command output. They are uploaded as the `yvano-os-0.2.0-qemu-desktop-screenshots` Actions artifact. These captures are for visual inspection of implemented screens only; they do not imply a File Manager or text editor exists.

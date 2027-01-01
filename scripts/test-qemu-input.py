@@ -69,6 +69,11 @@ class QmpClient:
     def input_events(self, events: list[dict[str, Any]]) -> None:
         self.command("input-send-event", {"events": events})
 
+    def screendump(self, destination: Path) -> None:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        self.command("screendump", {"filename": str(destination.resolve())})
+        time.sleep(0.2)
+
 
 def wait_for_log(log_path: Path, marker: str, timeout: float = 6.0) -> str:
     deadline = time.monotonic() + timeout
@@ -82,6 +87,24 @@ def wait_for_log(log_path: Path, marker: str, timeout: float = 6.0) -> str:
             return latest
         time.sleep(0.05)
     raise TimeoutError(f"Timed out waiting for serial marker: {marker}\n{latest[-3000:]}")
+
+
+def wait_for_log_count(
+    log_path: Path, marker: str, expected_count: int, timeout: float = 6.0
+) -> str:
+    deadline = time.monotonic() + timeout
+    latest = ""
+    while time.monotonic() < deadline:
+        try:
+            latest = log_path.read_text(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            pass
+        if latest.count(marker) >= expected_count:
+            return latest
+        time.sleep(0.05)
+    raise TimeoutError(
+        f"Timed out waiting for {expected_count} occurrences of {marker}:\n{latest[-3000:]}"
+    )
 
 
 def mouse_move(qmp: QmpClient, dx: int, dy: int) -> None:
@@ -117,11 +140,12 @@ def press_key(qmp: QmpClient, key: str) -> None:
 
 
 def main() -> int:
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: test-qemu-input.py QMP_SOCKET SERIAL_LOG")
+    if len(sys.argv) != 4:
+        raise SystemExit("usage: test-qemu-input.py QMP_SOCKET SERIAL_LOG SCREENSHOT_DIR")
 
     socket_path = Path(sys.argv[1])
     log_path = Path(sys.argv[2])
+    screenshot_dir = Path(sys.argv[3])
     serial = wait_for_log(log_path, "Interactive framebuffer desktop initialized.", 18.0)
     match = re.search(r"Framebuffer resolution: (\d+)x(\d+)", serial)
     if not match:
@@ -132,21 +156,37 @@ def main() -> int:
 
     qmp = QmpClient(socket_path)
     try:
-        # The desktop cursor starts at the framebuffer center. Move to Start.
-        mouse_move(qmp, 30 - width // 2, height - 22 - height // 2)
+        # Capture the actual GOP desktop frame before interacting with it.
+        qmp.screendump(screenshot_dir / "01-desktop.png")
+
+        # Open System Information and Settings from the desktop app cards.
+        mouse_move(qmp, 150 - width // 2, 142 - height // 2)
         wait_for_log(log_path, "PS/2 mouse motion event: PASS")
         left_click(qmp)
+        wait_for_log_count(log_path, "Desktop window open action: PASS", 1)
+        qmp.screendump(screenshot_dir / "02-system-information.png")
+
+        mouse_move(qmp, 150 - 150, 240 - 142)
+        left_click(qmp)
+        wait_for_log_count(log_path, "Desktop window open action: PASS", 2)
+        qmp.screendump(screenshot_dir / "03-two-windows.png")
+
+        # Open Start and capture it over the open application windows.
+        mouse_move(qmp, 30 - 150, height - 28 - 240)
+        left_click(qmp)
         wait_for_log(log_path, "Desktop Start menu click: PASS")
+        qmp.screendump(screenshot_dir / "04-start-menu.png")
 
         # Select Terminal from the Start menu.
         mouse_move(qmp, 0, -49)
         left_click(qmp)
-        wait_for_log(log_path, "Desktop window open action: PASS")
+        wait_for_log_count(log_path, "Desktop window open action: PASS", 3)
 
         window_width = min(820, max(120, width - 80), max(120, width - 16))
         window_height = min(560, max(120, height - 56 - 80), max(120, height - 56 - 8))
-        window_x = (width - window_width) // 2
-        window_y = (height - window_height - 56) // 2
+        offset = 2 * 28
+        window_x = min((width - window_width) // 2 + offset, width - window_width)
+        window_y = min((height - window_height - 56) // 2 + offset, height - window_height - 56)
 
         # Drag the Terminal title bar down and right.
         mouse_move(qmp, window_x + 80 - 30, window_y + 15 - (height - 71))
@@ -171,6 +211,7 @@ def main() -> int:
         wait_for_log(log_path, "Terminal keyboard text input: PASS")
         press_key(qmp, "ret")
         wait_for_log(log_path, "Terminal command execution: PASS")
+        qmp.screendump(screenshot_dir / "05-terminal-command.png")
 
         # Resize from the bottom-right grip using a real emulated mouse drag.
         resize_x = moved_x + window_width - 10

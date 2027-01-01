@@ -129,9 +129,19 @@ jobs:
           }
           trap cleanup EXIT
 
+          mkdir -p build/screenshots
           python3 scripts/test-qemu-input.py \
             build/qemu-input-qmp.sock \
-            build/qemu-input-serial.log
+            build/qemu-input-serial.log \
+            build/screenshots
+
+      - name: Upload QEMU desktop screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yvano-os-0.2.0-qemu-desktop-screenshots
+          path: build/screenshots/
+          if-no-files-found: ignore
 
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4

@@ -1,0 +1,12 @@
+/target/
+/build/
+/dist/
+*.efi
+*.elf
+*.bin
+*.img
+*.iso
+*.qcow2
+*.raw
+*.log
+.DS_Store

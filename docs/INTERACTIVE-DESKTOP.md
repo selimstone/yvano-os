@@ -13,6 +13,10 @@
 - Pencere yöneticisi odaklama, taşıma, yeniden boyutlandırma, büyütme/geri yükleme, küçültme, görev çubuğundan geri getirme ve kapatmayı destekler.
 - CI, QEMU QMP üzerinden sanal PS/2 olayları göndererek bu etkileşimlerin önemli bölümünü test eder ve gerçek konuk ekran görüntüleri saklar.
 
+- Framebuffer çizimi, tam masaüstü çizimine ek olarak imleç, başlık çubuğu, görev çubuğu ve değişen pencere alanları için clip/dirty-region yolunu kullanır. Pencere taşıma hızlı yolunda hedef konum önce çizilir, ardından eski konumda açığa çıkan alanlar ve pencere gölgesinin şeffaf köşeleri yeniden oluşturulur.
+- Zaten önde olan pencerenin görev çubuğu sekmesine yeniden basmak z-sırasını değiştirmez ve framebuffer yenilemesi üretmez.
+- Pencere kapatma ve küçültme, eski pencere alanı ile görev çubuğu bölgesini hasar alanı olarak günceller; diğer ekran alanları clip dışında kalır.
+
 ## Sınırlamalar
 
 - RAMFS 32 toplam giriş, 32 UTF-8 bayt isim ve 256 bayt dosya içeriği sınırlarına sahiptir. Yeniden başlatmada her şey sıfırlanır; blok aygıtı, bölüm keşfi veya FAT32 yoktur.

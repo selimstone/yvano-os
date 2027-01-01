@@ -453,9 +453,9 @@ impl Desktop {
         let menu_width = 196usize;
         let menu_height = 126usize;
         self.context_menu_x = self.cursor_x.min(self.width.saturating_sub(menu_width));
-        self.context_menu_y = self.cursor_y.min(
-            self.height.saturating_sub(TASKBAR_HEIGHT + menu_height),
-        );
+        self.context_menu_y = self
+            .cursor_y
+            .min(self.height.saturating_sub(TASKBAR_HEIGHT + menu_height));
         self.context_menu_open = true;
         self.gesture = None;
     }

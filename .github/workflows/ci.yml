@@ -26,8 +26,14 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Check workspace
-        run: cargo check --workspace --target x86_64-unknown-none
+      - name: Check kernel and shared boot info
+        run: cargo check -p yvano-kernel -p yvano-boot-info --target x86_64-unknown-none
 
-      - name: Run Clippy
-        run: cargo clippy --workspace --target x86_64-unknown-none -- -D warnings
+      - name: Check UEFI bootloader
+        run: cargo check -p yvano-bootloader --target x86_64-unknown-uefi
+
+      - name: Run Clippy on kernel and shared boot info
+        run: cargo clippy -p yvano-kernel -p yvano-boot-info --target x86_64-unknown-none -- -D warnings
+
+      - name: Run Clippy on UEFI bootloader
+        run: cargo clippy -p yvano-bootloader --target x86_64-unknown-uefi -- -D warnings

@@ -367,20 +367,28 @@ impl Desktop {
             );
         }
 
-        if before.context_menu_open {
-            Self::push_damage(
-                &mut damage,
-                self.context_menu_bounds(before.context_menu_position, before.context_menu_kind),
-            );
-        }
-        if after.context_menu_open {
-            Self::push_damage(
-                &mut damage,
-                self.context_menu_bounds(after.context_menu_position, after.context_menu_kind),
-            );
+        let context_menu_changed = before.context_menu_open != after.context_menu_open
+            || before.context_menu_position != after.context_menu_position
+            || before.context_menu_kind != after.context_menu_kind;
+        if context_menu_changed {
+            if before.context_menu_open {
+                Self::push_damage(
+                    &mut damage,
+                    self.context_menu_bounds(before.context_menu_position, before.context_menu_kind),
+                );
+            }
+            if after.context_menu_open {
+                Self::push_damage(
+                    &mut damage,
+                    self.context_menu_bounds(after.context_menu_position, after.context_menu_kind),
+                );
+            }
         }
 
-        if before.notification_open || after.notification_open {
+        let notification_changed = before.notification_open != after.notification_open
+            || before.notification_len != after.notification_len
+            || before.notification_unread != after.notification_unread;
+        if notification_changed {
             if before.notification_open {
                 let (x, y, width, height) = self.notification_bounds();
                 Self::push_damage(

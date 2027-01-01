@@ -4,7 +4,7 @@
 //! to the YVANO kernel. Keep this crate free of platform-specific dependencies.
 
 /// Magic value identifying a YVANO boot-information structure (`YVNO`).
-pub const BOOT_INFO_MAGIC: u64 = 0x594_VA_4E4F;
+pub const BOOT_INFO_MAGIC: u64 = 0x5956_4E4F;
 
 /// Current boot-information structure version.
 pub const BOOT_INFO_VERSION: u32 = 1;

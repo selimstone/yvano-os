@@ -9,6 +9,7 @@ mod graphics;
 mod input;
 mod interrupts;
 mod memory;
+mod rtc;
 
 use desktop::Desktop;
 use graphics::{Framebuffer, PixelOrder};
@@ -100,6 +101,13 @@ fn main() -> Status {
         let (width, height) = fb.dimensions();
         let mut desktop = Desktop::new(width, height);
         let mut events = EventQueue::new();
+        let initial_time = rtc::read();
+        desktop.update_clock(initial_time);
+        serial_write(if initial_time.is_some() {
+            b"RTC time source: READY\\r\\n"
+        } else {
+            b"RTC time source: UNAVAILABLE\\r\\n"
+        });
         serial_write(b"Framebuffer resolution: ");
         serial_write_u64(width as u64);
         serial_write(b"x");
@@ -108,10 +116,16 @@ fn main() -> Status {
         desktop.draw(fb);
         serial_write(b"Interactive framebuffer desktop initialized.\r\n");
 
+        let mut clock_poll_counter = 0u32;
         loop {
             controller.poll(&mut events);
-            let before = desktop.snapshot();
+            clock_poll_counter = clock_poll_counter.wrapping_add(1);
             let mut redraw = false;
+            if clock_poll_counter >= 10_000_000 {
+                clock_poll_counter = 0;
+                redraw |= desktop.update_clock(rtc::read());
+            }
+            let before = desktop.snapshot();
             while let Some(event) = events.pop() {
                 redraw |= desktop.handle_event(event);
             }

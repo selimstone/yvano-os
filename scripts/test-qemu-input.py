@@ -234,6 +234,21 @@ def main() -> int:
         # Capture the actual GOP desktop frame before interacting with it.
         qmp.screendump(screenshot_dir / "01-desktop.png")
 
+        # Stress pointer-only updates across the desktop without clicking.
+        # The kernel must use dirty-region cursor redraws and avoid serial spam.
+        for step in range(32):
+            target_x = 32 + (width - 64) * step // 31
+            target_y = height // 3 if step % 2 else height // 2
+            move_to(target_x, target_y)
+        time.sleep(0.25)
+        serial = wait_for_log(log_path, "Cursor-only redraw: PASS")
+        motion_log_count = serial.count("PS/2 mouse motion event: PASS")
+        if motion_log_count != 1:
+            raise RuntimeError(
+                "Mouse motion diagnostics must be one-shot; "
+                f"found {motion_log_count} log entries"
+            )
+
         # Verify the right-click desktop context menu.
         move_to(width - 150, 168)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "right"}}])
@@ -333,6 +348,9 @@ def main() -> int:
         left_click(qmp)
         wait_for_log(log_path, "Desktop window close action: PASS")
 
+        final_serial = wait_for_log(log_path, "Cursor-only redraw: PASS")
+        if final_serial.count("PS/2 mouse motion event: PASS") != 1:
+            raise RuntimeError("Mouse motion logging repeated during desktop interaction")
         print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
         return 0
     finally:

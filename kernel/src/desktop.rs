@@ -190,7 +190,7 @@ impl Desktop {
         let menu_width = 320usize.min(self.width.saturating_sub(24));
         let menu_height = 244usize;
         let menu_x = self.width.saturating_sub(menu_width) / 2;
-        let menu_y = self.height.saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
+        let menu_y = self\n            .height\n            .saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
         framebuffer.fill_rect(menu_x + 5, menu_y + 6, menu_width, menu_height, 0x080808);
         framebuffer.fill_rect(menu_x, menu_y, menu_width, menu_height, 0x202020);
         framebuffer.fill_rect(menu_x, menu_y, menu_width, 1, 0x555555);
@@ -453,7 +453,7 @@ impl Desktop {
             let menu_width = 320usize.min(self.width.saturating_sub(24));
             let menu_height = 244usize;
             let menu_x = self.width.saturating_sub(menu_width) / 2;
-            let menu_y = self.height.saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
+            let menu_y = self\n                .height\n                .saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
             if (menu_x..menu_x + menu_width).contains(&x) {
                 let app = if (menu_y + 84..menu_y + 130).contains(&y) {
                     Some(App::SystemInfo)
@@ -651,28 +651,28 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
         framebuffer,
         width,
         height,
-        [h * 58 / 100, h * 57 / 100, h * 62 / 100, h * 59 / 100, h * 61 / 100, h * 56 / 100],
+        [h * 58 / 100,\n            h * 57 / 100,\n            h * 62 / 100,\n            h * 59 / 100,\n            h * 61 / 100,\n            h * 56 / 100],
         0x292929,
     );
     draw_ridge(
         framebuffer,
         width,
         height,
-        [h * 68 / 100, h * 65 / 100, h * 70 / 100, h * 66 / 100, h * 68 / 100, h * 64 / 100],
+        [h * 68 / 100,\n            h * 65 / 100,\n            h * 70 / 100,\n            h * 66 / 100,\n            h * 68 / 100,\n            h * 64 / 100],
         0x202020,
     );
     draw_ridge(
         framebuffer,
         width,
         height,
-        [h * 82 / 100, h * 78 / 100, h * 85 / 100, h * 81 / 100, h * 75 / 100, h * 76 / 100],
+        [h * 82 / 100,\n            h * 78 / 100,\n            h * 85 / 100,\n            h * 81 / 100,\n            h * 75 / 100,\n            h * 76 / 100],
         0x111111,
     );
     draw_ridge(
         framebuffer,
         width,
         height,
-        [h * 86 / 100, h * 84 / 100, h * 88 / 100, h * 85 / 100, h * 79 / 100, h * 78 / 100],
+        [h * 86 / 100,\n            h * 84 / 100,\n            h * 88 / 100,\n            h * 85 / 100,\n            h * 79 / 100,\n            h * 78 / 100],
         0x050505,
     );
 }
@@ -699,7 +699,7 @@ fn draw_ridge(
             start.saturating_sub(start - end).saturating_add(
                 (start - end).saturating_mul(width.saturating_sub(remainder)) / width
             )
-        }.min(height.saturating_sub(1));
+        }\n        .min(height.saturating_sub(1));
         framebuffer.fill_rect(x, y, 1, height.saturating_sub(y), color);
     }
 }

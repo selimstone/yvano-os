@@ -41,6 +41,61 @@ jobs:
           cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi build/esp/EFI/BOOT/BOOTX64.EFI
           cp target/x86_64-unknown-uefi/release/yvano-kernel.efi build/esp/EFI/BOOT/YVANO.EFI
 
+      - name: Prepare Secure Boot media template
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y shim-signed sbsigntool
+
+          SECURE_ESP=build/secure-boot/EFI/BOOT
+          mkdir -p "$SECURE_ESP"
+
+          SHIM=""
+          for candidate in \
+            /usr/lib/shim/shimx64.efi.signed.latest \
+            /usr/lib/shim/shimx64.efi.signed \
+            /usr/lib/shim/shimx64.efi; do
+            if [ -s "$candidate" ]; then
+              SHIM="$candidate"
+              break
+            fi
+          done
+          test -n "$SHIM"
+          test -s /usr/lib/shim/mmx64.efi
+
+          # Ubuntu's shim is the Microsoft-trusted first stage. YVANO's
+          # second stage and kernel are signed locally with the owner's MOK.
+          sbverify --list "$SHIM" | tee build/shim-signature.txt
+          grep -Eq 'Microsoft Corporation UEFI CA 2011|Microsoft UEFI CA 2023' build/shim-signature.txt
+
+          cp "$SHIM" "$SECURE_ESP/BOOTX64.EFI"
+          cp /usr/lib/shim/mmx64.efi "$SECURE_ESP/mmx64.efi"
+          cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi build/yvano-bootloader-sbat.efi
+          cp target/x86_64-unknown-uefi/release/yvano-kernel.efi build/yvano-kernel-sbat.efi
+
+          objcopy --add-section .sbat=docs/sbat/yvano.csv \
+            --set-section-flags .sbat=contents,alloc,load,readonly,data \
+            build/yvano-bootloader-sbat.efi build/yvano-bootloader-sbat-added.efi
+          objcopy --add-section .sbat=docs/sbat/yvano.csv \
+            --set-section-flags .sbat=contents,alloc,load,readonly,data \
+            build/yvano-kernel-sbat.efi build/yvano-kernel-sbat-added.efi
+
+          mv build/yvano-bootloader-sbat-added.efi "$SECURE_ESP/grubx64.efi"
+          mv build/yvano-kernel-sbat-added.efi "$SECURE_ESP/YVANO.EFI"
+
+          objdump -h "$SECURE_ESP/grubx64.efi" | grep -F '.sbat'
+          objdump -h "$SECURE_ESP/YVANO.EFI" | grep -F '.sbat'
+
+          # Smoke-test the EFI Authenticode signing format with an ephemeral
+          # CI-only key. This key is never published or reused.
+          openssl req -new -x509 -newkey rsa:2048 -nodes -keyout build/ci-mok.key \
+            -out build/ci-mok.crt -days 2 -subj "/CN=YVANO CI Secure Boot Test/"
+          sbsign --key build/ci-mok.key --cert build/ci-mok.crt \
+            --output build/ci-signed-grubx64.efi "$SECURE_ESP/grubx64.efi"
+          sbverify --cert build/ci-mok.crt build/ci-signed-grubx64.efi
+          echo "Secure Boot media template and PE signing smoke test: PASS"
+
       - name: Install QEMU and OVMF
         run: |
           sudo apt-get update

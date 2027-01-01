@@ -4,12 +4,12 @@
 //! ExitBootServices. No UEFI protocol is called by this module.
 
 #[derive(Clone, Copy)]
-pub enum PixelOrder {
+pub(super) enum PixelOrder {
     Rgb,
     Bgr,
 }
 
-pub struct Framebuffer {
+pub(super) struct Framebuffer {
     base: *mut u8,
     size: usize,
     width: usize,
@@ -22,7 +22,7 @@ impl Framebuffer {
     /// # Safety
     /// base must point to a mapped, writable GOP framebuffer of size bytes.
     /// The dimensions and stride must describe that exact framebuffer.
-    pub unsafe fn from_raw(
+    pub(super) unsafe fn from_raw(
         base: *mut u8,
         size: usize,
         width: usize,
@@ -42,15 +42,15 @@ impl Framebuffer {
         Some(Self { base, size, width, height, stride, order })
     }
 
-    pub fn dimensions(&self) -> (usize, usize) {
+    fn dimensions(&self) -> (usize, usize) {
         (self.width, self.height)
     }
 
-    pub fn clear(&mut self, color: u32) {
+    fn clear(&mut self, color: u32) {
         self.fill_rect(0, 0, self.width, self.height, color);
     }
 
-    pub fn fill_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: u32) {
+    fn fill_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: u32) {
         let x_end = x.saturating_add(width).min(self.width);
         let y_end = y.saturating_add(height).min(self.height);
         let x_start = x.min(self.width);
@@ -63,7 +63,7 @@ impl Framebuffer {
         }
     }
 
-    pub fn draw_text(&mut self, mut x: usize, y: usize, text: &str, color: u32, scale: usize) {
+    fn draw_text(&mut self, mut x: usize, y: usize, text: &str, color: u32, scale: usize) {
         let scale = scale.max(1);
         for character in text.bytes() {
             let glyph = glyph_for(character.to_ascii_uppercase());
@@ -106,7 +106,7 @@ impl Framebuffer {
     }
 }
 
-pub fn draw_desktop(framebuffer: &mut Framebuffer) {
+pub(super) fn draw_desktop(framebuffer: &mut Framebuffer) {
     let (width, height) = framebuffer.dimensions();
     framebuffer.clear(0x111923);
     framebuffer.fill_rect(0, 0, 8, height, 0x7595f5);

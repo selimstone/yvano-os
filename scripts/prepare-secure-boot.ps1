@@ -87,23 +87,27 @@ foreach ($file in @($Shim, $SecondStage, $Kernel, $MokManager)) {
     if (!(Test-Path $file -PathType Leaf)) { throw "Şablonda eksik dosya: $file. USB değiştirilmedi." }
 }
 
+$trustedMicrosoftCas = @(
+    "Microsoft Corporation UEFI CA 2011",
+    "Microsoft UEFI CA 2023"
+) | Where-Object {
+    $candidateCa = $_
+    $dbSubjects | Where-Object { $_ -match [regex]::Escape($candidateCa) }
+}
+if (-not $trustedMicrosoftCas -or $trustedMicrosoftCas.Count -eq 0) {
+    throw "UEFI db içinde desteklenen Microsoft UEFI CA 2011/2023 bulunamadı. Firmware ayarlarına dokunmadan duruldu."
+}
+
 function Get-TrustedMicrosoftUefiCa {
     param([System.Security.Cryptography.X509Certificates.X509Certificate2]$SignerCertificate, [string]$ImageName)
     if ($null -eq $SignerCertificate) {
         throw "$ImageName imzası doğrulanamadı. USB değiştirilmedi."
     }
     $issuer = $SignerCertificate.Issuer
-    $candidate = @(
-        "Microsoft Corporation UEFI CA 2011",
-        "Microsoft UEFI CA 2023"
-    ) | Where-Object { $issuer -match [regex]::Escape($_) } | Select-Object -First 1
-    if (-not $candidate) {
+    if ($issuer -notmatch "Microsoft Corporation UEFI CA 2011|Microsoft UEFI CA 2023") {
         throw "$ImageName için beklenmeyen Microsoft imza sağlayıcısı: $issuer"
     }
-    if (-not ($dbSubjects | Where-Object { $_ -match [regex]::Escape($candidate) })) {
-        throw "Bu bilgisayarın UEFI db veritabanında $candidate bulunamadı ($ImageName). Firmware ayarlarına dokunmadan duruldu."
-    }
-    return $candidate
+    return $issuer
 }
 
 $shimSignature = Get-AuthenticodeSignature -FilePath $Shim
@@ -115,7 +119,8 @@ if ($null -eq $mokManagerSignature.SignerCertificate -or
     throw "MokManager, shim'in Fedora üretici sertifikasıyla doğrulanamadı. USB değiştirilmedi."
 }
 
-Write-Host "shim imza zinciri firmware db ile eşleşiyor: $shimCa" -ForegroundColor Green
+Write-Host "UEFI db güvenilir Microsoft CA kayıtları: $($trustedMicrosoftCas -join '; ')" -ForegroundColor Green
+Write-Host "shim imza sağlayıcısı: $shimCa" -ForegroundColor Green
 Write-Host "MokManager Fedora Secure Boot CA imzası taşıyor; shim bunu üretici anahtarıyla doğrulayacak." -ForegroundColor Green
 
 if ($PreflightOnly) {

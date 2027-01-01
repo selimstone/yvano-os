@@ -263,14 +263,7 @@ impl Desktop {
             18,
             0x050911,
         );
-        framebuffer.fill_rounded_rect(
-            4,
-            bar_y,
-            self.width.saturating_sub(8),
-            92,
-            18,
-            0x0b111b,
-        );
+        framebuffer.fill_rounded_rect(4, bar_y, self.width.saturating_sub(8), 92, 18, 0x0b111b);
         framebuffer.fill_rect(26, bar_y + 1, self.width.saturating_sub(52), 1, 0x26354a);
 
         // Left launcher and search group.
@@ -288,14 +281,7 @@ impl Desktop {
             13,
             if launcher_hover { 0x344b70 } else { 0x1a2a40 },
         );
-        framebuffer.fill_rounded_rect(
-            launcher_x + 7,
-            control_y + 7,
-            38,
-            38,
-            10,
-            0x385d9c,
-        );
+        framebuffer.fill_rounded_rect(launcher_x + 7, control_y + 7, 38, 38, 10, 0x385d9c);
         framebuffer.draw_text(launcher_x + 18, control_y + 15, "Y", 0xffffff, 2);
 
         let search_x = 130;
@@ -364,14 +350,7 @@ impl Desktop {
             && self.cursor_y >= control_y.saturating_sub(3)
             && self.cursor_y < control_y + 56;
         if grid_hover {
-            framebuffer.fill_rounded_rect(
-                grid_x - 4,
-                control_y - 3,
-                58,
-                58,
-                14,
-                0x26364b,
-            );
+            framebuffer.fill_rounded_rect(grid_x - 4, control_y - 3, 58, 58, 14, 0x26364b);
         }
         for row in 0..2 {
             for column in 0..2 {
@@ -1169,7 +1148,8 @@ impl Desktop {
                                 }
                                 3 => {
                                     if self.ramfs.delete(entry) {
-                                        self.file_operations = self.file_operations.saturating_add(1);
+                                        self.file_operations =
+                                            self.file_operations.saturating_add(1);
                                     }
                                     self.selected_entry = None;
                                     self.file_preview = None;

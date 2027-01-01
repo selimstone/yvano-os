@@ -4,7 +4,7 @@
 
 1. QEMU ve MSYS2 UCRT64 EDK II firmware dosyalarının kurulu olduğunu doğrulayın.
 2. PowerShell'de depo kökünden `.\scripts\build.ps1` çalıştırın.
-3. `.\scripts\run-qemu.ps1` çalıştırın.
+3. `.\scripts\run-qemu.ps1` çalıştırın (varsayılan 512 MB, 1 vCPU, 1280×720 hedefi). 1024 MB kontrolü için `.\scripts\run-qemu.ps1 -MemoryMB 1024` kullanın.
 
 ### Beklenen 0.1.0 boot doğrulaması
 

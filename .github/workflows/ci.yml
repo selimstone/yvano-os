@@ -94,6 +94,47 @@ jobs:
           grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
           grep -F "Input mode: bounded PS/2 polling" build/qemu-serial.log
 
+      - name: Boot YVANO in QEMU with 1024 MB RAM
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f /usr/share/OVMF/OVMF_CODE_4M.fd ]; then
+            CODE=/usr/share/OVMF/OVMF_CODE_4M.fd
+            VARS_SOURCE=/usr/share/OVMF/OVMF_VARS_4M.fd
+          else
+            CODE=/usr/share/OVMF/OVMF_CODE.fd
+            VARS_SOURCE=/usr/share/OVMF/OVMF_VARS.fd
+          fi
+          cp "$VARS_SOURCE" build/OVMF_1024_VARS.fd
+          set +e
+          timeout 20s qemu-system-x86_64 \
+            -machine q35 \
+            -accel tcg \
+            -smp 1 \
+            -m 1024M \
+            -vga none \
+            -device VGA,edid=on,xres=1280,yres=720 \
+            -drive if=pflash,format=raw,readonly=on,file="$CODE" \
+            -drive if=pflash,format=raw,file=build/OVMF_1024_VARS.fd \
+            -device qemu-xhci,id=xhci \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
+            -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
+            -display none \
+            -serial stdio \
+            -monitor none \
+            -no-reboot \
+            > build/qemu-1024-serial.log 2>&1
+          qemu_status=$?
+          set -e
+          if [ "$qemu_status" -ne 124 ]; then
+            cat build/qemu-1024-serial.log
+            echo "QEMU 1024 MB boot exited unexpectedly (status $qemu_status)"
+            exit 1
+          fi
+          grep -F "Kernel successfully started." build/qemu-1024-serial.log
+          grep -F "Interactive framebuffer desktop initialized." build/qemu-1024-serial.log
+          grep -F "Framebuffer resolution: 1280x720" build/qemu-1024-serial.log
+
       - name: Exercise the PS/2 desktop with QEMU input events
         shell: bash
         run: |

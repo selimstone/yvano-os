@@ -57,8 +57,8 @@ pub(super) fn initialize() -> bool {
     for (size_index, px) in FONT_SIZES.iter().copied().enumerate() {
         let ascent = font
             .horizontal_line_metrics(px)
-            .map(|metrics| metrics.ascent.round() as i16)
-            .unwrap_or(px.round() as i16);
+            .map(|metrics| metrics.ascent as i16)
+            .unwrap_or(px as i16);
 
         // SAFETY: Initialization is single-threaded before ExitBootServices.
         unsafe {
@@ -108,7 +108,7 @@ fn cache_glyph(
     glyph.offset_x = metrics.xmin.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
     glyph.offset_y =
         (-metrics.ymin - metrics.height as i32).clamp(i16::MIN as i32, i16::MAX as i32) as i16;
-    glyph.advance = metrics.advance_width.round().clamp(1.0, u8::MAX as f32) as u8;
+    glyph.advance = (metrics.advance_width + 0.5).clamp(1.0, u8::MAX as f32) as u8;
     glyph.coverage[..bitmap.len()].copy_from_slice(&bitmap);
 
     // SAFETY: The caller supplies the atlas base and a checked index.

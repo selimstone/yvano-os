@@ -75,7 +75,6 @@ enum WindowGesture {
     },
 }
 
-
 #[derive(Clone, Copy, PartialEq)]
 struct WindowSnapshot {
     app: App,
@@ -249,7 +248,6 @@ impl Desktop {
         true
     }
 
-
     pub(super) fn draw(&self, framebuffer: &mut Framebuffer) {
         self.draw_scene(framebuffer, true);
     }
@@ -312,7 +310,11 @@ impl Desktop {
 
             // Hover feedback is limited to the actual interactive surface:
             // the taskbar, a window title bar, or the open launcher.
-            for window in self.windows.iter().filter(|window| window.open && !window.minimized) {
+            for window in self
+                .windows
+                .iter()
+                .filter(|window| window.open && !window.minimized)
+            {
                 let in_old_header = before.cursor.0 >= window.x
                     && before.cursor.0 < window.x.saturating_add(window.width)
                     && before.cursor.1 >= window.y
@@ -322,22 +324,33 @@ impl Desktop {
                     && after.cursor.1 >= window.y
                     && after.cursor.1 < window.y.saturating_add(WINDOW_HEADER);
                 if in_old_header || in_new_header {
-                    Self::push_damage(&mut damage, Self::window_damage(WindowSnapshot {
-                        app: window.app,
-                        x: window.x,
-                        y: window.y,
-                        width: window.width,
-                        height: WINDOW_HEADER,
-                        z: window.z,
-                        open: true,
-                        minimized: false,
-                        maximized: window.maximized,
-                    }));
+                    Self::push_damage(
+                        &mut damage,
+                        Self::window_damage(WindowSnapshot {
+                            app: window.app,
+                            x: window.x,
+                            y: window.y,
+                            width: window.width,
+                            height: WINDOW_HEADER,
+                            z: window.z,
+                            open: true,
+                            minimized: false,
+                            maximized: window.maximized,
+                        }),
+                    );
                 }
             }
             if self.menu_open {
                 let (x, y, width, height) = self.start_menu_bounds();
-                Self::push_damage(&mut damage, DamageRect { x, y, width, height });
+                Self::push_damage(
+                    &mut damage,
+                    DamageRect {
+                        x,
+                        y,
+                        width,
+                        height,
+                    },
+                );
             }
         }
 
@@ -349,30 +362,40 @@ impl Desktop {
         if before.context_menu_open {
             Self::push_damage(
                 &mut damage,
-                self.context_menu_bounds(
-                    before.context_menu_position,
-                    before.context_menu_kind,
-                ),
+                self.context_menu_bounds(before.context_menu_position, before.context_menu_kind),
             );
         }
         if after.context_menu_open {
             Self::push_damage(
                 &mut damage,
-                self.context_menu_bounds(
-                    after.context_menu_position,
-                    after.context_menu_kind,
-                ),
+                self.context_menu_bounds(after.context_menu_position, after.context_menu_kind),
             );
         }
 
         if before.notification_open || after.notification_open {
             if before.notification_open {
                 let (x, y, width, height) = self.notification_bounds();
-                Self::push_damage(&mut damage, DamageRect { x, y, width, height });
+                Self::push_damage(
+                    &mut damage,
+                    DamageRect {
+                        x,
+                        y,
+                        width,
+                        height,
+                    },
+                );
             }
             if after.notification_open {
                 let (x, y, width, height) = self.notification_bounds();
-                Self::push_damage(&mut damage, DamageRect { x, y, width, height });
+                Self::push_damage(
+                    &mut damage,
+                    DamageRect {
+                        x,
+                        y,
+                        width,
+                        height,
+                    },
+                );
             }
         }
 
@@ -594,9 +617,14 @@ impl Desktop {
 
         // Only the topmost opaque window can use the paint-new-first path.
         // Otherwise a higher window could be damaged by the fast repaint.
-        if before.windows.iter().enumerate().any(|(other_index, window)| {
-            other_index != index && window.visible() && window.z > old_window.z
-        }) {
+        if before
+            .windows
+            .iter()
+            .enumerate()
+            .any(|(other_index, window)| {
+                other_index != index && window.visible() && window.z > old_window.z
+            })
+        {
             return false;
         }
 
@@ -745,11 +773,7 @@ impl Desktop {
         (x, y, width.saturating_add(7), height.saturating_add(8))
     }
 
-    fn context_menu_bounds(
-        &self,
-        position: (usize, usize),
-        kind: u8,
-    ) -> DamageRect {
+    fn context_menu_bounds(&self, position: (usize, usize), kind: u8) -> DamageRect {
         let height = if kind == 2 || kind == 3 { 160 } else { 132 };
         DamageRect {
             x: position.0,
@@ -1384,7 +1408,6 @@ impl Desktop {
         }
         framebuffer.fill_rect(x + 4, y + 10, 5, 8, 0x7595f5);
     }
-
 
     pub(super) fn snapshot(&self) -> DesktopSnapshot {
         let open_windows = self.windows.iter().filter(|window| window.open).count();
@@ -2146,7 +2169,10 @@ impl Desktop {
             && self.windows[index].open
             && !self.windows[index].minimized
             && !self.windows.iter().enumerate().any(|(other, window)| {
-                other != index && window.open && !window.minimized && window.z > self.windows[index].z
+                other != index
+                    && window.open
+                    && !window.minimized
+                    && window.z > self.windows[index].z
             });
         if already_front {
             return;

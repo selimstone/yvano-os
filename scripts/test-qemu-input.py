@@ -314,8 +314,17 @@ def main() -> int:
         window_width += 50
         window_height += 20
 
+        # Maximize and restore using the title-bar center control.
+        maximize_x = moved_x + window_width - 55
+        maximize_y = moved_y + 20
+        move_to(maximize_x, maximize_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop window maximize action: PASS")
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop window restore-size action: PASS")
+
         # Minimize and restore from the Terminal dock icon.
-        minimize_x = moved_x + window_width - 50
+        minimize_x = moved_x + window_width - 84
         minimize_y = moved_y + 20
         move_to(minimize_x, minimize_y)
         left_click(qmp)

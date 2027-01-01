@@ -351,18 +351,11 @@ impl Desktop {
         let old_bounds = Self::window_damage(old_window);
         let new_bounds = Self::window_damage(new_window);
 
-        // Restore only pixels that the old window occupied but the new one
-        // does not. The four strips never overlap the new window bounds.
-        for exposed in Self::subtract_damage(old_bounds, new_bounds)
-            .into_iter()
-            .flatten()
-        {
-            framebuffer.set_clip(exposed.x, exposed.y, exposed.width, exposed.height);
-            self.draw_scene(framebuffer, false);
-        }
-
-        // The moved window is opaque and topmost, so its new surface can be
-        // drawn directly; there is no reason to repaint the wallpaper below.
+        // Paint the new window first. During very fast movement this avoids
+        // exposing a temporarily cleared desktop area before the window is
+        // visible at its destination (a noticeable black/flicker flash on GOP).
+        // The new surface is opaque and topmost, so no background repaint is
+        // needed beneath it.
         framebuffer.set_clip(
             new_bounds.x,
             new_bounds.y,
@@ -370,6 +363,16 @@ impl Desktop {
             new_bounds.height,
         );
         self.draw_window(framebuffer, &self.windows[index]);
+
+        // Restore pixels left behind by the old window only after the new
+        // surface is present. These strips never overlap the new window bounds.
+        for exposed in Self::subtract_damage(old_bounds, new_bounds)
+            .into_iter()
+            .flatten()
+        {
+            framebuffer.set_clip(exposed.x, exposed.y, exposed.width, exposed.height);
+            self.draw_scene(framebuffer, false);
+        }
 
         // Remove the previous cursor image after the window has moved.
         if before.cursor != after.cursor {

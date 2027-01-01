@@ -23,8 +23,8 @@ Terminal input exists only in a temporary RAM buffer. There is no FAT filesystem
 From Windows PowerShell in the repository root:
 
 ```powershell
-.\\scripts\\build.ps1
-.\\scripts\\run-qemu.ps1
+.\scripts\build.ps1
+.\scripts\run-qemu.ps1
 ```
 
 The QEMU input CI test starts a separate QEMU/OVMF instance and uses QMP `input-send-event` to drive virtual mouse and keyboard device events. The test verifies state transitions through kernel serial markers; it does not inject synthetic `InputEvent` values into the desktop itself.

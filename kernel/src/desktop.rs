@@ -46,8 +46,14 @@ impl Window {
 
 #[derive(Clone, Copy)]
 enum WindowGesture {
-    Move { index: usize, offset_x: usize, offset_y: usize },
-    Resize { index: usize },
+    Move {
+        index: usize,
+        offset_x: usize,
+        offset_y: usize,
+    },
+    Resize {
+        index: usize,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -104,13 +110,7 @@ impl Desktop {
         framebuffer.fill_rect(0, 47, width, 1, 0x344357);
         framebuffer.fill_rect(0, 0, 5, height, 0x7595f5);
         framebuffer.draw_text(28, 17, "YVANO OS", 0xe8eef8, 2);
-        framebuffer.draw_text(
-            width.saturating_sub(164),
-            20,
-            "UEFI GOP | PS2",
-            0x9aacc5,
-            1,
-        );
+        framebuffer.draw_text(width.saturating_sub(164), 20, "UEFI GOP | PS2", 0x9aacc5, 1);
 
         framebuffer.draw_text(36, 76, "YOUR WORKSPACE", 0xe8eef8, 2);
         framebuffer.draw_text(36, 101, "A GRAPHITE KERNEL DESKTOP", 0x91a6c4, 1);
@@ -125,9 +125,7 @@ impl Desktop {
                 .windows
                 .iter()
                 .enumerate()
-                .filter(|(index, window)| {
-                    window.open && !window.minimized && !drawn[*index]
-                })
+                .filter(|(index, window)| window.open && !window.minimized && !drawn[*index])
                 .min_by_key(|(_, window)| window.z)
                 .map(|(index, _)| index);
             if let Some(index) = next {
@@ -266,7 +264,13 @@ impl Desktop {
                 framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.2.0", 0xe8eef8, 2);
                 if h >= 340 {
                     framebuffer.draw_text(x + 22, y + 112, "KERNEL", 0x91a6c4, 1);
-                    framebuffer.draw_text(x + 22, y + 132, "RUST NO_STD | x86_64 UEFI", 0xe8eef8, 1);
+                    framebuffer.draw_text(
+                        x + 22,
+                        y + 132,
+                        "RUST NO_STD | x86_64 UEFI",
+                        0xe8eef8,
+                        1,
+                    );
                     framebuffer.draw_text(x + 22, y + 174, "DISPLAY", 0x91a6c4, 1);
                     framebuffer.draw_text(x + 22, y + 194, "UEFI GOP FRAMEBUFFER", 0xe8eef8, 1);
                     framebuffer.draw_text(x + 22, y + 236, "INPUT", 0x91a6c4, 1);
@@ -287,7 +291,13 @@ impl Desktop {
                 framebuffer.draw_text(x + 22, y + 104, "INPUT: PS/2 POLLING", 0xe8eef8, 1);
                 framebuffer.draw_text(x + 22, y + 138, "THEME: GRAPHITE BLUE", 0xe8eef8, 1);
                 if h >= 240 {
-                    framebuffer.draw_text(x + 22, y + 184, "HARDWARE SETTINGS ARE READ-ONLY", 0xd6ad80, 1);
+                    framebuffer.draw_text(
+                        x + 22,
+                        y + 184,
+                        "HARDWARE SETTINGS ARE READ-ONLY",
+                        0xd6ad80,
+                        1,
+                    );
                 }
             }
             App::Terminal => {
@@ -300,12 +310,24 @@ impl Desktop {
                 framebuffer.draw_text(x + 42, y + 128, text, 0xe8eef8, 1);
                 framebuffer.draw_text(x + 22, y + 164, "HELP CLEAR ABOUT STATUS", 0x91a6c4, 1);
                 if h >= 230 {
-                    framebuffer.draw_text(x + 22, y + 190, "NO SHELL OR FILESYSTEM COMMANDS", 0xd6ad80, 1);
+                    framebuffer.draw_text(
+                        x + 22,
+                        y + 190,
+                        "NO SHELL OR FILESYSTEM COMMANDS",
+                        0xd6ad80,
+                        1,
+                    );
                 }
             }
         }
 
-        framebuffer.fill_rect(x + w.saturating_sub(18), y + h.saturating_sub(18), 12, 12, 0x7595f5);
+        framebuffer.fill_rect(
+            x + w.saturating_sub(18),
+            y + h.saturating_sub(18),
+            12,
+            12,
+            0x7595f5,
+        );
     }
 
     fn draw_cursor(&self, framebuffer: &mut Framebuffer) {
@@ -350,23 +372,37 @@ impl Desktop {
                 self.cursor_x = clamp_add(self.cursor_x, dx, self.width.saturating_sub(1));
                 self.cursor_y = clamp_add(self.cursor_y, -dy, self.height.saturating_sub(1));
                 match self.gesture {
-                    Some(WindowGesture::Move { index, offset_x, offset_y }) => {
+                    Some(WindowGesture::Move {
+                        index,
+                        offset_x,
+                        offset_y,
+                    }) => {
                         let window = &mut self.windows[index];
-                        window.x = self.cursor_x.saturating_sub(offset_x)
+                        window.x = self
+                            .cursor_x
+                            .saturating_sub(offset_x)
                             .min(self.width.saturating_sub(window.width));
-                        window.y = self.cursor_y.saturating_sub(offset_y)
+                        window.y = self
+                            .cursor_y
+                            .saturating_sub(offset_y)
                             .min(self.height.saturating_sub(window.height + TASKBAR_HEIGHT));
                     }
                     Some(WindowGesture::Resize { index }) => {
                         let window = &mut self.windows[index];
                         let max_width = self.width.saturating_sub(window.x).max(120);
-                        let max_height = self.height
-                            .saturating_sub(TASKBAR_HEIGHT + window.y).max(120);
+                        let max_height = self
+                            .height
+                            .saturating_sub(TASKBAR_HEIGHT + window.y)
+                            .max(120);
                         let min_width = MIN_WINDOW_WIDTH.min(max_width);
                         let min_height = MIN_WINDOW_HEIGHT.min(max_height);
-                        window.width = self.cursor_x.saturating_sub(window.x)
+                        window.width = self
+                            .cursor_x
+                            .saturating_sub(window.x)
                             .clamp(min_width, max_width);
-                        window.height = self.cursor_y.saturating_sub(window.y)
+                        window.height = self
+                            .cursor_y
+                            .saturating_sub(window.y)
                             .clamp(min_height, max_height);
                     }
                     None => {}
@@ -436,7 +472,8 @@ impl Desktop {
                 if let (Some(app), Some((button_x, button_width))) =
                     (app_for_slot(slot), self.taskbar_button(slot))
                 {
-                    if x >= button_x && x < button_x + button_width
+                    if x >= button_x
+                        && x < button_x + button_width
                         && let Some(index) = self.window_index_for_app(app)
                     {
                         self.windows[index].minimized = false;
@@ -485,9 +522,12 @@ impl Desktop {
             .iter()
             .enumerate()
             .filter(|(_, window)| {
-                window.open && !window.minimized
-                    && x >= window.x && x < window.x + window.width
-                    && y >= window.y && y < window.y + window.height
+                window.open
+                    && !window.minimized
+                    && x >= window.x
+                    && x < window.x + window.width
+                    && y >= window.y
+                    && y < window.y + window.height
             })
             .max_by_key(|(_, window)| window.z)
             .map(|(index, _)| index);
@@ -538,10 +578,18 @@ impl Desktop {
         let Some(index) = self.windows.iter().position(|window| !window.open) else {
             return;
         };
-        let width = self.width.saturating_sub(80).min(820)
-            .max(120).min(self.width.saturating_sub(16).max(120));
-        let height = self.height.saturating_sub(TASKBAR_HEIGHT + 80).min(560)
-            .max(120).min(self.height.saturating_sub(TASKBAR_HEIGHT + 8).max(120));
+        let width = self
+            .width
+            .saturating_sub(80)
+            .min(820)
+            .max(120)
+            .min(self.width.saturating_sub(16).max(120));
+        let height = self
+            .height
+            .saturating_sub(TASKBAR_HEIGHT + 80)
+            .min(560)
+            .max(120)
+            .min(self.height.saturating_sub(TASKBAR_HEIGHT + 8).max(120));
         let x = self.width.saturating_sub(width) / 2;
         let y = self.height.saturating_sub(height + TASKBAR_HEIGHT) / 2;
         self.windows[index] = Window {
@@ -580,14 +628,18 @@ impl Desktop {
 
     fn terminal_is_active(&self) -> bool {
         self.active_window
-            .map(|index| self.windows[index].open
-                && !self.windows[index].minimized
-                && self.windows[index].app == App::Terminal)
+            .map(|index| {
+                self.windows[index].open
+                    && !self.windows[index].minimized
+                    && self.windows[index].app == App::Terminal
+            })
             .unwrap_or(false)
     }
 
     fn window_index_for_app(&self, app: App) -> Option<usize> {
-        self.windows.iter().position(|window| window.open && window.app == app)
+        self.windows
+            .iter()
+            .position(|window| window.open && window.app == app)
     }
 
     fn taskbar_button(&self, slot: usize) -> Option<(usize, usize)> {
@@ -601,8 +653,13 @@ impl Desktop {
     }
 
     fn next_z(&self) -> u32 {
-        self.windows.iter().filter(|window| window.open)
-            .map(|window| window.z).max().unwrap_or(0).saturating_add(1)
+        self.windows
+            .iter()
+            .filter(|window| window.open)
+            .map(|window| window.z)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1)
     }
 
     fn raise_window(&mut self, index: usize) {
@@ -613,7 +670,10 @@ impl Desktop {
     }
 
     fn refresh_active_window(&mut self) {
-        self.active_window = self.windows.iter().enumerate()
+        self.active_window = self
+            .windows
+            .iter()
+            .enumerate()
             .filter(|(_, window)| window.open && !window.minimized)
             .max_by_key(|(_, window)| window.z)
             .map(|(index, _)| index);

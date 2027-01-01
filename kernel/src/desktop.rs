@@ -1106,7 +1106,7 @@ impl Desktop {
                                     }
                                 }
                                 1 => {
-                                    if let Some(copy) = self.ramfs.copy_file(entry) {
+                                    if let Some(copy) = self.ramfs.copy_entry(entry) {
                                         self.selected_entry = Some(copy);
                                         self.file_operations =
                                             self.file_operations.saturating_add(1);

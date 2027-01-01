@@ -3,6 +3,8 @@
 //! The framebuffer address and mode are captured from UEFI GOP before
 //! ExitBootServices. No UEFI protocol is called by this module.
 
+use crate::font;
+
 #[derive(Clone, Copy)]
 pub(super) enum PixelOrder {
     Rgb,

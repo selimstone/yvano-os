@@ -29,6 +29,11 @@ struct Window {
     z: u32,
     open: bool,
     minimized: bool,
+    maximized: bool,
+    restore_x: usize,
+    restore_y: usize,
+    restore_width: usize,
+    restore_height: usize,
 }
 
 impl Window {
@@ -41,6 +46,11 @@ impl Window {
         z: 0,
         open: false,
         minimized: false,
+        maximized: false,
+        restore_x: 0,
+        restore_y: 0,
+        restore_width: 0,
+        restore_height: 0,
     };
 }
 
@@ -66,6 +76,7 @@ pub(super) struct DesktopSnapshot {
     pub(super) cursor: (usize, usize),
     pub(super) top_window_position: Option<(usize, usize)>,
     pub(super) top_window_size: Option<(usize, usize)>,
+    pub(super) top_window_maximized: Option<bool>,
 }
 
 pub(super) struct Desktop {
@@ -357,6 +368,7 @@ impl Desktop {
             cursor: (self.cursor_x, self.cursor_y),
             top_window_position: top.map(|window| (window.x, window.y)),
             top_window_size: top.map(|window| (window.width, window.height)),
+            top_window_maximized: top.map(|window| window.maximized),
         }
     }
 
@@ -586,7 +598,29 @@ impl Desktop {
                 self.refresh_active_window();
                 return;
             }
-            if local_y < WINDOW_HEADER && local_x >= window.width.saturating_sub(66) {
+            if local_y < WINDOW_HEADER && local_x >= window.width.saturating_sub(68) {
+                let current = self.windows[index];
+                if current.maximized {
+                    self.windows[index].x = current.restore_x;
+                    self.windows[index].y = current.restore_y;
+                    self.windows[index].width = current.restore_width;
+                    self.windows[index].height = current.restore_height;
+                    self.windows[index].maximized = false;
+                } else {
+                    self.windows[index].restore_x = current.x;
+                    self.windows[index].restore_y = current.y;
+                    self.windows[index].restore_width = current.width;
+                    self.windows[index].restore_height = current.height;
+                    self.windows[index].x = 16;
+                    self.windows[index].y = 44;
+                    self.windows[index].width = self.width.saturating_sub(32);
+                    self.windows[index].height = self.height.saturating_sub(TASKBAR_HEIGHT + 52);
+                    self.windows[index].maximized = true;
+                }
+                self.gesture = None;
+                return;
+            }
+            if local_y < WINDOW_HEADER && local_x >= window.width.saturating_sub(102) {
                 self.windows[index].minimized = true;
                 self.gesture = None;
                 self.refresh_active_window();
@@ -643,6 +677,11 @@ impl Desktop {
             z: self.next_z(),
             open: true,
             minimized: false,
+            maximized: false,
+            restore_x: x,
+            restore_y: y,
+            restore_width: width,
+            restore_height: height,
         };
         self.active_window = Some(index);
     }

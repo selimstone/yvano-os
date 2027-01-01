@@ -234,6 +234,15 @@ def main() -> int:
         # Capture the actual GOP desktop frame before interacting with it.
         qmp.screendump(screenshot_dir / "01-desktop.png")
 
+        # Open the real notification center from the tray bell.
+        move_to(width - 30, height - 37)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop notification panel open: PASS")
+        qmp.screendump(screenshot_dir / "07-notifications.png")
+        move_to(width - 360, 160)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop notification panel close: PASS")
+
         # Verify the right-click desktop context menu.
         move_to(width - 150, 168)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "right"}}])

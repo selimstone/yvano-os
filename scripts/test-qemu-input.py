@@ -361,12 +361,12 @@ def main() -> int:
         move_to(*drag_start)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
         time.sleep(0.12)
-        move_to(drag_start[0] + 50, drag_start[1] - 30)
+        move_to(drag_start[0] + 10, drag_start[1] - 30)
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
         time.sleep(0.2)
         wait_for_log(log_path, "Desktop window drag action: PASS")
 
-        moved_x = window_x + 50
+        moved_x = window_x + 10
         moved_y = window_y - 30
 
         # Focus Terminal's text field and send real emulated key transitions.

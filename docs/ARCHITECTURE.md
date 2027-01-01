@@ -1,33 +1,32 @@
 # YVANO OS Mimarisi
 
-## Mevcut açılış zinciri
+## Açılış zinciri
 
 1. UEFI firmware, `EFI/BOOT/BOOTX64.EFI` dosyasını başlatır.
-2. Rust UEFI bootloader, aynı EFI bölümünden `EFI/BOOT/YVANO.EFI` kernel imajını okur.
-3. Bootloader, kernel'i UEFI `LoadImage` / `StartImage` servisleriyle başlatır.
-4. Kernel GOP framebuffer bilgisini Boot Services açıkken alır.
-5. Kernel `ExitBootServices` çağırır ve kendi GDT/IDT tablolarını yükler.
-6. Kernel, son UEFI bellek haritasındaki conventional memory bölgelerinden sınırlı 4 KiB fiziksel frame allocator oluşturur.
-7. GOP framebuffer masaüstü çizimi ve polled PS/2 uyumlu giriş döngüsü devam eder.
+2. Rust UEFI bootloader, aynı EFI medyadaki `EFI/BOOT/YVANO.EFI` kernel imajını okur ve UEFI image services üzerinden başlatır.
+3. Kernel GOP framebuffer modunu ve adresini alır; Inter Variable TTF dosyasını `fontdue` ile parse edip ASCII ve Türkçe glif önbelleğini Boot Services kapanmadan hazırlar.
+4. Kernel CMOS RTC ilk örneğini okur ve `ExitBootServices` çağırır.
+5. Kernel GDT/fail-safe IDT kurar, son UEFI bellek haritasından sınırlı fiziksel frame allocator oluşturur.
+6. Masaüstü döngüsü GOP framebuffer'a çizer ve i8042/PS/2 olaylarını polling ile işler.
 
-## Bellek başlangıç katmanı
+## Bellek sınırları
 
-Fiziksel frame allocator; toplam frame, kullanılabilir frame, tahsis edilmiş frame ve tutulan conventional memory bölge sayılarını raporlar. Açılış öz denetimi iki frame'in hizalı ve farklı olduğunu ve sayaçların tutarlı kaldığını doğrular.
+Fiziksel frame allocator 4 KiB conventional memory adresleri döndürür. Henüz page-table kurmaz, sanal adres alanı oluşturmaz veya heap sunmaz. Masaüstü, font atlası, bildirimler ve RAMFS sabit kapasiteli statik bellek kullanır. Inter font rasterizasyonu UEFI Boot Services açıkken tamamlanır; sonrasında framebuffer yalnızca hazır coverage atlasını okur.
 
-Bu allocator fiziksel adres döndürür; henüz page table oluşturmaz, adres eşlemez, frame içeriğine erişmez veya serbest bırakma yapmaz. Bu yüzden sanal bellek ve heap mevcut değildir.
+## Masaüstü ve depolama
 
-## UEFI / ELF geçiş planı
+- Grafik: GOP RGB/BGR framebuffer, yuvarlatılmış dikdörtgenler ve alpha-blended Inter glyph çizimi.
+- Saat: CMOS RTC polling; QEMU betikleri `base=localtime` kullanır.
+- Girdi: i8042 PS/2 polling ve Türkçe Q karakter eşlemesi; USB HID/I2C HID yoktur.
+- Bildirimler: sabit kapasiteli kernel bildirim merkezi.
+- Dosyalar: 32 girişli RAMFS; klasör/dosya CRUD, kopyalama, silme ve önizleme vardır ancak kalıcı değildir.
+- Sistem tepsisi: Wi-Fi/ses/pil ikonları görseldir; gerçek sürücü/telemetri yoktur.
+- Kesme altyapısı: fail-safe IDT vardır, maskable IRQ'lar kapalıdır; timer, APIC ve scheduler yoktur.
 
-Kernel halen UEFI PE/COFF imajıdır. Bağımsız ELF kernel'e geçiş, mevcut UEFI açılış zinciri korunarak ayrı bir yükleyici kilometre taşı olarak uygulanacaktır. Paylaşılan `yvano-boot-info` crate'i sürümlü ABI taslağıdır; şu anda aktif boot handoff olarak kullanılmamaktadır.
+## Açık kalan çekirdek işleri
 
-## Donanım ve masaüstü
-
-- Ekran: GOP framebuffer doğrudan yazımı.
-- Girdi: i8042 PS/2 polling; USB HID değildir.
-- CPU tabloları: ring-0 GDT ve fail-safe IDT; maskable IRQ'lar kapalıdır.
-- Depolama, PCI keşfi, xHCI/USB HID, ağ ve kullanıcı alanı: henüz uygulanmamıştır.
-- Masaüstü: görev çubuğu, Başlat menüsü, Sistem Bilgisi, Ayarlar ve Terminal; pencere taşıma, boyutlandırma, küçültme/geri getirme ve kapatma QEMU QMP testleriyle doğrulanmıştır.
+Sanal bellek, heap, exception handling, APIC/IRQ, PCI keşfi, xHCI/USB HID, block-device sürücüsü, GPT/MBR ve kalıcı FAT32 dosya sistemi uygulanmamıştır. Kernel hâlâ UEFI PE/COFF imajıdır; ELF yükleme ayrı kilometre taşıdır.
 
 ## Test kapsamı
 
-CI, 512 MiB ve 1024 MiB QEMU/OVMF açılışlarını, 1280x720 hedefini ve PS/2 emülasyonu üzerinden masaüstü etkileşimlerini doğrular. Bu testler gerçek fiziksel donanım desteğini kanıtlamaz.
+CI; rustfmt, Clippy, UEFI derleme, Windows PowerShell derlemesi, 512/1024 MB QEMU + OVMF açılışı, 1280×720 görüntü ve QMP üzerinden emüle PS/2 etkileşimlerini sınar. Testler gerçek Acer donanımı veya kalıcı disk desteğini kanıtlamaz.

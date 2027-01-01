@@ -55,10 +55,10 @@ pub(super) fn initialize() -> bool {
         unsafe { (*ascents)[size_index] = ascent.clamp(0, u8::MAX as i16) as u8; }
 
         for byte in ASCII_FIRST..=126 {
-            if !cache_glyph(&font, byte as char, px, ascent, atlas, &mut index) { return false; }
+            if !cache_glyph(&font, byte as char, px, atlas, &mut index) { return false; }
         }
         for character in TURKISH {
-            if !cache_glyph(&font, character, px, ascent, atlas, &mut index) { return false; }
+            if !cache_glyph(&font, character, px, atlas, &mut index) { return false; }
         }
     }
 
@@ -68,7 +68,7 @@ pub(super) fn initialize() -> bool {
 }
 
 fn cache_glyph(
-    font: &Font, character: char, px: f32, ascent: i16,
+    font: &Font, character: char, px: f32,
     atlas: *mut CachedGlyph, index: &mut usize,
 ) -> bool {
     if *index >= GLYPH_COUNT { return false; }

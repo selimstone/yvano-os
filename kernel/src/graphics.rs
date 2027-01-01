@@ -134,9 +134,7 @@ impl Framebuffer {
             let Some(start_offset) = row_offset.checked_add(pixel_offset) else {
                 continue;
             };
-            let Some(end_offset) = row_offset
-                .checked_add(x_end.saturating_mul(4))
-            else {
+            let Some(end_offset) = row_offset.checked_add(x_end.saturating_mul(4)) else {
                 continue;
             };
             if end_offset > self.size || start_offset >= end_offset {
@@ -178,7 +176,6 @@ impl Framebuffer {
             }
         }
     }
-
 
 }
 

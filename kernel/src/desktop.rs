@@ -471,16 +471,14 @@ impl Desktop {
             for slot in 0..MAX_WINDOWS {
                 if let (Some(app), Some((button_x, button_width))) =
                     (app_for_slot(slot), self.taskbar_button(slot))
+                    && x >= button_x
+                    && x < button_x + button_width
+                    && let Some(index) = self.window_index_for_app(app)
                 {
-                    if x >= button_x
-                        && x < button_x + button_width
-                        && let Some(index) = self.window_index_for_app(app)
-                    {
-                        self.windows[index].minimized = false;
-                        self.raise_window(index);
-                        self.menu_open = false;
-                        return;
-                    }
+                    self.windows[index].minimized = false;
+                    self.raise_window(index);
+                    self.menu_open = false;
+                    return;
                 }
             }
         }
@@ -509,7 +507,7 @@ impl Desktop {
         for slot in 0..MAX_WINDOWS {
             let step = self.height.saturating_sub(190).clamp(64, 98);
             let card_y = 110 + slot * step;
-            if x >= 32 && x < 270 && y >= card_y && y < card_y + 64 {
+            if (32..270).contains(&x) && (card_y..card_y + 64).contains(&y) {
                 if let Some(app) = app_for_slot(slot) {
                     self.open_app(app);
                 }
@@ -581,14 +579,12 @@ impl Desktop {
         let width = self
             .width
             .saturating_sub(80)
-            .min(820)
-            .max(120)
+            .clamp(120, 820)
             .min(self.width.saturating_sub(16).max(120));
         let height = self
             .height
             .saturating_sub(TASKBAR_HEIGHT + 80)
-            .min(560)
-            .max(120)
+            .clamp(120, 560)
             .min(self.height.saturating_sub(TASKBAR_HEIGHT + 8).max(120));
         let x = self.width.saturating_sub(width) / 2;
         let y = self.height.saturating_sub(height + TASKBAR_HEIGHT) / 2;

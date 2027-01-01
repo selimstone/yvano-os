@@ -15,7 +15,7 @@ Bu dal henüz tamamlanmış, genel kullanıma hazır bir işletim sistemi değil
 
 - **Inter fontu:** Çizim altyapısı hâlâ 5×7 bitmap glif kullanır. Türkçe glif desteği Inter rasterizasyonu değildir. Inter TTF dosyası, OFL lisans bildirimi ve anti-aliased rasterizer entegrasyonu bu dalda henüz yoktur.
 - **Saat/tarih:** Çalışan RTC veya timer tabanlı saat kaynağı masaüstüne bağlanmamıştır. Ekranda gerçek zamanlı saat/tarih gösterimi yoktur.
-- **Sağ tık:** Mevcut masaüstü sağ tık menüsü yalnızca Yenile, Sistem Bilgisi ve Ayarlar işlemlerini sunar. Dock, pencere, dosya ve dosya yöneticisi için ayrı bağlama duyarlı menüler tamamlanmamıştır.
+- **Sağ tık:** Masaüstünde Yenile, Sistem Bilgisi ve Ayarlar; dock üzerinde Aç/Küçült/Kapat; pencerelerde Öne getir/Küçült/Büyüt-geri yükle/Kapat menüleri vardır. Dosya ve Dosya Yöneticisi bağlam menüleri yoktur.
 - **Dosya işlemleri:** Kernel dosya sistemi ve Dosya Yöneticisi içermediği için klasör oluşturma, dosya açma, yeniden adlandırma, silme, kopyalama, kesme ve özellikler işlemleri uygulanmamıştır.
 - **Bildirim alanı:** Bildirim servisi ve sistem tepsisi henüz bulunmaz.
 - **Görsel kalite:** GOP framebuffer çizimi doğrudan CPU piksel yazımıdır. Anti-aliasing, gerçek Inter glif rasterizasyonu, compositor, GPU hızlandırma veya ölçekleme eklenmemiştir.

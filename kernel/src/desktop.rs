@@ -765,11 +765,14 @@ impl Desktop {
     }
 
     fn window_damage(window: WindowSnapshot) -> DamageRect {
+        // The body starts at (x, y); its shadow extends exactly 7 px right
+        // and 8 px down. Keep the damage bounds tight so one-pixel overlaps
+        // cannot preserve a stale edge from the previous window position.
         DamageRect {
             x: window.x,
             y: window.y,
-            width: window.width.saturating_add(8),
-            height: window.height.saturating_add(9),
+            width: window.width.saturating_add(7),
+            height: window.height.saturating_add(8),
         }
     }
 

@@ -9,6 +9,14 @@ pub(super) enum PixelOrder {
     Bgr,
 }
 
+#[derive(Clone, Copy)]
+struct ClipRect {
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+}
+
 pub(super) struct Framebuffer {
     base: *mut u8,
     size: usize,
@@ -16,6 +24,7 @@ pub(super) struct Framebuffer {
     height: usize,
     stride: usize,
     order: PixelOrder,
+    clip: Option<ClipRect>,
 }
 
 impl Framebuffer {
@@ -46,11 +55,28 @@ impl Framebuffer {
             height,
             stride,
             order,
+            clip: None,
         })
     }
 
     pub(super) fn dimensions(&self) -> (usize, usize) {
         (self.width, self.height)
+    }
+
+    /// Restrict subsequent rectangle and text drawing to a screen-space region.
+    pub(super) fn set_clip(&mut self, x: usize, y: usize, width: usize, height: usize) {
+        let left = x.min(self.width);
+        let top = y.min(self.height);
+        self.clip = Some(ClipRect {
+            left,
+            top,
+            right: x.saturating_add(width).min(self.width),
+            bottom: y.saturating_add(height).min(self.height),
+        });
+    }
+
+    pub(super) fn clear_clip(&mut self) {
+        self.clip = None;
     }
 
     pub(super) fn fill_rect(
@@ -63,8 +89,16 @@ impl Framebuffer {
     ) {
         let x_end = x.saturating_add(width).min(self.width);
         let y_end = y.saturating_add(height).min(self.height);
-        let x_start = x.min(self.width);
-        let y_start = y.min(self.height);
+        let mut x_start = x.min(self.width);
+        let mut y_start = y.min(self.height);
+        let mut x_end = x_end;
+        let mut y_end = y_end;
+        if let Some(clip) = self.clip {
+            x_start = x_start.max(clip.left);
+            y_start = y_start.max(clip.top);
+            x_end = x_end.min(clip.right);
+            y_end = y_end.min(clip.bottom);
+        }
 
         for py in y_start..y_end {
             for px in x_start..x_end {

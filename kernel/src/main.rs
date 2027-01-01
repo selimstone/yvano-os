@@ -11,6 +11,7 @@ mod input;
 mod interrupts;
 mod memory;
 mod notifications;
+mod ramfs;
 mod rtc;
 
 use desktop::Desktop;

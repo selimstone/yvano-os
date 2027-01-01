@@ -1,6 +1,8 @@
 /target/
 /build/
 /dist/
+/esp/
+/firmware/
 *.efi
 *.elf
 *.bin

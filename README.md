@@ -17,9 +17,11 @@
 
 ## 0.2.0 geliştirme dalı
 
-`mvp/0.2.0` dalında GOP framebuffer temeli eklenmektedir. Kernel, UEFI GOP modunu ve framebuffer adresini Boot Services kapanmadan önce alır; ExitBootServices sonrasında UEFI protokollerine başvurmadan doğrudan framebuffer'a grafik doğrulama ekranı çizer.
+`mvp/0.2.0` dalı GOP framebuffer üzerinde erken bir masaüstü prototipi ve QEMU için i8042/PS/2 polling girdi yolu içerir. Çizim katmanı masaüstü arka planını, görev çubuğunu, Başlat menüsünü, Sistem Bilgisi/Ayarlar/Terminal pencerelerini çizebilir. Pencere yöneticisi pencereleri öne alabilir, başlık çubuğundan taşıyabilir ve kapatabilir. Terminal geçici RAM tamponuna metin alır.
 
-Bu aşama **etkileşimli masaüstü değildir**. Fare, klavye, pencere yöneticisi, USB sürücüleri ve kalıcı dosya sistemi henüz tamamlanmış değildir. Gerçek test ve CI sonuçları alınmadan bu özellikler destekleniyor olarak sunulmayacaktır.
+**Doğrulama durumu:** CI; rustfmt, Clippy, UEFI derlemesi, Windows PowerShell build'i ve QEMU/OVMF kernel açılışını doğrulamıştır. QEMU logunda PS/2 klavye/fare aygıtlarından başlatma ACK'i alınmıştır. Ancak bu CI çalışması fare hareketi, tıklama, sürükleme veya metin yazma testini otomatik olarak yapmamıştır; bu etkileşimlerin yerel QEMU'da elle doğrulanması gerekir.
+
+Bu prototip henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları kapalıdır; girdi kesmelerle değil polling ile okunur. PS/2 yolu QEMU uyumluluğu içindir; USB xHCI/HID ve Acer dahili klavye/touchpad desteği yoktur. Türkçe Q yerleşimi yerine geçici US karakter eşlemesi bulunur. Sanal bellek, heap, timer, çift tamponlama, pencere boyutlandırma/minimize, saat ve kalıcı dosya sistemi de henüz tamamlanmamıştır. Dosya yöneticisi ve metin editörü bu nedenle sunulmaz.
 
 - [GOP Grafik Katmanı](docs/GRAPHICS.md)
 - [Donanım sürücüsü durumu](docs/DRIVERS.md)

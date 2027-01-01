@@ -7,8 +7,12 @@
 - GOP protokolü ExitBootServices öncesinde bırakılır; sonrasında UEFI protokol çağrısı yapılmaz.
 - Sınır kontrollü piksel ve dikdörtgen çizimi eklendi.
 - Temel 5x7 bitmap metin çizimi eklendi.
-- Kernel'den doğrudan framebuffer'a statik grafik doğrulama ekranı çizilir.
-- Bu ara aşama etkileşimli masaüstü, native USB HID, pencere yöneticisi veya kalıcı dosya sistemi içermez.
+- GOP framebuffer üzerinde erken masaüstü prototipi, görev çubuğu, Başlat menüsü, Sistem Bilgisi, Ayarlar ve Terminal pencereleri eklendi.
+- i8042 PS/2 polling yolu ve sabit kapasiteli tek-üreticili olay kuyruğu eklendi; bu USB HID veya gerçek IRQ desteği değildir.
+- Erken pencere yöneticisi pencereyi öne alma, başlık çubuğundan taşıma ve kapatma davranışlarını uygular.
+- Terminal metni geçici RAM tamponundadır; kalıcı dosya erişimi yoktur.
+- CI; biçim, Clippy, Windows/Linux UEFI build ve QEMU/OVMF açılışını doğrular. QEMU fare/klavye etkileşimi ve fiziksel Acer donanımı henüz manuel doğrulama bekler.
+- Sanal bellek, heap, IRQ/timer, USB HID, Türkçe Q, pencere minimize/boyutlandırma, double-buffer ve kalıcı FAT32 henüz uygulanmamıştır.
 
 ## [0.1.0] — ilk UEFI MVP
 

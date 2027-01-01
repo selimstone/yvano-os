@@ -11,17 +11,21 @@ Kararlı temel, x86-64 için iki imajlı UEFI açılış zinciridir:
 
 İlk aşamada kernel de UEFI PE/COFF imajı olarak paketlenmiştir. Bu, özel ELF yükleyici geliştirilene kadar kullanılan geçici bir bootstrap sadeleştirmesidir.
 
-## 0.2.0 — GOP grafik temeli
+## 0.2.0 — GOP ve erken masaüstü prototipi
 
-`mvp/0.2.0` geliştirme dalı ilk GOP framebuffer yolunu ekler:
+`mvp/0.2.0` dalındaki kernel:
 
 1. Kernel, Boot Services açıkken `GraphicsOutput` protokolünü bulur ve açar.
 2. Framebuffer başlangıç adresi, byte uzunluğu, çözünürlük, scanline stride ve RGB/BGR piksel sırası alınır.
 3. UEFI protokol tanıtıcısı `ExitBootServices` çağrısından önce kapatılır.
-4. Devirden sonra grafik modülü UEFI protokollerini çağırmadan framebuffer belleğine volatile byte yazımları yapar.
-5. Basit bitmap font ve sınır kontrollü dikdörtgen/piksel çizimi statik grafik doğrulama ekranı oluşturur.
+4. Devirden sonra grafik modülü UEFI protokollerini çağırmadan framebuffer belleğine doğrudan yazım yapar.
+5. Bitmap font, piksel ve dikdörtgen çizim primitive'leriyle masaüstü, görev çubuğu, Başlat menüsü ve pencere yüzeyleri çizilir.
+6. i8042 PS/2 uyumlu klavye/fare aygıtları polling ile okunur; çözümlenen hareket, buton ve tuş olayları sabit kapasiteli tek-üreticili kernel kuyruğundan masaüstüne aktarılır.
+7. Erken pencere yöneticisi odak/öne alma, başlık çubuğundan taşıma ve kapatma işlemlerini uygular. Terminal girişi yalnızca geçici RAM tamponunda tutulur.
 
-Framebuffer, genel amaçlı RAM değil aygıt belleğidir. Kernel henüz kendi page table'larını veya PCI/GPU sürücüsünü kurmaz. Bu nedenle doğrudan erişim, firmware'in bıraktığı modun ve bellek eşlemesinin korunmasına bağlıdır. Bitmask ve BltOnly piksel biçimleri desteklenmez.
+QEMU/OVMF CI, kernel'in bu masaüstü döngüsüne ulaştığını ve PS/2 klavye/fare komutlarının ACK aldığını doğrular. Bu henüz gerçek etkileşim testi değildir; yerel QEMU'da fare tıklama, sürükleme ve terminale yazma elle doğrulanmalıdır.
+
+Framebuffer, genel amaçlı RAM değil aygıt belleğidir. Kernel henüz kendi page table'larını veya PCI/GPU sürücüsünü kurmaz. Bu nedenle doğrudan erişim firmware'in bıraktığı modun ve bellek eşlemesinin korunmasına bağlıdır. Bitmask ve BltOnly piksel biçimleri desteklenmez.
 
 ## GDT ve IDT
 
@@ -40,13 +44,15 @@ Bu ilk allocator fiziksel adresleri döndürür; henüz sanal eşleme yapmaz ve 
 - Dil: Rust, `no_std`
 - Boot yolu: çıkarılabilir medya fallback yolu `EFI/BOOT/BOOTX64.EFI`
 - Kernel imajı: bootstrap aşamasında `EFI/BOOT/YVANO.EFI` (UEFI PE/COFF)
-- Grafik: 0.2.0 geliştirme dalında GOP framebuffer doğrudan erişimi
+- Grafik: GOP framebuffer ve erken masaüstü çizimi
+- Girdi: i8042 PS/2 polling (QEMU uyumluluk yolu; USB HID değil)
+- Pencere sistemi: erken aç/fokus/taşı/kapat prototipi (boyutlandırma/minimize yok)
 - Tanılama: COM1 seri port
 - Emülatör: QEMU + OVMF
 
 ## Henüz uygulanmayan sistemler
 
-Özel ELF yükleyici, GDT/IDT kurulumu, CPU exception handler'ları, sanal bellek ve kernel heap'i, interrupt controller, scheduler, native USB/xHCI/HID sürücüleri, pencere yöneticisi, kalıcı depolama sürücüleri, FAT32, kullanıcı alanı ve etkileşimli masaüstü henüz yoktur.
+Özel ELF yükleyici, kendi sanal bellek/page table kurulumu, kernel heap'i, CPU exception handler'ları, gerçek IRQ/PIC/APIC ve timer yönetimi, scheduler, PCI keşfi, native USB/xHCI/HID sürücüleri, double-buffer ve bölgesel redraw, pencere boyutlandırma/minimize, Türkçe Q klavye eşlemesi, kalıcı depolama sürücüleri, FAT32, kullanıcı alanı ve fiziksel Acer testi henüz yoktur.
 
 Firmware giriş veya dosya sistemi protokolleri native kernel sürücüsü olarak tanımlanmayacaktır.
 
@@ -56,6 +62,7 @@ Firmware giriş veya dosya sistemi protokolleri native kernel sürücüsü olara
 2. GDT, IDT ve CPU exception handler'ları.
 3. Fiziksel frame allocator'ı sanal bellek ve kernel heap ile birleştirme.
 4. Native PCI ve xHCI keşfi.
-5. USB HID klavye ve fare.
-6. Depolama taşıma katmanı ve FAT32 okuma/yazma.
-7. Etkileşimli pencere yöneticisi ve masaüstü uygulamaları.
+5. Gerçek interrupt/PS2 IRQ ve timer altyapısı; ardından PCI keşfi.
+6. xHCI ve USB HID klavye/fare.
+7. Double-buffer grafik yüzeyi ve eksiksiz pencere yöneticisi.
+8. Depolama taşıma katmanı ve FAT32 okuma/yazma.

@@ -23,7 +23,7 @@ A milestone is complete only when its exit criterion is tested and documented. A
 - [x] Release the GOP protocol handle before firmware handoff
 - [x] Add bounded pixel and rectangle drawing
 - [x] Add a minimal bitmap text renderer
-- [x] Draw a static graphics milestone screen after ExitBootServices
+- [x] Use framebuffer primitives for the post-ExitBootServices desktop rendering prototype
 - [ ] Verify framebuffer output in QEMU/OVMF CI
 - [ ] Verify framebuffer output in local Windows QEMU
 - [ ] Verify framebuffer output on physical Acer hardware

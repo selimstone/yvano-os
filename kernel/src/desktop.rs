@@ -7,7 +7,7 @@ use crate::graphics::Framebuffer;
 use crate::input::InputEvent;
 use crate::notifications::NotificationCenter;
 
-const TASKBAR_HEIGHT: usize = 56;
+const TASKBAR_HEIGHT: usize = 74;
 const MAX_WINDOWS: usize = 3;
 const WINDOW_HEADER: usize = 42;
 const MIN_WINDOW_WIDTH: usize = 240;

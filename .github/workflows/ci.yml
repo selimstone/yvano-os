@@ -64,7 +64,11 @@ jobs:
           set +e
           timeout 20s qemu-system-x86_64 \
             -machine q35 \
+            -accel tcg \
+            -smp 1 \
             -m 512M \
+            -vga none \
+            -device VGA,edid=on,xres=1280,yres=720 \
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file=build/OVMF_VARS.fd \
             -device qemu-xhci,id=xhci \
@@ -153,7 +157,11 @@ jobs:
 
           qemu-system-x86_64 \
             -machine q35 \
+            -accel tcg \
+            -smp 1 \
             -m 512M \
+            -vga none \
+            -device VGA,edid=on,xres=1280,yres=720 \
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file=build/OVMF_INPUT_VARS.fd \
             -device qemu-xhci,id=xhci \

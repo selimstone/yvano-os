@@ -5,6 +5,7 @@
 //! firmware-provided framebuffer and a polled legacy PS/2 compatibility path.
 
 mod desktop;
+mod font;
 mod graphics;
 mod input;
 mod interrupts;
@@ -24,6 +25,9 @@ use uefi::{
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
 
+    // Build the static font cache while firmware allocation is available.
+    let inter_ready = font::initialize();
+
     let mut framebuffer = capture_framebuffer();
     uefi::println!("");
     uefi::println!("YVANO OS");
@@ -41,6 +45,7 @@ fn main() -> Status {
     let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
+    serial_write(if inter_ready { b"Inter font atlas: READY\\r\\n" } else { b"Inter font atlas: UNAVAILABLE\\r\\n" });
     serial_write(b"Installing GDT and fail-safe IDT...\r\n");
     unsafe { interrupts::initialize() };
     serial_write(b"GDT/IDT initialization: PASS (IRQs remain disabled)\r\n");

@@ -13,6 +13,7 @@ bench = false
 
 [dependencies]
 uefi = { version = "0.42", features = ["alloc", "global_allocator", "logger", "panic_handler"] }
+fontdue = { version = "0.9.5", default-features = false, features = ["hashbrown"] }
 
 [lints]
 workspace = true

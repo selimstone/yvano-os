@@ -81,21 +81,71 @@ impl Framebuffer {
         color: u32,
         scale: usize,
     ) {
-        let scale = scale.max(1);
+        let size_index = usize::from(scale >= 2);
+        let ascent = font::ascent(size_index) as isize;
         for character in text.chars() {
-            let glyph = glyph_for(character.to_uppercase().next().unwrap_or(character));
-            for (row, bits) in glyph.iter().enumerate() {
-                for column in 0..5 {
-                    if bits & (1 << (4 - column)) != 0 {
-                        self.fill_rect(x + column * scale, y + row * scale, scale, scale, color);
+            if let Some(glyph) = font::glyph(character, size_index) {
+                let origin_x = x as isize + isize::from(glyph.offset_x);
+                let origin_y = y as isize + ascent + isize::from(glyph.offset_y);
+                for row in 0..usize::from(glyph.height) {
+                    for column in 0..usize::from(glyph.width) {
+                        let coverage = glyph.coverage[row * font::GLYPH_STRIDE + column];
+                        if coverage == 0 { continue; }
+                        let pixel_x = origin_x + column as isize;
+                        let pixel_y = origin_y + row as isize;
+                        if pixel_x >= 0 && pixel_y >= 0 {
+                            self.draw_pixel_alpha(pixel_x as usize, pixel_y as usize, color, coverage);
+                        }
                     }
                 }
+                x = x.saturating_add(usize::from(glyph.advance));
+            } else {
+                let fallback = glyph_for(character.to_uppercase().next().unwrap_or(character));
+                let fallback_scale = scale.max(1);
+                for (row, bits) in fallback.iter().enumerate() {
+                    for column in 0..5 {
+                        if bits & (1 << (4 - column)) != 0 {
+                            self.fill_rect(x + column * fallback_scale, y + row * fallback_scale,
+                                fallback_scale, fallback_scale, color);
+                        }
+                    }
+                }
+                x = x.saturating_add(6 * fallback_scale);
             }
-            x = x.saturating_add(6 * scale);
-            if x >= self.width {
-                break;
-            }
+            if x >= self.width { break; }
         }
+    }
+
+    fn draw_pixel_alpha(&mut self, x: usize, y: usize, color: u32, alpha: u8) {
+        if alpha == 0 || x >= self.width || y >= self.height { return; }
+        if alpha == u8::MAX { self.draw_pixel(x, y, color); return; }
+
+        let Some(offset) = y.checked_mul(self.stride)
+            .and_then(|row| row.checked_add(x))
+            .and_then(|pixel| pixel.checked_mul(4)) else { return; };
+        if offset.saturating_add(4) > self.size { return; }
+
+        // SAFETY: The constructor validates the framebuffer range and the
+        // computed pixel offset is checked against that range.
+        let (first, green, third) = unsafe {
+            (self.base.add(offset).read_volatile(),
+             self.base.add(offset + 1).read_volatile(),
+             self.base.add(offset + 2).read_volatile())
+        };
+        let (background_red, background_blue) = match self.order {
+            PixelOrder::Rgb => (first, third),
+            PixelOrder::Bgr => (third, first),
+        };
+        let inverse = 255u16 - u16::from(alpha);
+        let blend = |foreground: u8, background: u8| {
+            ((u16::from(foreground) * u16::from(alpha)
+                + u16::from(background) * inverse + 127) / 255) as u8
+        };
+        let red = blend(((color >> 16) & 0xff) as u8, background_red);
+        let green = blend(((color >> 8) & 0xff) as u8, green);
+        let blue = blend((color & 0xff) as u8, background_blue);
+        self.draw_pixel(x, y,
+            (u32::from(red) << 16) | (u32::from(green) << 8) | u32::from(blue));
     }
 
     fn draw_pixel(&mut self, x: usize, y: usize, color: u32) {

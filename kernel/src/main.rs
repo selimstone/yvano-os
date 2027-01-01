@@ -139,17 +139,17 @@ fn main() -> Status {
             // Serial output is intentionally one-shot: logging every PS/2 packet
             // would itself stall the guest while the pointer is moving.
             if before.cursor != after.cursor && !mouse_motion_reported {
-                serial_write(b"PS/2 mouse motion event: PASS\\r\\n");
+                serial_write(b"PS/2 mouse motion event: PASS\r\n");
                 mouse_motion_reported = true;
             }
             if !before.start_menu_open && after.start_menu_open {
-                serial_write(b"Desktop Start menu click: PASS\\r\\n");
+                serial_write(b"Desktop Start menu click: PASS\r\n");
             }
             if after.open_windows > before.open_windows {
-                serial_write(b"Desktop window open action: PASS\\r\\n");
+                serial_write(b"Desktop window open action: PASS\r\n");
             }
             if after.open_windows < before.open_windows {
-                serial_write(b"Desktop window close action: PASS\\r\\n");
+                serial_write(b"Desktop window close action: PASS\r\n");
             }
             if before.open_windows == after.open_windows
                 && after.open_windows > 0
@@ -157,25 +157,25 @@ fn main() -> Status {
                 && after.top_window_position.is_some()
                 && before.top_window_position != after.top_window_position
             {
-                serial_write(b"Desktop window drag action: PASS\\r\\n");
+                serial_write(b"Desktop window drag action: PASS\r\n");
             }
             if after.terminal_len > before.terminal_len {
-                serial_write(b"Terminal keyboard text input: PASS\\r\\n");
+                serial_write(b"Terminal keyboard text input: PASS\r\n");
             }
             if after.terminal_commands > before.terminal_commands {
-                serial_write(b"Terminal command execution: PASS\\r\\n");
+                serial_write(b"Terminal command execution: PASS\r\n");
             }
             if after.minimized_windows > before.minimized_windows {
-                serial_write(b"Desktop window minimize action: PASS\\r\\n");
+                serial_write(b"Desktop window minimize action: PASS\r\n");
             }
             if after.minimized_windows < before.minimized_windows {
-                serial_write(b"Desktop window restore action: PASS\\r\\n");
+                serial_write(b"Desktop window restore action: PASS\r\n");
             }
             if before.top_window_position == after.top_window_position
                 && before.top_window_size != after.top_window_size
                 && after.top_window_size.is_some()
             {
-                serial_write(b"Desktop window resize action: PASS\\r\\n");
+                serial_write(b"Desktop window resize action: PASS\r\n");
             }
 
             if full_redraw {
@@ -183,7 +183,7 @@ fn main() -> Status {
             } else if let Some(previous_cursor) = cursor_redraw_from {
                 desktop.redraw_cursor(fb, previous_cursor);
                 if !cursor_redraw_reported {
-                    serial_write(b"Cursor-only redraw: PASS\\r\\n");
+                    serial_write(b"Cursor-only redraw: PASS\r\n");
                     cursor_redraw_reported = true;
                 }
             }

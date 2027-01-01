@@ -175,7 +175,7 @@ def main() -> int:
         # Resize from the bottom-right grip using a real emulated mouse drag.
         resize_x = moved_x + window_width - 10
         resize_y = moved_y + window_height - 10
-        mouse_move(qmp, resize_x - (moved_x + 60), resize_y - (moved_y + 150))
+        mouse_move(qmp, resize_x - field_x, resize_y - field_y)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
         time.sleep(0.12)
         mouse_move(qmp, 60, 30)

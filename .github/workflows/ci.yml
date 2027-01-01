@@ -89,11 +89,12 @@ jobs:
           grep -F "Minimal Operating System" build/qemu-serial.log
           grep -F "Kernel successfully started." build/qemu-serial.log
           grep -F "MVP Version 0.1.0" build/qemu-serial.log
+          grep -F "GOP framebuffer desktop preview drawn." build/qemu-serial.log
 
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-mvp-0.1.0-uefi
+          name: yvano-os-0.2.0-graphics-preview-uefi
           path: build/esp/
           if-no-files-found: error
 
@@ -123,6 +124,6 @@ jobs:
       - name: Upload Windows UEFI media
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-mvp-0.1.0-windows-uefi
+          name: yvano-os-0.2.0-graphics-preview-windows-uefi
           path: build/esp/
           if-no-files-found: error

@@ -72,10 +72,10 @@ fn capture_framebuffer() -> Option<Framebuffer> {
         PixelFormat::Bitmask | PixelFormat::BltOnly => return None,
     };
 
-    let mut firmware_framebuffer = gop.frame_buffer();
-    let base = firmware_framebuffer.as_mut_ptr();
-    let size = firmware_framebuffer.size();
-    drop(firmware_framebuffer);
+    let (base, size) = {
+        let mut firmware_framebuffer = gop.frame_buffer();
+        (firmware_framebuffer.as_mut_ptr(), firmware_framebuffer.size())
+    };
     drop(gop);
 
     // SAFETY: GOP supplied the device framebuffer address and byte length.

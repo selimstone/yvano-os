@@ -179,7 +179,9 @@ impl Desktop {
             self.redraw_taskbar(framebuffer);
             framebuffer.clear_clip();
             self.draw_cursor(framebuffer);
-            return true;
+            // The bool return is reserved for the window-drag path because
+            // main.rs reports that path with a drag-specific diagnostic.
+            return false;
         }
 
         let mut damage: [Option<DamageRect>; 20] = [None; 20];

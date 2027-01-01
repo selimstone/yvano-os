@@ -187,7 +187,7 @@ impl Desktop {
     fn draw_taskbar(&self, framebuffer: &mut Framebuffer) {
         let dock_width = 4 * 56 + 3 * 12 + 24;
         let dock_x = self.width.saturating_sub(dock_width) / 2;
-        let dock_y = self.height.saturating_sub(TASKBAR_HEIGHT - 4);
+        let dock_y = self.height.saturating_sub(TASKBAR_HEIGHT + 2);
         // Layered graphite desktop shelf with a subtle blue top edge.
         framebuffer.fill_rect(0, self.height.saturating_sub(18), self.width, 18, 0x101722);
         framebuffer.fill_rect(0, self.height.saturating_sub(18), self.width, 1, 0x28384d);
@@ -699,7 +699,7 @@ impl Desktop {
         if y >= taskbar_y {
             let dock_width = 4 * 56 + 3 * 12 + 24;
             let dock_x = self.width.saturating_sub(dock_width) / 2;
-            let dock_y = self.height.saturating_sub(TASKBAR_HEIGHT - 4);
+            let dock_y = self.height.saturating_sub(TASKBAR_HEIGHT + 2);
             if x >= dock_x + 12 && x < dock_x + dock_width - 12 && y >= dock_y {
                 let slot = x.saturating_sub(dock_x + 12) / 68;
                 if slot == 0 {

@@ -580,21 +580,32 @@ impl Desktop {
                     return false;
                 }
                 if !extended && scancode == 0x0E {
-                    self.terminal_len = self.terminal_len.saturating_sub(1);
-                    self.terminal_buffer[self.terminal_len] = 0;
+                    if self.terminal_len > 0 {
+                        self.terminal_len -= 1;
+                        while self.terminal_len > 0
+                            && self.terminal_buffer[self.terminal_len] & 0xC0 == 0x80
+                        {
+                            self.terminal_len -= 1;
+                        }
+                        self.terminal_buffer[self.terminal_len..].fill(0);
+                    }
                     return true;
                 }
                 if !extended && scancode == 0x1C {
                     self.execute_terminal_command();
                     return true;
                 }
-                if let Some(byte) = character
-                    && (byte.is_ascii_graphic() || byte == b' ')
-                    && self.terminal_len < 56
+                if let Some(character) = character
+                    && !character.is_control()
                 {
-                    self.terminal_buffer[self.terminal_len] = byte;
-                    self.terminal_len += 1;
-                    return true;
+                    let mut encoded = [0u8; 4];
+                    let bytes = character.encode_utf8(&mut encoded).as_bytes();
+                    let end = self.terminal_len + bytes.len();
+                    if end <= 56 {
+                        self.terminal_buffer[self.terminal_len..end].copy_from_slice(bytes);
+                        self.terminal_len = end;
+                        return true;
+                    }
                 }
                 false
             }

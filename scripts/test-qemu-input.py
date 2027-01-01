@@ -286,7 +286,7 @@ def main() -> int:
             time.sleep(0.2)
 
         # Copy a directory first, then delete that copied directory.
-        folder_row_y = file_y + 130 + 3 * 30 + 14
+        folder_row_y = file_y + 130 + 14
         right_click_at(file_x + 112, folder_row_y)
         move_to(file_x + 192, folder_row_y + 76)
         left_click(qmp)

@@ -263,7 +263,9 @@ impl Desktop {
         before: DesktopSnapshot,
         after: DesktopSnapshot,
     ) -> bool {
-        if before == after {
+        if before == after
+            || (!before.interaction_changed(after) && before.cursor == after.cursor)
+        {
             return false;
         }
 

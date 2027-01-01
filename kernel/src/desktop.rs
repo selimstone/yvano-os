@@ -220,31 +220,34 @@ impl Desktop {
     }
 
     fn draw_app_icon(&self, framebuffer: &mut Framebuffer, x: usize, y: usize, app: App) {
-        let color = app_color(app);
-        framebuffer.fill_rect(x, y, 52, 52, color);
+        // App artwork sits on a restrained graphite tile instead of the old
+        // saturated square backgrounds. The colorful glyph remains the focus.
+        framebuffer.fill_rounded_rect(x + 2, y + 2, 48, 48, 11, 0x172438);
+        framebuffer.fill_rounded_rect(x + 3, y + 3, 46, 46, 10, 0x1c2d44);
         match app {
             App::Files => {
-                framebuffer.fill_rect(x + 8, y + 12, 36, 29, 0x3d8fe8);
-                framebuffer.fill_rect(x + 10, y + 8, 17, 8, 0x70b6ff);
-                framebuffer.fill_rect(x + 11, y + 18, 30, 19, 0x5ca7f5);
-                framebuffer.fill_rect(x + 14, y + 22, 24, 11, 0x84c1ff);
+                framebuffer.fill_rounded_rect(x + 9, y + 17, 34, 25, 5, 0x2f75c9);
+                framebuffer.fill_rounded_rect(x + 10, y + 12, 19, 10, 4, 0x69adf6);
+                framebuffer.fill_rounded_rect(x + 11, y + 20, 31, 18, 4, 0x4a93e8);
+                framebuffer.fill_rounded_rect(x + 14, y + 23, 25, 10, 2, 0x83c1ff);
             }
             App::SystemInfo => {
-                framebuffer.fill_rect(x + 11, y + 10, 30, 30, 0xf4f4f4);
-                framebuffer.fill_rect(x + 16, y + 15, 20, 20, 0x7597a8);
-                framebuffer.fill_rect(x + 23, y + 5, 6, 5, 0xf4f4f4);
-                framebuffer.fill_rect(x + 23, y + 40, 6, 5, 0xf4f4f4);
+                framebuffer.fill_rounded_rect(x + 9, y + 8, 34, 36, 7, 0xc5d4e8);
+                framebuffer.fill_rounded_rect(x + 12, y + 11, 28, 27, 5, 0x3c78b9);
+                framebuffer.fill_rounded_rect(x + 16, y + 16, 20, 15, 3, 0x9cc5e9);
+                framebuffer.fill_rect(x + 21, y + 33, 10, 2, 0x253b57);
             }
             App::Settings => {
-                framebuffer.fill_rounded_rect(x + 21, y + 7, 10, 38, 4, 0xb8c7dc);
-                framebuffer.fill_rounded_rect(x + 7, y + 21, 38, 10, 4, 0xb8c7dc);
-                framebuffer.fill_rounded_rect(x + 13, y + 13, 26, 26, 9, 0xb8c7dc);
+                framebuffer.fill_rounded_rect(x + 21, y + 7, 10, 38, 4, 0xc6d3e5);
+                framebuffer.fill_rounded_rect(x + 7, y + 21, 38, 10, 4, 0xc6d3e5);
+                framebuffer.fill_rounded_rect(x + 13, y + 13, 26, 26, 9, 0xc6d3e5);
                 framebuffer.fill_rounded_rect(x + 18, y + 18, 16, 16, 7, 0x27384e);
-                framebuffer.fill_rounded_rect(x + 23, y + 23, 6, 6, 3, 0xb8c7dc);
+                framebuffer.fill_rounded_rect(x + 23, y + 23, 6, 6, 3, 0xc6d3e5);
             }
             App::Terminal => {
-                framebuffer.fill_rect(x + 8, y + 9, 36, 34, 0x202020);
-                framebuffer.draw_text(x + 16, y + 20, ">_", 0xffffff, 2);
+                framebuffer.fill_rounded_rect(x + 7, y + 8, 38, 36, 8, 0x9fb2cd);
+                framebuffer.fill_rounded_rect(x + 10, y + 11, 32, 30, 6, 0x111c2c);
+                framebuffer.draw_text(x + 15, y + 18, ">_", 0xf0f5fc, 2);
             }
         }
     }
@@ -259,11 +262,18 @@ impl Desktop {
             8,
             bar_y + 3,
             self.width.saturating_sub(16),
-            92,
+            TASKBAR_HEIGHT - 6,
             18,
             0x050911,
         );
-        framebuffer.fill_rounded_rect(4, bar_y, self.width.saturating_sub(8), 92, 18, 0x0b111b);
+        framebuffer.fill_rounded_rect(
+            4,
+            bar_y,
+            self.width.saturating_sub(8),
+            TASKBAR_HEIGHT - 6,
+            18,
+            0x0b111b,
+        );
         framebuffer.fill_rect(26, bar_y + 1, self.width.saturating_sub(52), 1, 0x26354a);
 
         // Left launcher and search group.
@@ -339,7 +349,7 @@ impl Desktop {
                 } else {
                     0x69788d
                 };
-                framebuffer.fill_rect(x + 18, bar_y + 69, 16, 2, marker);
+                framebuffer.fill_rect(x + 18, bar_y + 66, 16, 2, marker);
             }
         }
 
@@ -1530,10 +1540,18 @@ impl Desktop {
 }
 
 fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
+    // Deep blue graphite gradient, matching the selected Inter-based desktop
+    // direction instead of the previous flat monochrome background.
     for y in 0..height {
-        let shade = 20usize + (y.saturating_mul(34) / height.max(1));
-        let channel = shade.min(54) as u32;
-        let color = (channel << 16) | (channel << 8) | channel;
+        let progress = y.saturating_mul(100) / height.max(1);
+        let glow_distance = progress.abs_diff(48);
+        let glow = 12usize.saturating_sub(glow_distance / 2);
+        let red = 7usize + progress / 24;
+        let green = 13usize + progress / 7 + glow / 3;
+        let blue = 25usize + progress / 3 + glow * 2;
+        let color = ((red.min(255) as u32) << 16)
+            | ((green.min(255) as u32) << 8)
+            | blue.min(255) as u32;
         framebuffer.fill_rect(0, y, width, 1, color);
     }
 
@@ -1550,7 +1568,7 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
             h * 61 / 100,
             h * 56 / 100,
         ],
-        0x292929,
+        0x203b5c,
     );
     draw_ridge(
         framebuffer,
@@ -1564,7 +1582,7 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
             h * 68 / 100,
             h * 64 / 100,
         ],
-        0x202020,
+        0x172e4a,
     );
     draw_ridge(
         framebuffer,
@@ -1578,7 +1596,7 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
             h * 75 / 100,
             h * 76 / 100,
         ],
-        0x111111,
+        0x10223a,
     );
     draw_ridge(
         framebuffer,
@@ -1592,7 +1610,7 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
             h * 79 / 100,
             h * 78 / 100,
         ],
-        0x050505,
+        0x0b182b,
     );
 }
 

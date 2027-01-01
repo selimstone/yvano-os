@@ -236,9 +236,11 @@ impl Desktop {
                 framebuffer.fill_rect(x + 23, y + 40, 6, 5, 0xf4f4f4);
             }
             App::Settings => {
-                framebuffer.fill_rect(x + 10, y + 10, 32, 32, 0xf7f7f7);
-                framebuffer.fill_rect(x + 16, y + 16, 20, 20, 0x58a78e);
-                framebuffer.fill_rect(x + 23, y + 23, 6, 6, 0xf7f7f7);
+                framebuffer.fill_rounded_rect(x + 21, y + 7, 10, 38, 4, 0xb8c7dc);
+                framebuffer.fill_rounded_rect(x + 7, y + 21, 38, 10, 4, 0xb8c7dc);
+                framebuffer.fill_rounded_rect(x + 13, y + 13, 26, 26, 9, 0xb8c7dc);
+                framebuffer.fill_rounded_rect(x + 18, y + 18, 16, 16, 7, 0x27384e);
+                framebuffer.fill_rounded_rect(x + 23, y + 23, 6, 6, 3, 0xb8c7dc);
             }
             App::Terminal => {
                 framebuffer.fill_rect(x + 8, y + 9, 36, 34, 0x202020);
@@ -253,9 +255,23 @@ impl Desktop {
 
     fn draw_taskbar(&self, framebuffer: &mut Framebuffer) {
         let bar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
-        framebuffer.fill_rect(0, bar_y, self.width, TASKBAR_HEIGHT, 0x0b111b);
-        framebuffer.fill_rect(0, bar_y, self.width, 1, 0x27364a);
-        framebuffer.fill_rect(0, bar_y + 1, self.width, 1, 0x111a27);
+        framebuffer.fill_rounded_rect(
+            8,
+            bar_y + 3,
+            self.width.saturating_sub(16),
+            92,
+            18,
+            0x050911,
+        );
+        framebuffer.fill_rounded_rect(
+            4,
+            bar_y,
+            self.width.saturating_sub(8),
+            92,
+            18,
+            0x0b111b,
+        );
+        framebuffer.fill_rect(26, bar_y + 1, self.width.saturating_sub(52), 1, 0x26354a);
 
         // Left launcher and search group.
         let launcher_x = 58;
@@ -264,14 +280,22 @@ impl Desktop {
             && self.cursor_x < launcher_x + 52
             && self.cursor_y >= control_y
             && self.cursor_y < control_y + 52;
-        framebuffer.fill_rect(
+        framebuffer.fill_rounded_rect(
             launcher_x,
             control_y,
             52,
             52,
-            if launcher_hover { 0x344b70 } else { 0x273b59 },
+            13,
+            if launcher_hover { 0x344b70 } else { 0x1a2a40 },
         );
-        framebuffer.fill_rect(launcher_x + 7, control_y + 7, 38, 38, 0x385d9c);
+        framebuffer.fill_rounded_rect(
+            launcher_x + 7,
+            control_y + 7,
+            38,
+            38,
+            10,
+            0x385d9c,
+        );
         framebuffer.draw_text(launcher_x + 18, control_y + 15, "Y", 0xffffff, 2);
 
         let search_x = 130;
@@ -280,15 +304,26 @@ impl Desktop {
             && self.cursor_x < search_x + search_width
             && self.cursor_y >= control_y
             && self.cursor_y < control_y + 52;
-        framebuffer.fill_rect(
+        framebuffer.fill_rounded_rect(
             search_x,
             control_y,
             search_width,
             52,
-            if search_hover { 0x2c394b } else { 0x202b3b },
+            26,
+            if search_hover { 0x27384e } else { 0x172334 },
         );
-        framebuffer.fill_rect(search_x + 1, control_y + 1, search_width - 2, 1, 0x46556a);
-        framebuffer.draw_text(search_x + 18, control_y + 19, "Ara...", 0xaab8cc, 1);
+        framebuffer.fill_rounded_rect(
+            search_x + 1,
+            control_y + 1,
+            search_width - 2,
+            50,
+            25,
+            0x172334,
+        );
+        framebuffer.fill_rounded_rect(search_x + 20, control_y + 16, 15, 15, 8, 0xc6d3e5);
+        framebuffer.fill_rounded_rect(search_x + 22, control_y + 18, 11, 11, 6, 0x172334);
+        framebuffer.fill_rect(search_x + 33, control_y + 30, 7, 2, 0xc6d3e5);
+        framebuffer.draw_text(search_x + 48, control_y + 19, "Ara...", 0xaab8cc, 1);
         framebuffer.fill_rect(475, bar_y + 15, 1, 44, 0x46556a);
 
         // Centered application group.
@@ -300,7 +335,14 @@ impl Desktop {
                 && self.cursor_y >= control_y.saturating_sub(4)
                 && self.cursor_y < control_y + 56;
             if hovered {
-                framebuffer.fill_rect(x.saturating_sub(4), control_y - 3, 58, 58, 0x2b3b52);
+                framebuffer.fill_rounded_rect(
+                    x.saturating_sub(4),
+                    control_y - 3,
+                    58,
+                    58,
+                    14,
+                    0x26364b,
+                );
             }
             self.draw_app_icon(framebuffer, x, control_y, app);
 
@@ -322,7 +364,14 @@ impl Desktop {
             && self.cursor_y >= control_y.saturating_sub(3)
             && self.cursor_y < control_y + 56;
         if grid_hover {
-            framebuffer.fill_rect(grid_x - 4, control_y - 3, 58, 58, 0x2b3b52);
+            framebuffer.fill_rounded_rect(
+                grid_x - 4,
+                control_y - 3,
+                58,
+                58,
+                14,
+                0x26364b,
+            );
         }
         for row in 0..2 {
             for column in 0..2 {

@@ -224,10 +224,10 @@ impl Desktop {
         framebuffer.fill_rect(x, y, 52, 52, color);
         match app {
             App::Files => {
-                framebuffer.fill_rect(x + 8, y + 11, 36, 30, 0xe4b85d);
-                framebuffer.fill_rect(x + 11, y + 7, 17, 8, 0xf0cd7b);
-                framebuffer.fill_rect(x + 11, y + 18, 30, 20, 0xf5d58d);
-                framebuffer.fill_rect(x + 14, y + 22, 24, 12, 0xdcae51);
+                framebuffer.fill_rect(x + 8, y + 12, 36, 29, 0x3d8fe8);
+                framebuffer.fill_rect(x + 10, y + 8, 17, 8, 0x70b6ff);
+                framebuffer.fill_rect(x + 11, y + 18, 30, 19, 0x5ca7f5);
+                framebuffer.fill_rect(x + 14, y + 22, 24, 11, 0x84c1ff);
             }
             App::SystemInfo => {
                 framebuffer.fill_rect(x + 11, y + 10, 30, 30, 0xf4f4f4);
@@ -248,17 +248,17 @@ impl Desktop {
     }
 
     fn taskbar_app_x(&self, slot: usize) -> usize {
-        self.width / 2 - 144 + slot * 68
+        self.width / 2 - 136 + slot * 72
     }
 
     fn draw_taskbar(&self, framebuffer: &mut Framebuffer) {
         let bar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
-        framebuffer.fill_rect(0, bar_y, self.width, TASKBAR_HEIGHT, 0x151e2b);
-        framebuffer.fill_rect(0, bar_y, self.width, 1, 0x34445b);
-        framebuffer.fill_rect(0, bar_y + 1, self.width, 1, 0x1f2b3b);
+        framebuffer.fill_rect(0, bar_y, self.width, TASKBAR_HEIGHT, 0x0b111b);
+        framebuffer.fill_rect(0, bar_y, self.width, 1, 0x27364a);
+        framebuffer.fill_rect(0, bar_y + 1, self.width, 1, 0x111a27);
 
         // Left launcher and search group.
-        let launcher_x = 18;
+        let launcher_x = 58;
         let control_y = bar_y + 11;
         let launcher_hover = self.cursor_x >= launcher_x
             && self.cursor_x < launcher_x + 52
@@ -274,8 +274,8 @@ impl Desktop {
         framebuffer.fill_rect(launcher_x + 7, control_y + 7, 38, 38, 0x385d9c);
         framebuffer.draw_text(launcher_x + 18, control_y + 15, "Y", 0xffffff, 2);
 
-        let search_x = 82;
-        let search_width = 184usize.min(self.width.saturating_sub(330));
+        let search_x = 130;
+        let search_width = 320usize.min(self.width.saturating_sub(340));
         let search_hover = self.cursor_x >= search_x
             && self.cursor_x < search_x + search_width
             && self.cursor_y >= control_y
@@ -289,11 +289,11 @@ impl Desktop {
         );
         framebuffer.fill_rect(search_x + 1, control_y + 1, search_width - 2, 1, 0x46556a);
         framebuffer.draw_text(search_x + 18, control_y + 19, "Ara...", 0xaab8cc, 1);
-        framebuffer.fill_rect(282, bar_y + 15, 1, 44, 0x46556a);
+        framebuffer.fill_rect(475, bar_y + 15, 1, 44, 0x46556a);
 
         // Centered application group.
-        for slot in 0..MAX_WINDOWS {
-            let app = app_for_slot(slot).unwrap();
+        for slot in 0..3 {
+            let app = dock_app_for_slot(slot).unwrap();
             let x = self.taskbar_app_x(slot);
             let hovered = self.cursor_x >= x.saturating_sub(5)
                 && self.cursor_x < x + 57
@@ -316,7 +316,7 @@ impl Desktop {
         }
 
         // App-grid launcher.
-        let grid_x = self.width / 2 + 132;
+        let grid_x = self.width / 2 + 80;
         let grid_hover = self.cursor_x >= grid_x.saturating_sub(4)
             && self.cursor_x < grid_x + 56
             && self.cursor_y >= control_y.saturating_sub(3)
@@ -941,10 +941,10 @@ impl Desktop {
 
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if self.cursor_y >= taskbar_y {
-            for slot in 0..MAX_WINDOWS {
+            for slot in 0..3 {
                 let app_x = self.taskbar_app_x(slot);
                 if (app_x..app_x + 52).contains(&self.cursor_x) {
-                    self.context_menu_app = app_for_slot(slot);
+                    self.context_menu_app = dock_app_for_slot(slot);
                     break;
                 }
             }
@@ -1145,15 +1145,15 @@ impl Desktop {
         }
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if y >= taskbar_y {
-            if x < 270 {
+            if x < 470 {
                 self.menu_open = !self.menu_open;
                 return;
             }
 
-            for slot in 0..MAX_WINDOWS {
+            for slot in 0..3 {
                 let app_x = self.taskbar_app_x(slot);
                 if (app_x..app_x + 52).contains(&x) {
-                    let app = app_for_slot(slot).unwrap();
+                    let app = dock_app_for_slot(slot).unwrap();
                     if let Some(index) = self.window_index_for_app(app) {
                         self.windows[index].minimized = false;
                         self.raise_window(index);
@@ -1165,7 +1165,7 @@ impl Desktop {
                 }
             }
 
-            let grid_x = self.width / 2 + 132;
+            let grid_x = self.width / 2 + 80;
             if (grid_x..grid_x + 52).contains(&x) {
                 self.menu_open = !self.menu_open;
             }
@@ -1588,6 +1588,15 @@ fn app_for_slot(slot: usize) -> Option<App> {
         1 => Some(App::SystemInfo),
         2 => Some(App::Settings),
         3 => Some(App::Terminal),
+        _ => None,
+    }
+}
+
+fn dock_app_for_slot(slot: usize) -> Option<App> {
+    match slot {
+        0 => Some(App::Files),
+        1 => Some(App::Settings),
+        2 => Some(App::Terminal),
         _ => None,
     }
 }

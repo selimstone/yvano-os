@@ -104,9 +104,9 @@ fn main() -> Status {
         let initial_time = rtc::read();
         desktop.update_clock(initial_time);
         serial_write(if initial_time.is_some() {
-            b"RTC time source: READY\\r\\n"
+            b"RTC time source: READY\r\n"
         } else {
-            b"RTC time source: UNAVAILABLE\\r\\n"
+            b"RTC time source: UNAVAILABLE\r\n"
         });
         serial_write(b"Framebuffer resolution: ");
         serial_write_u64(width as u64);

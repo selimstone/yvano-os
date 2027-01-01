@@ -567,6 +567,7 @@ impl Desktop {
         let bounds = Self::window_damage(window);
         framebuffer.set_clip(bounds.x, bounds.y, bounds.width, bounds.height);
         self.draw_window(framebuffer, &self.windows[index]);
+        self.redraw_window_shadow_gaps(framebuffer, window);
         framebuffer.clear_clip();
         self.redraw_taskbar(framebuffer);
         framebuffer.clear_clip();
@@ -661,6 +662,7 @@ impl Desktop {
             new_bounds.height,
         );
         self.draw_window(framebuffer, &self.windows[index]);
+        self.redraw_window_shadow_gaps(framebuffer, new_window);
 
         for exposed in Self::subtract_damage(old_bounds, new_bounds)
             .into_iter()
@@ -787,6 +789,38 @@ impl Desktop {
             width: window.width.saturating_add(7),
             height: window.height.saturating_add(8),
         }
+    }
+
+
+    fn redraw_window_shadow_gaps(
+        &self,
+        framebuffer: &mut Framebuffer,
+        window: WindowSnapshot,
+    ) {
+        // draw_window paints an opaque body plus a lower-right shadow. The
+        // top-right and bottom-left corners of its bounding box are transparent;
+        // recompose only those small corners so old overlapping pixels cannot
+        // survive a move or focus change.
+        let gaps = [
+            DamageRect {
+                x: window.x.saturating_add(window.width),
+                y: window.y,
+                width: 7,
+                height: 8,
+            },
+            DamageRect {
+                x: window.x,
+                y: window.y.saturating_add(window.height),
+                width: 7,
+                height: 8,
+            },
+        ];
+
+        for gap in gaps {
+            framebuffer.set_clip(gap.x, gap.y, gap.width, gap.height);
+            self.draw_scene(framebuffer, false);
+        }
+        framebuffer.clear_clip();
     }
 
     fn start_menu_bounds(&self) -> (usize, usize, usize, usize) {

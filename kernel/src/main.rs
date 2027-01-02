@@ -415,7 +415,7 @@ fn main() -> Status {
             b"A/B boot control variable unavailable or invalid.\r\n"
         });
 
-        let mut clock_poll_counter = 0u32;
+        let mut last_clock_poll = tsc();
         let mut mouse_motion_reported = false;
         let mut interaction_redraw_reported = false;
         let mut focused_click_reported = false;
@@ -596,9 +596,12 @@ fn main() -> Status {
             let mut window_drag_moved = false;
             let mut window_drag_completed = false;
 
-            clock_poll_counter = clock_poll_counter.wrapping_add(1);
-            if clock_poll_counter >= 10_000_000 {
-                clock_poll_counter = 0;
+            // Poll the RTC on elapsed time, not loop iterations. Desktop
+            // input/render workloads vary significantly between hardware and
+            // software-emulated QEMU, so an iteration count can starve time.
+            let clock_now = tsc();
+            if clock_now.wrapping_sub(last_clock_poll) >= cycles_per_ms.saturating_mul(250) {
+                last_clock_poll = clock_now;
                 let previous_second = desktop.clock_second();
                 desktop.update_clock(rtc::read());
                 clock_second_changed = previous_second != desktop.clock_second();

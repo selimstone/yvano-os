@@ -61,16 +61,16 @@ fn main() -> Status {
     let pci_inventory = pci::PciInventory::scan();
     serial_write(b"PCI functions discovered: ");
     serial_write_u64(pci_inventory.len as u64);
-    serial_write(b"\\r\\nPCI network controllers: ");
+    serial_write(b"\r\nPCI network controllers: ");
     serial_write_u64(pci_inventory.network_controller_count() as u64);
-    serial_write(b"\\r\\nPCI mass-storage controllers: ");
+    serial_write(b"\r\nPCI mass-storage controllers: ");
     serial_write_u64(pci_inventory.mass_storage_controller_count() as u64);
-    serial_write(b"\\r\\nPCI USB host controllers: ");
+    serial_write(b"\r\nPCI USB host controllers: ");
     serial_write_u64(pci_inventory.usb_host_controller_count() as u64);
     serial_write(if pci_inventory.truncated {
-        b"\\r\\nPCI inventory truncated at fixed capacity.\\r\\n"
+        b"\r\nPCI inventory truncated at fixed capacity.\r\n"
     } else {
-        b"\\r\\nPCI inventory complete.\\r\\n"
+        b"\r\nPCI inventory complete.\r\n"
     });
     serial_write(if inter_ready {
         b"Inter font atlas: READY\r\n"

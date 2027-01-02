@@ -1040,21 +1040,18 @@ impl Desktop {
         // drawn from coverage-sampled vector strokes with rounded terminals.
         let launcher_active = self.menu_open;
         let launcher_emphasis = launcher_hover || launcher_active;
-        framebuffer.fill_rounded_rect(
-            launcher_x + 1,
-            control_y + 2,
-            52,
-            52,
-            26,
-            0x060b13,
-        );
+        framebuffer.fill_rounded_rect(launcher_x + 1, control_y + 2, 52, 52, 26, 0x060b13);
         framebuffer.fill_rounded_rect(
             launcher_x,
             control_y,
             52,
             52,
             26,
-            if launcher_emphasis { 0x648fc6 } else { 0x344f73 },
+            if launcher_emphasis {
+                0x648fc6
+            } else {
+                0x344f73
+            },
         );
         framebuffer.fill_rounded_rect(
             launcher_x + 2,
@@ -1070,7 +1067,11 @@ impl Desktop {
             40,
             40,
             20,
-            if launcher_emphasis { 0x294f7c } else { 0x1b3555 },
+            if launcher_emphasis {
+                0x294f7c
+            } else {
+                0x1b3555
+            },
         );
         framebuffer.draw_line(
             (launcher_x + 14) as f32,
@@ -1109,14 +1110,7 @@ impl Desktop {
         let search_width = 320usize.min((self.width / 2).saturating_sub(274));
         // Search is intentionally a visual placeholder in this MVP: no hover
         // state, click action or menu shortcut is attached to this surface.
-        framebuffer.fill_rounded_rect(
-            search_x,
-            control_y,
-            search_width,
-            52,
-            26,
-            0x26384e,
-        );
+        framebuffer.fill_rounded_rect(search_x, control_y, search_width, 52, 26, 0x26384e);
         framebuffer.fill_rounded_rect(
             search_x + 1,
             control_y + 1,
@@ -1125,22 +1119,8 @@ impl Desktop {
             25,
             0x142235,
         );
-        framebuffer.fill_rounded_rect(
-            search_x + 19,
-            control_y + 15,
-            16,
-            16,
-            8,
-            0xb8cde8,
-        );
-        framebuffer.fill_rounded_rect(
-            search_x + 22,
-            control_y + 18,
-            10,
-            10,
-            5,
-            0x142235,
-        );
+        framebuffer.fill_rounded_rect(search_x + 19, control_y + 15, 16, 16, 8, 0xb8cde8);
+        framebuffer.fill_rounded_rect(search_x + 22, control_y + 18, 10, 10, 5, 0x142235);
         framebuffer.draw_line(
             (search_x + 32) as f32,
             (control_y + 29) as f32,
@@ -1223,25 +1203,11 @@ impl Desktop {
             2.0,
             unavailable_network,
         );
-        framebuffer.fill_rounded_rect(
-            wifi_x + 12,
-            control_y + 27,
-            4,
-            4,
-            2,
-            unavailable_network,
-        );
+        framebuffer.fill_rounded_rect(wifi_x + 12, control_y + 27, 4, 4, 2, unavailable_network);
         framebuffer.draw_text(wifi_x + 3, control_y + 39, "YOK", 0xd6ad80, 1);
 
         let volume_x = self.width.saturating_sub(232);
-        framebuffer.fill_rounded_rect(
-            volume_x + 3,
-            control_y + 21,
-            7,
-            11,
-            2,
-            0xb8c7dc,
-        );
+        framebuffer.fill_rounded_rect(volume_x + 3, control_y + 21, 7, 11, 2, 0xb8c7dc);
         framebuffer.draw_line(
             (volume_x + 9) as f32,
             (control_y + 21) as f32,
@@ -1284,38 +1250,10 @@ impl Desktop {
         );
 
         let battery_x = self.width.saturating_sub(194);
-        framebuffer.fill_rounded_rect(
-            battery_x + 3,
-            control_y + 18,
-            23,
-            16,
-            4,
-            0xb8c7dc,
-        );
-        framebuffer.fill_rounded_rect(
-            battery_x + 5,
-            control_y + 20,
-            19,
-            12,
-            2,
-            0x26364a,
-        );
-        framebuffer.fill_rounded_rect(
-            battery_x + 24,
-            control_y + 22,
-            3,
-            8,
-            2,
-            0xb8c7dc,
-        );
-        framebuffer.fill_rounded_rect(
-            battery_x + 7,
-            control_y + 22,
-            12,
-            8,
-            2,
-            0x85bd9b,
-        );
+        framebuffer.fill_rounded_rect(battery_x + 3, control_y + 18, 23, 16, 4, 0xb8c7dc);
+        framebuffer.fill_rounded_rect(battery_x + 5, control_y + 20, 19, 12, 2, 0x26364a);
+        framebuffer.fill_rounded_rect(battery_x + 24, control_y + 22, 3, 8, 2, 0xb8c7dc);
+        framebuffer.fill_rounded_rect(battery_x + 7, control_y + 22, 12, 8, 2, 0x85bd9b);
 
         if let Some(time) = self.clock {
             let hour = two_digits(time.hour);
@@ -1413,14 +1351,7 @@ impl Desktop {
             .height
             .saturating_sub(TASKBAR_HEIGHT + panel_height + 12);
 
-        framebuffer.fill_rounded_rect(
-            x + 6,
-            y + 7,
-            panel_width,
-            panel_height,
-            16,
-            0x070a10,
-        );
+        framebuffer.fill_rounded_rect(x + 6, y + 7, panel_width, panel_height, 16, 0x070a10);
         framebuffer.fill_rounded_rect(x, y, panel_width, panel_height, 16, 0x202a38);
         framebuffer.fill_rounded_rect(x + 1, y + 1, panel_width - 2, 3, 2, 0x6687bd);
         framebuffer.draw_text(x + 18, y + 14, "BILDIRIMLER", 0xf0f4fa, 2);
@@ -1458,14 +1389,7 @@ impl Desktop {
         let width = window.width;
         let height = window.height;
 
-        framebuffer.fill_rounded_rect(
-            x + 14,
-            y + 52,
-            width.saturating_sub(28),
-            40,
-            8,
-            0x1b2635,
-        );
+        framebuffer.fill_rounded_rect(x + 14, y + 52, width.saturating_sub(28), 40, 8, 0x1b2635);
         let button_y = y + 57;
         framebuffer.fill_rounded_rect(x + 20, button_y, 116, 30, 8, 0x344b70);
         framebuffer.draw_text(x + 32, button_y + 10, "Yeni klasor", 0xf0f4fa, 1);
@@ -1586,14 +1510,7 @@ impl Desktop {
             0x070a10,
         );
         framebuffer.fill_rounded_rect(menu_x, menu_y, menu_width, menu_height, 16, 0x202a38);
-        framebuffer.fill_rounded_rect(
-            menu_x + 1,
-            menu_y + 1,
-            menu_width - 2,
-            3,
-            2,
-            0x6687bd,
-        );
+        framebuffer.fill_rounded_rect(menu_x + 1, menu_y + 1, menu_width - 2, 3, 2, 0x6687bd);
         framebuffer.draw_text(menu_x + 20, menu_y + 14, "YVANO OS", 0xf4f7fc, 2);
         framebuffer.draw_text(menu_x + 20, menu_y + 42, "UYGULAMALAR", 0x9fb5d7, 1);
         framebuffer.fill_rect(menu_x + 16, menu_y + 62, menu_width - 32, 1, 0x46556a);

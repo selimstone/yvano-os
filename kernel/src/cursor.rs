@@ -95,11 +95,7 @@ impl Overlay {
         for row in 0..height {
             for column in 0..width {
                 if let Some(color) = pixel_color(kind, column as i32, row as i32) {
-                    let _ = framebuffer.write_rgb_pixel_unclipped(
-                        left + column,
-                        top + row,
-                        color,
-                    );
+                    let _ = framebuffer.write_rgb_pixel_unclipped(left + column, top + row, color);
                 }
             }
         }

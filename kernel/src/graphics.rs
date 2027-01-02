@@ -412,12 +412,7 @@ impl Framebuffer {
 
     /// Write an RGB pixel directly to GOP memory, independent of the active
     /// dirty-region clip. Cursor pixels are a topmost overlay.
-    pub(super) fn write_rgb_pixel_unclipped(
-        &mut self,
-        x: usize,
-        y: usize,
-        color: u32,
-    ) -> bool {
+    pub(super) fn write_rgb_pixel_unclipped(&mut self, x: usize, y: usize, color: u32) -> bool {
         if x >= self.width || y >= self.height {
             return false;
         }

@@ -29,8 +29,10 @@ jobs:
           git worktree add /tmp/yvano-patch-verify "$base"
           git -C /tmp/yvano-patch-verify apply --check "$GITHUB_WORKSPACE/dist/yvano-os-0.3.6.patch"
           git -C /tmp/yvano-patch-verify apply "$GITHUB_WORKSPACE/dist/yvano-os-0.3.6.patch"
-          git -C /tmp/yvano-patch-verify diff --binary "$base" -- . > /tmp/applied.patch
-          cmp dist/yvano-os-0.3.6.patch /tmp/applied.patch
+          git -C /tmp/yvano-patch-verify add --all
+          expected_tree="$(git rev-parse HEAD^{tree})"
+          applied_tree="$(git -C /tmp/yvano-patch-verify write-tree)"
+          test "$applied_tree" = "$expected_tree"
           unzip -t dist/yvano-os-0.3.6.zip
           sha256sum dist/yvano-os-0.3.6.zip dist/yvano-os-0.3.6.patch > dist/SHA256SUMS
 

@@ -148,7 +148,11 @@ impl Framebuffer {
     }
 
     fn record_dirty(&mut self, mut rect: ClipRect) {
-        if !self.shadow_enabled || self.full_dirty || rect.left >= rect.right || rect.top >= rect.bottom {
+        if !self.shadow_enabled
+            || self.full_dirty
+            || rect.left >= rect.right
+            || rect.top >= rect.bottom
+        {
             return;
         }
 

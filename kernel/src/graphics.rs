@@ -442,34 +442,92 @@ impl Framebuffer {
         let length_squared = delta_x * delta_x + delta_y * delta_y;
         let radius_squared = half_width * half_width;
 
-        for py in min_y..max_y {
+        // Scan only a narrow band around the segment's major axis. A plain
+        // two-dimensional bounding-box scan would inspect many empty pixels
+        // on the long, shallow contours used by the desktop wallpaper.
+        let scan_horizontal = delta_x.abs() >= delta_y.abs();
+        if scan_horizontal {
             for px in min_x..max_x {
-                let mut coverage = 0u16;
-                for sample_y in SAMPLE_OFFSETS {
-                    for sample_x in SAMPLE_OFFSETS {
-                        let point_x = px as f32 + sample_x;
-                        let point_y = py as f32 + sample_y;
-                        let relative_x = point_x - x1;
-                        let relative_y = point_y - y1;
-                        let projection = if length_squared > f32::EPSILON {
-                            ((relative_x * delta_x + relative_y * delta_y) / length_squared)
-                                .clamp(0.0, 1.0)
-                        } else {
-                            0.0
-                        };
-                        let nearest_x = x1 + projection * delta_x;
-                        let nearest_y = y1 + projection * delta_y;
-                        let distance_x = point_x - nearest_x;
-                        let distance_y = point_y - nearest_y;
-                        if distance_x * distance_x + distance_y * distance_y <= radius_squared {
-                            coverage += 1;
+                let scan_x = px as f32 + 0.5;
+                let projection = if delta_x.abs() > f32::EPSILON {
+                    ((scan_x - x1) / delta_x).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let center_y = y1 + projection * delta_y;
+                let first_y = (center_y - padding).floor().max(min_y as f32) as usize;
+                let last_y = (center_y + padding).ceil().min(max_y as f32) as usize;
+
+                for py in first_y..last_y {
+                    let mut coverage = 0u16;
+                    for sample_y in SAMPLE_OFFSETS {
+                        for sample_x in SAMPLE_OFFSETS {
+                            let point_x = px as f32 + sample_x;
+                            let point_y = py as f32 + sample_y;
+                            let relative_x = point_x - x1;
+                            let relative_y = point_y - y1;
+                            let projection = if length_squared > f32::EPSILON {
+                                ((relative_x * delta_x + relative_y * delta_y) / length_squared)
+                                    .clamp(0.0, 1.0)
+                            } else {
+                                0.0
+                            };
+                            let nearest_x = x1 + projection * delta_x;
+                            let nearest_y = y1 + projection * delta_y;
+                            let distance_x = point_x - nearest_x;
+                            let distance_y = point_y - nearest_y;
+                            if distance_x * distance_x + distance_y * distance_y <= radius_squared {
+                                coverage += 1;
+                            }
                         }
                     }
-                }
 
-                if coverage > 0 {
-                    let alpha = ((coverage * 255) / 16) as u8;
-                    self.draw_pixel_alpha(px, py, color, alpha);
+                    if coverage > 0 {
+                        let alpha = ((coverage * 255) / 16) as u8;
+                        self.draw_pixel_alpha(px, py, color, alpha);
+                    }
+                }
+            }
+        } else {
+            for py in min_y..max_y {
+                let scan_y = py as f32 + 0.5;
+                let projection = if delta_y.abs() > f32::EPSILON {
+                    ((scan_y - y1) / delta_y).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let center_x = x1 + projection * delta_x;
+                let first_x = (center_x - padding).floor().max(min_x as f32) as usize;
+                let last_x = (center_x + padding).ceil().min(max_x as f32) as usize;
+
+                for px in first_x..last_x {
+                    let mut coverage = 0u16;
+                    for sample_y in SAMPLE_OFFSETS {
+                        for sample_x in SAMPLE_OFFSETS {
+                            let point_x = px as f32 + sample_x;
+                            let point_y = py as f32 + sample_y;
+                            let relative_x = point_x - x1;
+                            let relative_y = point_y - y1;
+                            let projection = if length_squared > f32::EPSILON {
+                                ((relative_x * delta_x + relative_y * delta_y) / length_squared)
+                                    .clamp(0.0, 1.0)
+                            } else {
+                                0.0
+                            };
+                            let nearest_x = x1 + projection * delta_x;
+                            let nearest_y = y1 + projection * delta_y;
+                            let distance_x = point_x - nearest_x;
+                            let distance_y = point_y - nearest_y;
+                            if distance_x * distance_x + distance_y * distance_y <= radius_squared {
+                                coverage += 1;
+                            }
+                        }
+                    }
+
+                    if coverage > 0 {
+                        let alpha = ((coverage * 255) / 16) as u8;
+                        self.draw_pixel_alpha(px, py, color, alpha);
+                    }
                 }
             }
         }

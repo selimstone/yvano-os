@@ -4,13 +4,15 @@
 
 use crate::sha256;
 const MAGIC: &[u8; 8] = b"YVACCT01";
+/// Maximum username length in UTF-8 bytes.
 pub const USERNAME_CAPACITY: usize = 32;
+/// Size in bytes of the per-account password salt.
 pub const PASSWORD_SALT_SIZE: usize = 16;
+/// Maximum avatar payload size in bytes.
 pub const AVATAR_CAPACITY: usize = 8 * 1024;
 const PASSWORD_KDF_ROUNDS: usize = 4096;
 const HEADER_SIZE: usize = 8 + 1 + 1 + 1 + USERNAME_CAPACITY + PASSWORD_SALT_SIZE + 32 + 4;
 
-/// Fixed-capacity local account and profile record.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct AccountRecord {
     username: [u8; USERNAME_CAPACITY],

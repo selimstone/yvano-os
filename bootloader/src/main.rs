@@ -9,10 +9,12 @@ use alloc::vec::Vec;
 use log::info;
 use uefi::runtime::{self, VariableAttributes, VariableVendor};
 use uefi::{
+    CStr16,
     boot::{self, LoadImageSource},
+    cstr16,
     fs::FileSystem,
+    guid,
     prelude::*,
-    CStr16, cstr16, guid,
 };
 use yvano_platform_core::update::{BootControlRecord, BootSlot, Version};
 

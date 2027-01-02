@@ -76,9 +76,14 @@ fn main() -> Status {
 
     let mut boot_control = load_boot_control();
     let was_pending = boot_control.pending_slot.is_some();
-    let selected_slot = boot_control.select_next_boot();
+    let mut selected_slot = boot_control.select_next_boot();
     if was_pending && !save_boot_control(&boot_control) {
-        info!("Could not persist the consumed pending boot attempt.");
+        // Never boot an unconfirmed slot when firmware cannot persist the
+        // consumed attempt: otherwise a failed image could loop forever.
+        boot_control.attempts_remaining = 0;
+        selected_slot = boot_control.select_next_boot();
+        let _ = save_boot_control(&boot_control);
+        info!("Could not persist the pending attempt; using the confirmed slot.");
     }
 
     let mut kernel_bytes = read_slot_kernel(&mut filesystem, selected_slot);

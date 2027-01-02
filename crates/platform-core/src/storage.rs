@@ -209,8 +209,7 @@ pub fn parse_gpt_header(sector: &[u8], device_blocks: u64) -> Result<GptHeader, 
     let header_size = read_u32(sector, 12)? as usize;
     let stored_crc = read_u32(sector, 16)?;
     if revision < 0x0001_0000
-        || header_size < GPT_HEADER_MIN_SIZE
-        || header_size > DEFAULT_SECTOR_SIZE
+        || !(GPT_HEADER_MIN_SIZE..=DEFAULT_SECTOR_SIZE).contains(&header_size)
         || read_u32(sector, 20)? != 0
     {
         return Err(StorageError::InvalidGptHeader);
@@ -472,8 +471,7 @@ pub fn parse_fat32_bpb(sector: &[u8]) -> Result<Fat32Geometry, StorageError> {
         || fat_size_16 != 0
         || sectors_per_fat == 0
         || total_sectors == 0
-        || root_cluster < 2
-        || root_cluster >= 0x0fff_fff7
+        || !(2..0x0fff_fff7).contains(&root_cluster)
     {
         return Err(StorageError::UnsupportedFat32Geometry);
     }

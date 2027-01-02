@@ -1,0 +1,76 @@
+name: YVANO OS Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: yvano-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, package and attest UEFI update
+    runs-on: windows-latest
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify release tag and source version
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^v(?<version>\d+\.\d+\.\d+)$') { throw "Only stable vMAJOR.MINOR.PATCH tags are allowed." }
+          $version = $Matches.version
+          git fetch origin main --no-tags
+          if ($LASTEXITCODE -ne 0) { throw "Could not fetch main." }
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw "Release tag must point to a commit reachable from main." }
+          $cargo = Get-Content -LiteralPath "Cargo.toml" -Raw
+          $section = [regex]::Match($cargo, '(?ms)^\[workspace\.package\]\s*(?<body>.*?)(?=^\[|\z)')
+          if (-not $section.Success) { throw "Cargo workspace package section is missing." }
+          $match = [regex]::Match($section.Groups["body"].Value, '(?m)^\s*version\s*=\s*"([^"]+)"\s*$')
+          if (-not $match.Success -or $match.Groups[1].Value -ne $version) { throw "Tag version does not match Cargo.toml." }
+          Write-Host "Release source and version check: PASS ($tag)"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-uefi
+
+      - name: Build UEFI bootloader and kernel
+        shell: pwsh
+        run: |
+          cargo build --locked --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
+          if ($LASTEXITCODE -ne 0) { throw "UEFI release build failed." }
+
+      - name: Create update package and manifest
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          .\scripts\New-UpdatePackage.ps1 -Version $version -OutputDirectory "dist"
+
+      - name: Generate signed build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/manifest.json
+
+      - name: Publish GitHub Release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $assets = @(Get-ChildItem -LiteralPath "dist" -File | ForEach-Object { $_.FullName })
+          if ($assets.Count -ne 2) { throw "Expected exactly the update ZIP and manifest assets." }
+          & gh release create $env:GITHUB_REF_NAME @assets --repo $env:GITHUB_REPOSITORY --title "YVANO OS $env:GITHUB_REF_NAME" --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release creation failed." }

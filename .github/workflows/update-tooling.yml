@@ -1,0 +1,73 @@
+name: YVANO Update Tooling
+
+on:
+  push:
+    branches:
+      - "mvp/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-tooling:
+    name: Package, manifest and PowerShell validation
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-uefi
+
+      - name: Build UEFI binaries
+        shell: pwsh
+        run: |
+          cargo build --locked --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
+          if ($LASTEXITCODE -ne 0) { throw "UEFI build failed." }
+
+      - name: Parse PowerShell update scripts
+        shell: pwsh
+        run: |
+          $paths = @("scripts/New-UpdatePackage.ps1", "scripts/Update-Usb.ps1", "scripts/Restore-Usb.ps1", "scripts/Test-UsbUpdate.ps1")
+          foreach ($path in $paths) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $path), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_ }
+              throw "PowerShell parse failed: $path"
+            }
+            Write-Host "PowerShell syntax PASS: $path"
+          }
+
+      - name: Create and validate a local update package
+        shell: pwsh
+        run: |
+          .\scripts\New-UpdatePackage.ps1 -Version 0.3.2 -MinimumSupportedVersion 0.3.0 -OutputDirectory "build\update-test"
+          .\scripts\Test-UpdatePackage.ps1 -Version 0.3.2 -PackageDirectory "build\update-test"
+
+      - name: Exercise USB update and recovery against a virtual FAT32 volume
+        shell: pwsh
+        run: |
+          .\scripts\Test-UsbUpdate.ps1 -PackageDirectory "build\update-test"
+
+      - name: Upload resolved Cargo.lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: yvano-resolved-cargo-lock
+          path: Cargo.lock
+          if-no-files-found: error
+
+      - name: Upload test package artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yvano-update-tooling-test
+          path: build/update-test/
+          if-no-files-found: ignore

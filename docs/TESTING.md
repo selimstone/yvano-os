@@ -45,7 +45,7 @@ Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU a�
 
 ## Sürüm sınırları
 
-- Dosya Yöneticisi şu anda 32 giriş, isim başına 32 UTF-8 baytı ve dosya başına 256 bayt içerik ile sınırlı geçici RAMFS kullanır. Yeniden başlatmada veriler kaybolur; FAT32 veya kalıcı disk desteği yoktur.
+- Masaüstü Dosya Yöneticisi 32 giriş, isim başına 32 UTF-8 baytı ve dosya başına 256 bayt içerik ile sınırlı geçici RAMFS kullanır; masaüstü dosyaları yeniden başlatmada kaybolur. Ayrı olarak platform-core içinde FAT32 512-byte sector ve root 8.3 file read/create host testleri vardır; bu, kalıcı File Manager entegrasyonu veya reboot persistence testi değildir. QEMU ATA PIO testi yalnızca ayrı 64 MB IDE diskinden sector 0 okur.
 - Wi-Fi, ses ve pil simgeleri görsel göstergelerdir; aygıt sürücüsü veya gerçek donanım durumu değildir.
 - Girdi yolu PS/2 polling'dir. USB HID, I2C HID ve fiziksel dizüstü klavyesi/touchpad doğrulaması yoktur.
 - RTC CMOS üzerinden okunur. Ağ saat eşitlemesi, saat dilimi arayüzü ve scheduler yoktur.
@@ -53,3 +53,15 @@ Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU a�
 - Grafikler GOP framebuffer'a CPU yazımıdır; GPU hızlandırması veya compositor yoktur.
 
 QEMU testleri fiziksel Acer donanım desteğini, USB HID uyumluluğunu veya kalıcı depolamayı kanıtlamaz. Yerel Windows QEMU testi ayrıca çalıştırılmalı; fiziksel donanım testi ayrıca yapılmalıdır.
+
+
+## MVP 0.3.2 update-tooling doğrulaması
+
+.github/workflows/update-tooling.yml, mvp/** push, main hedefli pull request ve manuel çalıştırmada Windows runner kullanır. Workflow:
+- UEFI bootloader ve kernel'i derler.
+- New-UpdatePackage.ps1 ve Update-Usb.ps1 PowerShell syntax tree parse kontrolünden geçirir.
+- 0.3.2 paketini üretir.
+- Test-UpdatePackage.ps1 ile manifest sürümü, release metadata'sı, ZIP girdileri, payload boyutları ve SHA-256 hash'lerini doğrular.
+- Test artifact'larını Actions artifact olarak yüklemeyi dener.
+
+Bu CI testi USB'ye yazmaz, gerçek Secure Boot MOK anahtarı kullanmaz ve fiziksel USB üzerinde güncelleme/boot kanıtı değildir. Gerçek USB testi için ayrı ve silinebilir bir test USB'si kullanılmalıdır.

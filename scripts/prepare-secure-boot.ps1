@@ -16,11 +16,21 @@ $OutputEncoding = $Utf8Encoding
 
 $ErrorActionPreference = "Stop"
 $Repo = "selimstone/yvano-os"
-$Artifact = "yvano-os-0.3.0-secure-boot-template"
+$Artifact = "yvano-os-secure-boot-template"
 $DriveLetter = $DriveLetter.ToUpperInvariant()
 $Stage = Join-Path $env:TEMP "yvano-secure-boot-$RunId"
 $KeyDirectory = Join-Path $env:USERPROFILE "YVANO-SecureBoot"
-$CertificateSubject = "CN=YVANO OS Secure Boot MVP 0.3.0"
+$CargoManifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\Cargo.toml") -Raw -Encoding UTF8
+$VersionSection = [regex]::Match($CargoManifest, '(?ms)^\[workspace\.package\]\s*(?<body>.*?)(?=^\[|\z)')
+if (-not $VersionSection.Success) {
+    throw "YVANO workspace package section is missing from Cargo.toml."
+}
+$VersionMatch = [regex]::Match($VersionSection.Groups["body"].Value, '(?m)^\s*version\s*=\s*"([^"]+)"\s*$')
+if (-not $VersionMatch.Success) {
+    throw "YVANO workspace version could not be read from Cargo.toml."
+}
+$YvanoVersion = $VersionMatch.Groups[1].Value
+$CertificateSubject = "CN=YVANO OS Secure Boot $YvanoVersion"
 
 if ($RunId -notmatch '^\d+$') { throw "RunId yalnızca rakam içermelidir." }
 if ($DriveLetter.Length -ne 1 -or $DriveLetter -notmatch '^[A-Z]$') { throw "DriveLetter tek bir sürücü harfi olmalıdır." }
@@ -158,6 +168,10 @@ foreach ($file in @($SecondStage, $Kernel)) {
     Write-Host "İmzalandı: $(Split-Path $file -Leaf)" -ForegroundColor Green
 }
 
+$slotADirectory = Join-Path $Stage "EFI\\YVANO\\A"
+New-Item -ItemType Directory -Path $slotADirectory -Force | Out-Null
+Copy-Item -LiteralPath $Kernel -Destination (Join-Path $slotADirectory "YVANO.EFI") -Force
+
 Copy-Item -LiteralPath $publicCertificatePath -Destination (Join-Path $BootDirectory "YVANO-MOK.cer") -Force
 
 Write-Host ""
@@ -176,6 +190,12 @@ if ([string]$Disk.BusType -ne "USB" -or $Disk.Size -lt 12GB -or $Disk.Size -gt 1
 Format-Volume -DriveLetter $DriveLetter -FileSystem FAT32 -NewFileSystemLabel "YVANO03SB" -Force -Confirm:$false | Out-Null
 $usbRoot = "$($DriveLetter):\"
 Copy-Item -LiteralPath (Join-Path $Stage "EFI") -Destination $usbRoot -Recurse -Force
+$versionMarker = Join-Path $usbRoot "EFI\BOOT\YVANO.VERSION"
+[IO.File]::WriteAllText(
+    $versionMarker,
+    ($YvanoVersion + [Environment]::NewLine),
+    [Text.UTF8Encoding]::new($false)
+)
 
 foreach ($name in @("BOOTX64.EFI", "grubx64.efi", "YVANO.EFI", "mmx64.efi", "YVANO-MOK.cer")) {
     if (!(Test-Path (Join-Path $usbRoot "EFI\BOOT\$name") -PathType Leaf)) {

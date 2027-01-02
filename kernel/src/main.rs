@@ -4,13 +4,17 @@
 //! YVANO kernel entry point. The first interactive shell currently uses the
 //! firmware-provided framebuffer and a polled legacy PS/2 compatibility path.
 
+mod ata;
+mod boot_control;
 mod desktop;
+mod e1000;
 mod font;
 mod graphics;
 mod input;
 mod interrupts;
 mod memory;
 mod notifications;
+mod pci;
 mod ramfs;
 mod rtc;
 
@@ -25,8 +29,11 @@ use uefi::{
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
 #[unsafe(link_section = ".sbat")]
-static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.0,https://github.com/selimstone/yvano-os\n";
+static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.2,https://github.com/selimstone/yvano-os\n";
 
+// The network receive loop uses nested guards to keep each protocol boundary
+// explicit; collapsing them obscures the ordered Ethernet/IP/UDP validation.
+#[allow(clippy::collapsible_if, clippy::collapsible_match)]
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
@@ -51,6 +58,102 @@ fn main() -> Status {
     let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
+    serial_write(if yvano_platform_core::self_check() {
+        b"Platform core parsers and update policy: PASS\r\n"
+    } else {
+        b"Platform core self-check: FAIL\r\n"
+    });
+
+    let pci_inventory = pci::PciInventory::scan();
+    serial_write(b"PCI functions discovered: ");
+    serial_write_u64(pci_inventory.len as u64);
+    serial_write(b"\r\nPCI network controllers: ");
+    serial_write_u64(pci_inventory.network_controller_count() as u64);
+    serial_write(b"\r\nPCI mass-storage controllers: ");
+    serial_write_u64(pci_inventory.mass_storage_controller_count() as u64);
+    serial_write(b"\r\nPCI USB host controllers: ");
+    serial_write_u64(pci_inventory.usb_host_controller_count() as u64);
+    serial_write(if pci_inventory.truncated {
+        b"\r\nPCI inventory truncated at fixed capacity.\r\n"
+    } else {
+        b"\r\nPCI inventory complete.\r\n"
+    });
+
+    // Probe the legacy-compatible primary IDE master. This is read-only:
+    // startup never writes to an attached system disk.
+    let mut ata_sector_zero = [0u8; 512];
+    let ata_storage_ready = match unsafe { ata::AtaPio::probe(ata::AtaDrive::Master) } {
+        Ok(mut device) => {
+            match yvano_platform_core::storage::read_exact(&mut device, 0, 1, &mut ata_sector_zero)
+            {
+                Ok(()) => {
+                    serial_write(b"ATA primary master sector read: PASS\r\n");
+                    true
+                }
+                Err(_) => {
+                    serial_write(b"ATA primary master read: FAILED\r\n");
+                    false
+                }
+            }
+        }
+        Err(error) => {
+            serial_write(b"ATA primary master probe failed: ");
+            serial_write(match error {
+                yvano_platform_core::storage::StorageError::DeviceNotReady => b"DEVICE NOT READY",
+                yvano_platform_core::storage::StorageError::DeviceIo => b"DEVICE I/O ERROR",
+                yvano_platform_core::storage::StorageError::UnsupportedDevice => {
+                    b"UNSUPPORTED DEVICE"
+                }
+                _ => b"OTHER STORAGE ERROR",
+            });
+            serial_write(b"\r\n");
+            false
+        }
+    };
+    let _ = ata_storage_ready;
+
+    let mut network_device = None;
+    for device in pci_inventory.devices[..pci_inventory.len]
+        .iter()
+        .flatten()
+        .copied()
+    {
+        if device.vendor_id == 0x8086 && device.device_id == 0x100e {
+            // SAFETY: PCI discovery found the QEMU/Intel 82540EM function and
+            // no other kernel driver currently owns this device.
+            match unsafe { e1000::E1000::initialize(device) } {
+                Ok(interface) => {
+                    serial_write(b"e1000 Ethernet controller: READY\r\n");
+                    network_device = Some(interface);
+                }
+                Err(message) => {
+                    serial_write(b"e1000 Ethernet initialization failed: ");
+                    serial_write(message.as_bytes());
+                    serial_write(b"\r\n");
+                }
+            }
+            break;
+        }
+    }
+    if network_device.is_none() && pci_inventory.network_controller_count() == 0 {
+        serial_write(b"No PCI network controller detected.\r\n");
+    }
+
+    let mut dhcp_client = None;
+    if let Some(interface) = network_device.as_mut() {
+        let mac = interface.mac_address();
+        let nonce = (frame_allocator.available_frames() as u32)
+            ^ (frame_allocator.total_frames() as u32).rotate_left(11);
+        let mut client = yvano_platform_core::dhcp::DhcpClient::new(mac, nonce);
+        let mut transmit_buffer = [0u8; 600];
+        match client.build_discover(&mut transmit_buffer) {
+            Ok(length) if interface.send(&transmit_buffer[..length]) => {
+                serial_write(b"DHCP Discover transmitted: PASS\r\n");
+                dhcp_client = Some(client);
+            }
+            _ => serial_write(b"DHCP Discover transmit failed.\r\n"),
+        }
+    }
     serial_write(if inter_ready {
         b"Inter font atlas: READY\r\n"
     } else {
@@ -62,8 +165,8 @@ fn main() -> Status {
     serial_write(b"YVANO OS\r\n");
     serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");
-    serial_write(b"MVP Version 0.1.0\r\n");
-    serial_write(b"YVANO OS 0.2.0 interactive input milestone\r\n");
+    serial_write(b"MVP Version 0.3.2\r\n");
+    serial_write(b"YVANO OS 0.3.2 desktop milestone\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
     serial_write(b"Conventional memory regions: ");
     serial_write_u64(frame_allocator.region_count() as u64);
@@ -131,6 +234,12 @@ fn main() -> Status {
         desktop.draw(fb);
         serial_write(b"Interactive framebuffer desktop initialized.\r\n");
 
+        serial_write(if boot_control::confirm_healthy_boot() {
+            b"A/B boot health confirmation: PASS\r\n"
+        } else {
+            b"A/B boot control variable unavailable or invalid.\r\n"
+        });
+
         let mut clock_poll_counter = 0u32;
         let mut mouse_motion_reported = false;
         let mut interaction_redraw_reported = false;
@@ -139,8 +248,167 @@ fn main() -> Status {
         let mut window_drag_action_reported = false;
         let mut cursor_redraw_reported = false;
         let mut taskbar_switches = 0u8;
+        let mut network_buffer = [0u8; 2048];
+        let mut transmit_buffer = [0u8; 600];
+        let mut network_frame_reported = false;
+        let mut dhcp_lease_reported = false;
+        let mut dhcp_lease = None;
+        let mut dns_server_mac = None;
+        let mut dns_arp_sent = false;
+        let mut dns_query_sent = false;
+        let mut dns_result_reported = false;
+        const DNS_TRANSACTION_ID: u16 = 0x5941;
+        const DNS_SOURCE_PORT: u16 = 53000;
 
         loop {
+            if let Some(interface) = network_device.as_mut() {
+                if let Some(length) = interface.receive(&mut network_buffer) {
+                    if yvano_platform_core::network::parse_ethernet(&network_buffer[..length])
+                        .is_ok()
+                        && !network_frame_reported
+                    {
+                        serial_write(b"e1000 Ethernet RX frame: PASS\r\n");
+                        network_frame_reported = true;
+                    }
+                    if let Some(client) = dhcp_client.as_mut() {
+                        match client.receive(&network_buffer[..length]) {
+                            Ok(Some(_))
+                                if client.state()
+                                    == yvano_platform_core::dhcp::DhcpState::Offered =>
+                            {
+                                match client.build_request(&mut transmit_buffer) {
+                                    Ok(request_len)
+                                        if interface.send(&transmit_buffer[..request_len]) =>
+                                    {
+                                        serial_write(b"DHCP Request transmitted: PASS\r\n");
+                                    }
+                                    _ => serial_write(b"DHCP Request transmit failed.\r\n"),
+                                }
+                            }
+                            Ok(Some(lease))
+                                if client.state()
+                                    == yvano_platform_core::dhcp::DhcpState::Bound =>
+                            {
+                                if !dhcp_lease_reported {
+                                    serial_write(b"DHCP lease acquired: ");
+                                    serial_write_ipv4(lease.address);
+                                    serial_write(b"\r\n");
+                                    serial_write(b"DHCP gateway: ");
+                                    serial_write_ipv4(lease.router);
+                                    serial_write(b"\r\nDHCP DNS: ");
+                                    serial_write_ipv4(lease.dns_server);
+                                    serial_write(b"\r\n");
+                                    let mut arp_frame = [0u8; 64];
+                                    match yvano_platform_core::arp::build_request(
+                                        interface.mac_address(),
+                                        lease.address,
+                                        lease.dns_server,
+                                        &mut arp_frame,
+                                    ) {
+                                        Ok(arp_len) if interface.send(&arp_frame[..arp_len]) => {
+                                            serial_write(b"DNS server ARP request: PASS\r\n");
+                                        }
+                                        _ => serial_write(b"DNS server ARP request failed.\r\n"),
+                                    }
+                                    dhcp_lease = Some(lease);
+                                    dhcp_lease_reported = true;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+
+                    if let (Some(lease), None) = (dhcp_lease, dns_server_mac) {
+                        if !dns_arp_sent {
+                            let mut arp_frame = [0u8; 64];
+                            if let Ok(arp_len) = yvano_platform_core::arp::build_request(
+                                interface.mac_address(),
+                                lease.address,
+                                lease.dns_server,
+                                &mut arp_frame,
+                            ) {
+                                if interface.send(&arp_frame[..arp_len]) {
+                                    dns_arp_sent = true;
+                                    serial_write(b"DNS server ARP request: PASS\r\n");
+                                }
+                            }
+                        }
+                        if let Ok(reply) = yvano_platform_core::arp::parse_reply(
+                            &network_buffer[..length],
+                            interface.mac_address(),
+                            lease.address,
+                            lease.dns_server,
+                        ) {
+                            dns_server_mac = Some(reply.sender_mac);
+                            serial_write(b"DNS server ARP resolution: PASS\r\n");
+                            let mut dns_payload = [0u8; 512];
+                            if let Ok(dns_len) = yvano_platform_core::dns::build_a_query(
+                                DNS_TRANSACTION_ID,
+                                "api.github.com",
+                                &mut dns_payload,
+                            ) {
+                                match yvano_platform_core::network::build_udp_ipv4_frame(
+                                    interface.mac_address(),
+                                    reply.sender_mac,
+                                    lease.address,
+                                    lease.dns_server,
+                                    DNS_SOURCE_PORT,
+                                    53,
+                                    &dns_payload[..dns_len],
+                                    &mut transmit_buffer,
+                                ) {
+                                    Ok(frame_len)
+                                        if interface.send(&transmit_buffer[..frame_len]) =>
+                                    {
+                                        dns_query_sent = true;
+                                        serial_write(
+                                            b"DNS api.github.com query transmitted: PASS\r\n",
+                                        );
+                                    }
+                                    _ => serial_write(b"DNS query transmit failed.\r\n"),
+                                }
+                            }
+                        }
+                    }
+
+                    if dns_query_sent && !dns_result_reported {
+                        if let Ok(ethernet) =
+                            yvano_platform_core::network::parse_ethernet(&network_buffer[..length])
+                        {
+                            if ethernet.ether_type == 0x0800 {
+                                if let Ok(ipv4) =
+                                    yvano_platform_core::network::parse_ipv4(ethernet.payload)
+                                {
+                                    if ipv4.protocol == 17 {
+                                        if let Ok(udp) = yvano_platform_core::network::parse_udp(
+                                            ipv4.payload,
+                                            ipv4.source,
+                                            ipv4.destination,
+                                        ) {
+                                            if udp.source_port == 53
+                                                && udp.destination_port == DNS_SOURCE_PORT
+                                            {
+                                                if let Ok(answer) =
+                                                    yvano_platform_core::dns::parse_a_response(
+                                                        udp.payload,
+                                                        DNS_TRANSACTION_ID,
+                                                        "api.github.com",
+                                                    )
+                                                {
+                                                    serial_write(b"DNS api.github.com resolved: ");
+                                                    serial_write_ipv4(answer.address);
+                                                    serial_write(b"\r\n");
+                                                    dns_result_reported = true;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             controller.poll(&mut events);
             let before = desktop.snapshot();
             let mut left_click_seen = false;
@@ -308,6 +576,15 @@ fn capture_framebuffer() -> Option<Framebuffer> {
 
     // SAFETY: GOP supplied the device framebuffer address and byte length.
     unsafe { Framebuffer::from_raw(base, size, width, height, stride, order) }
+}
+
+fn serial_write_ipv4(address: [u8; 4]) {
+    for (index, octet) in address.iter().enumerate() {
+        if index > 0 {
+            serial_write(b".");
+        }
+        serial_write_u64(*octet as u64);
+    }
 }
 
 fn serial_write_u64(mut value: u64) {

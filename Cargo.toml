@@ -4,10 +4,11 @@ members = [
     "bootloader",
     "kernel",
     "crates/boot-info",
+    "crates/platform-core",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.3.2"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/selimstone/yvano-os"

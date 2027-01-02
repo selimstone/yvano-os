@@ -61,3 +61,27 @@ GitHub Actions; Secure Boot açık OVMF/QEMU ortamında Microsoft imzalı shim, 
 Bu, fiziksel dizüstü donanımının tümünü doğrulamaz. YVANO'nun mevcut girdi yolu PS/2 polling'dir; USB HID sürücüsü bulunmadığından Acer'ın dahili klavyesi/touchpad'i masaüstünde çalışmayabilir. Gerçek donanım testi ilk açılışta ayrıca doğrulanmalıdır.
 
 YVANO MVP dahili diske, Windows bölümlerine, EFI System Partition'a veya Windows Boot Manager'a kurulum yapmaz. Kalıcı kurulum ve çift önyükleme yapılandırması bu sürümün kapsamında değildir.
+
+
+## Mevcut YVANO USB medyasını güncelleme — MVP 0.3.2
+
+Bu işlem YVANO masaüstünün içinden değil, Windows ana makinesinden gerçekleştirilir. Yalnızca ayrı bir FAT32 YVANO USB medyası üzerinde kullanın. Dahili disk, sistem diski veya Windows EFI bölümü hedeflenemez.
+
+Ön koşullar:
+- Yönetici yetkili Windows PowerShell.
+- GitHub CLI 2.49.0 veya üzeri ve selimstone/yvano-os için oturum açılmış GitHub CLI.
+- Hedef USB'nin FAT32 ve Windows tarafından USB BusType olarak görülmesi.
+- Secure Boot medyasında, USB üzerinde kayıtlı YVANO-MOK.cer ile eşleşen özel anahtarın bu Windows kullanıcısının Cert:\CurrentUser\My deposunda bulunması.
+- İlk 0.3.0 USB'lerinde sürüm marker bulunmadığından mevcut sürümün açıkça belirtilmesi.
+
+Önce sürücü harfini dikkatlice belirleyin. Ardından yalnızca doğrulama ve plan çıktısı almak için:
+
+    .\scripts\Update-Usb.ps1 -DriveLetter E -CurrentVersion 0.3.0 -WhatIf
+
+YVANO.VERSION dosyası olan yeni medyada CurrentVersion parametresi atlanabilir. Belirli Release seçmek için TargetVersion verilebilir. WhatIf çıktısı doğru USB'yi ve sürümü gösteriyorsa aynı komutu -WhatIf olmadan çalıştırın ve istenen YVANO-UPDATE E onayını yazın.
+
+Araç release manifest ve ZIP attestation'ını, paket SHA-256 değerlerini ve payload dosyalarını yazma öncesinde doğrular. Secure Boot medyasında shim, MokManager ve MOK public certificate korunur; yeni YVANO EFI dosyaları yerel MOK özel anahtarıyla yeniden imzalanır. Önceki EFI dosyaları YVANO-UPDATE-BACKUPS klasörüne kopyalanır.
+
+Bu akış bir A/B veya elektrik kesintisine dayanıklı atomik güncelleme değildir. Güncelleme boyunca USB'yi çıkarmayın veya bilgisayarı kapatmayın. Önce ayrı test USB'sinde deneyin. İşlem sırasında USB çıkarılırsa yedek klasöründen Windows üzerinden manuel geri yükleme gerekebilir.
+
+Bu sürümde Ayarlar içinden güncelleme arayüzü, gerçek internet bağlantısı veya kernel seviyesinde USB depolama desteği bulunmaz.

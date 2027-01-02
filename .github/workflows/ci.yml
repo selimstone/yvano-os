@@ -26,6 +26,9 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Test hardware-independent platform core on host
+        run: cargo test --locked -p yvano-platform-core
+
       - name: Run Clippy
         run: cargo clippy --workspace --target x86_64-unknown-uefi -- -D warnings
 
@@ -40,6 +43,11 @@ jobs:
           mkdir -p build/esp/EFI/BOOT
           cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi build/esp/EFI/BOOT/BOOTX64.EFI
           cp target/x86_64-unknown-uefi/release/yvano-kernel.efi build/esp/EFI/BOOT/YVANO.EFI
+          mkdir -p build/esp/EFI/YVANO/A
+          cp target/x86_64-unknown-uefi/release/yvano-kernel.efi build/esp/EFI/YVANO/A/YVANO.EFI
+          YVANO_VERSION="$(sed -n '/^\[workspace\.package\]/,/^\[/ s/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          test -n "$YVANO_VERSION"
+          printf '%s\n' "$YVANO_VERSION" > build/esp/EFI/BOOT/YVANO.VERSION
 
       - name: Prepare Secure Boot media template
         shell: bash
@@ -88,6 +96,9 @@ jobs:
           cp "$MOK_MANAGER" "$SECURE_ESP/mmx64.efi"
           cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi "$SECURE_ESP/grubx64.efi"
           cp target/x86_64-unknown-uefi/release/yvano-kernel.efi "$SECURE_ESP/YVANO.EFI"
+          mkdir -p build/secure-boot/EFI/YVANO/A build/secure-boot-test/EFI/YVANO/A
+          cp "$SECURE_ESP/YVANO.EFI" build/secure-boot/EFI/YVANO/A/YVANO.EFI
+          cp build/esp/EFI/BOOT/YVANO.VERSION "$SECURE_ESP/YVANO.VERSION"
 
           # SBAT is linked into both PE/COFF images as a real allocated
           # section; do not mutate section headers post-link with objcopy.
@@ -110,6 +121,7 @@ jobs:
             --output "$SECURE_TEST_ESP/YVANO.EFI.signed" "$SECURE_TEST_ESP/YVANO.EFI"
           sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/YVANO.EFI.signed"
           mv "$SECURE_TEST_ESP/YVANO.EFI.signed" "$SECURE_TEST_ESP/YVANO.EFI"
+          cp "$SECURE_TEST_ESP/YVANO.EFI" build/secure-boot-test/EFI/YVANO/A/YVANO.EFI
 
           sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/grubx64.efi"
           sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/YVANO.EFI"
@@ -154,6 +166,8 @@ jobs:
             -drive if=pflash,format=raw,unit=0,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,unit=1,file=build/OVMF_SECURE_VARS.fd \
             -device qemu-xhci,id=xhci \
+            -netdev user,id=net0 \
+            -device e1000,netdev=net0 \
             -drive if=none,id=usbstick,format=raw,file=fat:rw:build/secure-boot-test \
             -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
             -display none \
@@ -178,6 +192,8 @@ jobs:
           grep -F "YVANO OS bootloader" build/qemu-secure-boot.log
           grep -F "Kernel successfully started." build/qemu-secure-boot.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-secure-boot.log
+          grep -F "A/B boot health confirmation: PASS" build/qemu-secure-boot.log
+
           echo "Secure Boot OVMF -> Microsoft shim 16.1 -> MOK-signed YVANO bootloader -> MOK-signed kernel: PASS"
 
       - name: Boot YVANO in QEMU with OVMF
@@ -194,10 +210,11 @@ jobs:
           test -f "$CODE"
           test -f "$VARS_SOURCE"
           cp "$VARS_SOURCE" build/OVMF_VARS.fd
+          dd if=/dev/zero of=build/test-disk.img bs=1M count=64 status=none
 
           set +e
           timeout 20s qemu-system-x86_64 \
-            -machine q35 \
+            -machine pc \
             -accel tcg \
             -smp 1 \
             -m 512M \
@@ -207,6 +224,9 @@ jobs:
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file=build/OVMF_VARS.fd \
             -device qemu-xhci,id=xhci \
+            -netdev user,id=net0 \
+            -device e1000,netdev=net0 \
+            -drive file=build/test-disk.img,format=raw,if=ide,index=0 \
             -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
             -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
             -display none \
@@ -227,11 +247,21 @@ jobs:
           grep -F "YVANO OS" build/qemu-serial.log
           grep -F "Minimal Operating System" build/qemu-serial.log
           grep -F "Kernel successfully started." build/qemu-serial.log
-          grep -F "MVP Version 0.1.0" build/qemu-serial.log
+          grep -F "MVP Version 0.3.2" build/qemu-serial.log
           grep -F "GDT/IDT initialization: PASS" build/qemu-serial.log
           grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
+          grep -F "A/B boot health confirmation: PASS" build/qemu-serial.log
+
           grep -F "Input mode: bounded PS/2 polling" build/qemu-serial.log
+          grep -F "PCI network controllers: 1" build/qemu-serial.log
+          grep -F "e1000 Ethernet controller: READY" build/qemu-serial.log
+          grep -F "DHCP Discover transmitted: PASS" build/qemu-serial.log
+          grep -F "DHCP Request transmitted: PASS" build/qemu-serial.log
+          grep -F "DHCP lease acquired: 10.0.2." build/qemu-serial.log
+          grep -F "DNS server ARP resolution: PASS" build/qemu-serial.log
+          grep -F "DNS api.github.com query transmitted: PASS" build/qemu-serial.log
+          grep -F "DNS api.github.com resolved:" build/qemu-serial.log
           grep -F "Inter font atlas: READY" build/qemu-serial.log
           grep -F "RTC time source: READY" build/qemu-serial.log
 
@@ -259,6 +289,8 @@ jobs:
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file=build/OVMF_1024_VARS.fd \
             -device qemu-xhci,id=xhci \
+            -netdev user,id=net0 \
+            -device e1000,netdev=net0 \
             -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
             -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
             -display none \
@@ -275,6 +307,8 @@ jobs:
           fi
           grep -F "Kernel successfully started." build/qemu-1024-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-1024-serial.log
+          grep -F "A/B boot health confirmation: PASS" build/qemu-1024-serial.log
+
           grep -F "Framebuffer resolution: 1280x720" build/qemu-1024-serial.log
 
       - name: Exercise the PS/2 desktop with QEMU input events
@@ -302,6 +336,8 @@ jobs:
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file=build/OVMF_INPUT_VARS.fd \
             -device qemu-xhci,id=xhci \
+            -netdev user,id=net0 \
+            -device e1000,netdev=net0 \
             -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
             -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
             -qmp unix:build/qemu-input-qmp.sock,server=on,wait=off \
@@ -327,21 +363,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-qemu-desktop-screenshots
+          name: yvano-os-0.3.2-qemu-desktop-screenshots
           path: build/screenshots/
           if-no-files-found: ignore
 
       - name: Upload Secure Boot media template
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-secure-boot-template
+          name: yvano-os-secure-boot-template
           path: build/secure-boot/
           if-no-files-found: error
 
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-uefi-media
+          name: yvano-os-0.3.2-uefi-media
           path: build/esp/
           if-no-files-found: error
 
@@ -412,6 +448,6 @@ jobs:
       - name: Upload Windows UEFI media
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-windows-uefi-media
+          name: yvano-os-0.3.2-windows-uefi-media
           path: build/esp/
           if-no-files-found: error

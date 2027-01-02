@@ -27,9 +27,10 @@ Bir kilometre taşı ancak çıkış kriteri test edilip belgelendiğinde tamaml
 - [ ] ELF kernel loader
 
 ## M4 — Donanım keşfi ve IRQ
+
+- [x] PCI Configuration Mechanism #1 ile bounded aygıt keşfi
 - [ ] PIC/APIC ve gerçek IRQ handler'ları
 - [ ] Timer/scheduler
-- [ ] PCI configuration-space keşfi
 - [ ] xHCI/USB enumeration/transfer
 - [ ] USB HID keyboard/mouse
 - [ ] I2C HID dahili laptop klavyesi/touchpad
@@ -45,16 +46,91 @@ Bir kilometre taşı ancak çıkış kriteri test edilip belgelendiğinde tamaml
 - [x] RAMFS üzerinde klasör/dosya oluşturma, kopyalama, rename, delete, preview
 - [ ] Fiziksel USB/dizüstü girdi testi
 
-## M6 — Kalıcı depolama
-- [ ] Block-device abstraction
-- [ ] GPT/MBR partition discovery
-- [ ] FAT32 read/write
-- [ ] Ayrı QEMU disk imajında create/write/reboot/read doğrulaması
+## M6 — Kalıcı depolama temeli
+
+- [x] Bounds-checked block-device arayüzü
+- [x] GPT header/entry CRC ve sınır doğrulama algoritmaları
+- [x] MBR primary partition parser
+- [x] FAT32 BPB/cluster-chain doğrulama
+- [x] Primary IDE compatibility channel için LBA28 ATA PIO BlockDevice sürücüsü
+- [x] QEMU ayrı 64 MB IDE diskinde sector-0 okuma testi
+- [x] FAT32 512-byte sector, root 8.3 file read/create ve FAT kopyası güncelleme
+- [ ] QEMU ayrı diskinde reboot sonrası yazılan dosyayı tekrar okuma
+- [ ] Alt dizinler, uzun dosya adları, rename/delete ve journal/power-loss recovery
 - [ ] Kalıcı dosya sistemine bağlı File Manager
 
-**Not:** M5 Dosya Yöneticisi işlemleri yalnızca geçici RAMFS üzerindedir. M6 ve kalıcı depolama tamamlanmış değildir.
+Sınır: FAT32 yazma yalnızca root dizin 8.3 dosya oluşturma ile sınırlıdır. Journal, güç kesintisine dayanıklı atomiklik ve reboot persistence doğrulaması henüz yoktur. ATA sürücüsü yalnızca legacy primary IDE LBA28 içindir; AHCI/NVMe ve USB Mass Storage değildir.
 
-## M7 — Donanım entegrasyonu
-- [ ] Harici USB keyboard/mouse/storage
+## M7 — Ağ ve donanım entegrasyonu
+
+- [x] PCI sınıf kodu keşfi
+- [x] QEMU Intel 82540EM e1000 için BAR0 MMIO, DMA descriptor RX/TX polling
+- [x] DHCPv4 Discover / Offer / Request / ACK
+- [x] ARP IPv4 neighbour çözümleme
+- [x] DNS A query ve compressed response parsing
+- [x] QEMU user-network üzerinde api.github.com DNS çözümleme doğrulaması
+- [ ] TCP retransmission/congestion/window yönetimi ve gerçek bağlantı sağlamlaştırma
+- [ ] TLS 1.2/1.3, sertifika zinciri ve hostname doğrulama
+- [ ] Fiziksel laptop NIC/Wi-Fi, AHCI/NVMe ve xHCI/USB Mass Storage sürücüleri
 - [ ] Acer Nitro ANV15-52 üzerinde kontrollü fiziksel doğrulama
-- [ ] Desteklenmeyen aygıtları ve sınırları belgeleme
+
+Sınır: QEMU e1000 testi, fiziksel Wi-Fi/NIC modelinin desteklendiğini göstermez. TCP state-machine algoritması host testlidir; GitHub HTTPS indirme istemcisi değildir.
+
+## M8 — Güncelleme dağıtım temeli (MVP 0.3.2)
+
+- [x] Cargo sürümünden üretilen EFI/BOOT/YVANO.VERSION işaretçisi
+- [x] UEFI bootloader/kernel için ZIP paket ve SHA-256 manifest üretimi
+- [x] Manifest şema belgesi
+- [x] GitHub Release için main-ancestor ve sürüm doğrulama workflow'u
+- [x] ZIP ve manifest için GitHub artifact attestation adımı
+- [x] Windows host-side FAT32 YVANO USB güncelleyicisi
+- [x] Secure Boot USB'sinde shim/MokManager koruması ve yerel MOK ile EFI yeniden imzalama
+- [x] Paket/manifest/payload hash doğrulama test aracı ve CI workflow'u
+- [x] Sanal FAT32 USB üzerinde otomatik güncelleme, kısmi yazma hatasında otomatik geri dönüş, bozuk yedek reddi ve iki yönlü manuel geri yükleme testi
+- [x] GitHub Actions üzerinde update-tooling workflow'unun başarılı çalışması (Windows UEFI build + paket/manifest/hash + PowerShell + sanal USB testi)
+- [ ] Ayrı USB'de standart UEFI güncelleme ve geri yükleme testi
+- [ ] Ayrı USB'de Secure Boot güncelleme ve fiziksel boot testi
+- [x] Temel kernel block-device, ATA PIO ve QEMU e1000/DHCP/ARP/DNS yolları
+- [x] UEFI NVRAM A/B boot-control kaydı, boot attempt rollback ve boot-success onayı
+- [ ] USB Mass Storage, AHCI/NVMe ve Wi-Fi gibi fiziksel donanım sürücüleri
+- [ ] TLS/HTTPS, GitHub Release indirme ve OS içi artifact attestation doğrulaması
+- [ ] Kernel içi güncelleme servisi, Slot B payload staging ve Ayarlar UI'sı
+- [ ] Journal/power-loss-safe atomik kurulum
+
+M8'in tamamlanan maddeleri Windows host üzerinden paketleme ve USB medyası güncelleme kapsamındadır. Sanal USB CI testi gerçek disk donanımını, firmware uyumluluğunu veya fiziksel Secure Boot açılışını doğrulamaz. CI testinde GitHub Release/attestation çağrıları taklit edilir; gerçek Release attestation doğrulaması ancak imzalı bir Release yayımlandığında ayrıca sınanabilir. Kernel içi otomatik güncelleme veya fiziksel USB doğrulaması tamamlandı anlamına gelmez.
+
+## M9 — Platform-core algoritmaları ve update güvenliği
+
+- [x] Shared no_std platform-core crate kernel'e bağlandı
+- [x] Block-device sınır doğrulama ve GPT/MBR/FAT32 metadata parser'ları
+- [x] Ethernet/IPv4/UDP/TCP parser ve DHCP/ARP/DNS algoritmaları
+- [x] SHA-256 FIPS known-answer tests
+- [x] Manifest repo/channel/version/compatibility/asset URL/payload hash validation
+- [x] A/B BootControlRecord CRC, attempts, rollback-selection ve boot-health confirmation primitives
+- [x] Host platform-core testleri GitHub Actions'ta geçiyor (41 test)
+- [ ] Manifest/payload doğrulamasını gerçek HTTPS ve GitHub artifact attestation doğrulamasına bağlama
+- [ ] Güncelleme servisi ve Settings UI
+- [ ] Inactive Slot B staging ve end-to-end install/boot/confirm/rollback
+
+## M10 — PCI, ağ ve ATA QEMU doğrulaması
+
+- [x] PCI Configuration Mechanism #1 enumeration
+- [x] QEMU e1000 BAR0 MMIO ve DMA ring bring-up
+- [x] Primary IDE LBA28 ATA PIO sector read
+- [x] DHCPv4 lease, ARP DNS neighbour ve api.github.com A kaydı
+- [x] QEMU normal OVMF + 1024 MB açılış ve Secure Boot shim açılış testleri
+- [x] PS/2 desktop QMP interaction test
+- [ ] Fiziksel NIC/storage/USB hardware validation
+
+## M11 — OS içi güncelleme için kalan işler
+
+- [x] Host-side Windows USB updater, paket doğrulama, yedek ve geri yükleme
+- [x] UEFI NVRAM A/B boot control record ve boot-success/rollback primitives
+- [x] FAT32 üzerinde sınırlı root 8.3 file create/read yolu
+- [ ] Kernel içinde TLS/HTTPS, sertifika doğrulama ve GitHub Releases client
+- [ ] Artifact attestation doğrulamasının OS içine taşınması
+- [ ] Slot B için staging, bootloader manifest/slot seçimi ve Settings UI bağlantısı
+- [ ] Journal/atomic install veya test edilmiş power-loss-safe update transaction
+- [ ] Fiziksel USB standard UEFI ve Secure Boot update/restore
+
+MVP 0.3.2 sonunda host-side updater kullanılabilir ve QEMU içindeki temel ağ/depolama yolları doğrulanmıştır. Ancak Settings'ten GitHub Release indirip inactive slot'a kuran tam OS-native updater henüz tamamlanmamıştır. Gerçek Release attestation ve fiziksel USB/donanım testleri ayrıca yapılmalıdır.

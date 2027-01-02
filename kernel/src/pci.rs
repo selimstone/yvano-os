@@ -83,29 +83,7 @@ impl PciInventory {
         inventory
     }
 
-    /// Count devices matching a predicate.
-    pub fn count_matching(&self, predicate: fn(PciDevice) -> bool) -> usize {
-        self.devices[..self.len]
-            .iter()
-            .flatten()
-            .filter(|device| predicate(**device))
-            .count()
-    }
 
-    /// Number of network-class controllers.
-    pub fn network_controller_count(&self) -> usize {
-        self.count_matching(PciDevice::is_network_controller)
-    }
-
-    /// Number of mass-storage controllers.
-    pub fn mass_storage_controller_count(&self) -> usize {
-        self.count_matching(PciDevice::is_mass_storage_controller)
-    }
-
-    /// Number of USB host controllers.
-    pub fn usb_host_controller_count(&self) -> usize {
-        self.count_matching(PciDevice::is_usb_host_controller)
-    }
 }
 
 /// Read one 32-bit PCI configuration register through mechanism #1.

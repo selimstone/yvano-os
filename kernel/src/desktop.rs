@@ -13,8 +13,8 @@ const MAX_WINDOWS: usize = 4;
 const WINDOW_HEADER: usize = 42;
 const MIN_WINDOW_WIDTH: usize = 240;
 const MIN_WINDOW_HEIGHT: usize = 170;
-const CURSOR_WIDTH: usize = 9;
-const CURSOR_HEIGHT: usize = 18;
+const CURSOR_WIDTH: usize = 18;
+const CURSOR_HEIGHT: usize = 24;
 
 fn two_digits(value: u8) -> [u8; 2] {
     [b'0' + (value / 10), b'0' + (value % 10)]
@@ -978,19 +978,6 @@ impl Desktop {
             });
         }
 
-        let search_x: usize = 130;
-        let search_width = 320usize.min((self.width / 2).saturating_sub(274));
-        if (search_x..search_x.saturating_add(search_width)).contains(&x)
-            && (control_y..control_y + 52).contains(&y)
-        {
-            return Some(DamageRect {
-                x: search_x,
-                y: control_y,
-                width: search_width,
-                height: 52,
-            });
-        }
-
         for slot in 0..3 {
             let app_x = self.taskbar_app_x(slot);
             if (app_x.saturating_sub(5)..app_x.saturating_add(57)).contains(&x)
@@ -1003,18 +990,6 @@ impl Desktop {
                     height: 58,
                 });
             }
-        }
-
-        let grid_x = self.width / 2 + 80;
-        if (grid_x.saturating_sub(4)..grid_x.saturating_add(56)).contains(&x)
-            && (control_y.saturating_sub(3)..control_y.saturating_add(56)).contains(&y)
-        {
-            return Some(DamageRect {
-                x: grid_x.saturating_sub(4),
-                y: control_y.saturating_sub(3),
-                width: 58,
-                height: 58,
-            });
         }
 
         let bell_x = self.width.saturating_sub(46);
@@ -1060,18 +1035,18 @@ impl Desktop {
             && self.cursor_x < launcher_x + 52
             && self.cursor_y >= control_y
             && self.cursor_y < control_y + 52;
-        // YVANO launcher insignia: a layered circular shell and a custom
-        // branching monogram. The active state remains visible while the menu
-        // is open, even when the pointer has moved away from the taskbar.
+        // YVANO's launcher is a polished, circular insignia rather than a
+        // pixel-built tile. Concentric surfaces provide depth; the monogram is
+        // drawn from coverage-sampled vector strokes with rounded terminals.
         let launcher_active = self.menu_open;
         let launcher_emphasis = launcher_hover || launcher_active;
         framebuffer.fill_rounded_rect(
             launcher_x + 1,
             control_y + 2,
-            50,
-            50,
-            25,
-            0x070d18,
+            52,
+            52,
+            26,
+            0x060b13,
         );
         framebuffer.fill_rounded_rect(
             launcher_x,
@@ -1079,7 +1054,7 @@ impl Desktop {
             52,
             52,
             26,
-            if launcher_emphasis { 0x385c89 } else { 0x253d5c },
+            if launcher_emphasis { 0x648fc6 } else { 0x344f73 },
         );
         framebuffer.fill_rounded_rect(
             launcher_x + 2,
@@ -1087,84 +1062,94 @@ impl Desktop {
             48,
             48,
             24,
-            if launcher_active { 0x294c77 } else { 0x17283f },
+            if launcher_active { 0x203f65 } else { 0x13243a },
         );
         framebuffer.fill_rounded_rect(
-            launcher_x + 7,
-            control_y + 7,
-            38,
-            38,
-            19,
-            if launcher_emphasis { 0x294d79 } else { 0x203a5d },
+            launcher_x + 6,
+            control_y + 6,
+            40,
+            40,
+            20,
+            if launcher_emphasis { 0x294f7c } else { 0x1b3555 },
         );
-        framebuffer.fill_rounded_rect(
-            launcher_x + 18,
-            control_y + 9,
-            16,
-            2,
-            1,
-            0x7daeff,
+        framebuffer.draw_line(
+            (launcher_x + 14) as f32,
+            (control_y + 14) as f32,
+            (launcher_x + 26) as f32,
+            (control_y + 27) as f32,
+            5.0,
+            0x83b7fa,
         );
-
-        // Stepped arms converge into a bright hub, then continue as a single
-        // stem. This gives the small launcher mark a recognizable silhouette.
-        for step in 0..9 {
-            let mark_y = control_y + 12 + step * 2;
-            let left_x = launcher_x + 12 + step;
-            let right_x = launcher_x + 36 - step;
-            framebuffer.fill_rect(left_x, mark_y, 4, 3, 0x9ec8ff);
-            framebuffer.fill_rect(right_x, mark_y, 4, 3, 0x6f9ced);
-        }
-        framebuffer.fill_rounded_rect(
-            launcher_x + 20,
-            control_y + 21,
-            12,
-            12,
-            5,
-            0xeaf3ff,
+        framebuffer.draw_line(
+            (launcher_x + 38) as f32,
+            (control_y + 14) as f32,
+            (launcher_x + 26) as f32,
+            (control_y + 27) as f32,
+            5.0,
+            0xb6d6ff,
         );
-        framebuffer.fill_rounded_rect(
-            launcher_x + 23,
-            control_y + 28,
-            6,
-            11,
-            3,
-            0xdceaff,
+        framebuffer.draw_line(
+            (launcher_x + 26) as f32,
+            (control_y + 26) as f32,
+            (launcher_x + 26) as f32,
+            (control_y + 40) as f32,
+            5.0,
+            0xf2f7ff,
         );
-        framebuffer.fill_rect(
-            launcher_x + 24,
-            control_y + 31,
-            4,
-            6,
-            0xffffff,
+        framebuffer.draw_line(
+            (launcher_x + 16) as f32,
+            (control_y + 14) as f32,
+            (launcher_x + 26) as f32,
+            (control_y + 25) as f32,
+            1.1,
+            0xd5e8ff,
         );
 
         let search_x = 130;
         let search_width = 320usize.min((self.width / 2).saturating_sub(274));
-        let search_hover = self.cursor_x >= search_x
-            && self.cursor_x < search_x + search_width
-            && self.cursor_y >= control_y
-            && self.cursor_y < control_y + 52;
+        // Search is intentionally a visual placeholder in this MVP: no hover
+        // state, click action or menu shortcut is attached to this surface.
         framebuffer.fill_rounded_rect(
             search_x,
             control_y,
             search_width,
             52,
             26,
-            if search_hover { 0x27384e } else { 0x172334 },
+            0x26384e,
         );
         framebuffer.fill_rounded_rect(
             search_x + 1,
             control_y + 1,
-            search_width - 2,
+            search_width.saturating_sub(2),
             50,
             25,
-            0x172334,
+            0x142235,
         );
-        framebuffer.fill_rounded_rect(search_x + 20, control_y + 16, 15, 15, 8, 0xc6d3e5);
-        framebuffer.fill_rounded_rect(search_x + 22, control_y + 18, 11, 11, 6, 0x172334);
-        framebuffer.fill_rect(search_x + 33, control_y + 30, 7, 2, 0xc6d3e5);
-        framebuffer.draw_text(search_x + 48, control_y + 19, "Ara...", 0xaab8cc, 1);
+        framebuffer.fill_rounded_rect(
+            search_x + 19,
+            control_y + 15,
+            16,
+            16,
+            8,
+            0xb8cde8,
+        );
+        framebuffer.fill_rounded_rect(
+            search_x + 22,
+            control_y + 18,
+            10,
+            10,
+            5,
+            0x142235,
+        );
+        framebuffer.draw_line(
+            (search_x + 32) as f32,
+            (control_y + 29) as f32,
+            (search_x + 39) as f32,
+            (control_y + 36) as f32,
+            2.4,
+            0xb8cde8,
+        );
+        framebuffer.draw_text(search_x + 50, control_y + 19, "Ara...", 0xaab8cc, 1);
         framebuffer.fill_rect(475, bar_y + 15, 1, 44, 0x46556a);
 
         // Centered application group.
@@ -1195,27 +1180,6 @@ impl Desktop {
                     0x69788d
                 };
                 framebuffer.fill_rect(x + 18, bar_y + 66, 16, 2, marker);
-            }
-        }
-
-        // App-grid launcher.
-        let grid_x = self.width / 2 + 80;
-        let grid_hover = self.cursor_x >= grid_x.saturating_sub(4)
-            && self.cursor_x < grid_x + 56
-            && self.cursor_y >= control_y.saturating_sub(3)
-            && self.cursor_y < control_y + 56;
-        if grid_hover {
-            framebuffer.fill_rounded_rect(grid_x - 4, control_y - 3, 58, 58, 14, 0x26364b);
-        }
-        for row in 0..2 {
-            for column in 0..2 {
-                framebuffer.fill_rect(
-                    grid_x + 12 + column * 15,
-                    control_y + 12 + row * 15,
-                    10,
-                    10,
-                    0xb8c7dc,
-                );
             }
         }
 
@@ -1634,13 +1598,42 @@ impl Desktop {
     }
 
     fn draw_cursor(&self, framebuffer: &mut Framebuffer) {
-        let x = self.cursor_x;
-        let y = self.cursor_y;
-        framebuffer.set_clip(x, y, CURSOR_WIDTH, CURSOR_HEIGHT);
-        for row in 0..18 {
-            framebuffer.fill_rect(x, y + row, 1 + row / 2, 1, 0xf4f7fc);
+        let x = self.cursor_x as f32;
+        let y = self.cursor_y as f32;
+        framebuffer.set_clip(self.cursor_x, self.cursor_y, CURSOR_WIDTH, CURSOR_HEIGHT);
+
+        // Smooth, outlined pointer silhouette. The outer dark contour keeps it
+        // readable on both the desktop wallpaper and bright window surfaces.
+        let points = [
+            (x + 1.5, y + 1.5),
+            (x + 1.5, y + 18.5),
+            (x + 5.8, y + 14.3),
+            (x + 10.0, y + 22.0),
+            (x + 13.3, y + 20.2),
+            (x + 9.1, y + 12.7),
+            (x + 16.5, y + 12.7),
+            (x + 1.5, y + 1.5),
+        ];
+        for segment in points.windows(2) {
+            framebuffer.draw_line(
+                segment[0].0,
+                segment[0].1,
+                segment[1].0,
+                segment[1].1,
+                4.0,
+                0x07111e,
+            );
         }
-        framebuffer.fill_rect(x + 4, y + 10, 5, 8, 0x7595f5);
+        for segment in points.windows(2) {
+            framebuffer.draw_line(
+                segment[0].0,
+                segment[0].1,
+                segment[1].0,
+                segment[1].1,
+                1.9,
+                0xf5f8ff,
+            );
+        }
         framebuffer.clear_clip();
     }
 
@@ -2063,13 +2056,21 @@ impl Desktop {
         }
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if y >= taskbar_y {
-            let search_width = 320usize.min((self.width / 2).saturating_sub(274));
-            let search_end = 130usize.saturating_add(search_width);
-            if (58..110).contains(&x) || (130..search_end).contains(&x) {
+            // Only the dedicated launcher opens Start.
+            if (58..110).contains(&x) {
                 self.menu_open = !self.menu_open;
                 return;
             }
 
+            // Search remains visible but inert until a real search provider is
+            // implemented. Consume its click so it cannot reach desktop cards.
+            let search_width = 320usize.min((self.width / 2).saturating_sub(274));
+            let search_end = 130usize.saturating_add(search_width);
+            if (130..search_end).contains(&x) {
+                return;
+            }
+
+            // The three application slots retain their existing behavior.
             for slot in 0..3 {
                 let app_x = self.taskbar_app_x(slot);
                 if (app_x..app_x + 52).contains(&x) {
@@ -2085,10 +2086,8 @@ impl Desktop {
                 }
             }
 
-            let grid_x = self.width / 2 + 80;
-            if (grid_x..grid_x + 52).contains(&x) {
-                self.menu_open = !self.menu_open;
-            }
+            // The former sixth grid launcher has been removed; its position
+            // intentionally remains empty and has no hit target.
             return;
         }
 

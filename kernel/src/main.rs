@@ -57,7 +57,7 @@ fn main() -> Status {
 
     serial_initialize();
     serial_write(if software_backbuffer_ready {
-        b"Software framebuffer backbuffer: READY\r\n"
+        b"Software framebuffer backbuffer: READY (2x supersampled)\r\n"
     } else {
         b"Software framebuffer backbuffer: UNAVAILABLE; direct GOP rendering\r\n"
     });

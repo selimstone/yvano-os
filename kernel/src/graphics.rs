@@ -9,6 +9,8 @@ const SUPERSAMPLE_SCALE: usize = 2;
 const BACKBUFFER_MAX_WIDTH: usize = 3840;
 const BACKBUFFER_MAX_HEIGHT: usize = 2400;
 const DIRTY_RECT_CAPACITY: usize = 32;
+const EDGE_SAMPLES_DIRECT: [f32; 4] = [0.125, 0.375, 0.625, 0.875];
+const EDGE_SAMPLES_SUPERSAMPLED: [f32; 2] = [0.25, 0.75];
 
 static mut BACKBUFFER: [u32; BACKBUFFER_MAX_WIDTH * BACKBUFFER_MAX_HEIGHT] =
     [0; BACKBUFFER_MAX_WIDTH * BACKBUFFER_MAX_HEIGHT];
@@ -414,7 +416,14 @@ impl Framebuffer {
             color,
         );
 
-        const SAMPLE_OFFSETS: [f32; 4] = [0.125, 0.375, 0.625, 0.875];
+        // The 2x render grid already provides subpixel detail. Use 2x2
+        // coverage there (instead of 4x4 per subpixel) to retain responsiveness.
+        let sample_offsets: &[f32] = if self.render_scale > 1 {
+            &EDGE_SAMPLES_SUPERSAMPLED
+        } else {
+            &EDGE_SAMPLES_DIRECT
+        };
+        let sample_count = (sample_offsets.len() * sample_offsets.len()) as u16;
         let radius_f = radius as f32;
         let radius_squared = radius_f * radius_f;
 
@@ -425,8 +434,8 @@ impl Framebuffer {
                 let mut bottom_left = 0u16;
                 let mut bottom_right = 0u16;
 
-                for sample_y in SAMPLE_OFFSETS {
-                    for sample_x in SAMPLE_OFFSETS {
+                for sample_y in sample_offsets.iter().copied() {
+                    for sample_x in sample_offsets.iter().copied() {
                         let left_dx = px as f32 + sample_x - radius_f;
                         let right_dx = px as f32 + sample_x;
                         let top_dy = py as f32 + sample_y - radius_f;
@@ -447,7 +456,7 @@ impl Framebuffer {
                     }
                 }
 
-                let alpha = |coverage: u16| ((coverage * 255) / 16) as u8;
+                let alpha = |coverage: u16| ((coverage * 255) / sample_count) as u8;
                 let top_y = y.saturating_add(py);
                 let bottom_y = y
                     .saturating_add(height.saturating_sub(radius))
@@ -474,7 +483,12 @@ impl Framebuffer {
             return;
         }
 
-        const SAMPLE_OFFSETS: [f32; 4] = [0.125, 0.375, 0.625, 0.875];
+        let sample_offsets: &[f32] = if self.render_scale > 1 {
+            &EDGE_SAMPLES_SUPERSAMPLED
+        } else {
+            &EDGE_SAMPLES_DIRECT
+        };
+        let sample_count = (sample_offsets.len() * sample_offsets.len()) as u16;
         let scale = self.render_scale as f32;
         let center_x = center_x * scale;
         let center_y = center_y * scale;
@@ -489,8 +503,8 @@ impl Framebuffer {
         for py in min_y..max_y {
             for px in min_x..max_x {
                 let mut coverage = 0u16;
-                for sample_y in SAMPLE_OFFSETS {
-                    for sample_x in SAMPLE_OFFSETS {
+                for sample_y in sample_offsets.iter().copied() {
+                    for sample_x in sample_offsets.iter().copied() {
                         let dx = px as f32 + sample_x - center_x;
                         let dy = py as f32 + sample_y - center_y;
                         if dx * dx + dy * dy <= radius_squared {
@@ -500,7 +514,7 @@ impl Framebuffer {
                 }
 
                 if coverage > 0 {
-                    let alpha = ((coverage * 255) / 16) as u8;
+                    let alpha = ((coverage * 255) / sample_count) as u8;
                     self.draw_pixel_alpha(px, py, color, alpha);
                 }
             }
@@ -532,7 +546,12 @@ impl Framebuffer {
         let y2 = y2 * scale;
         let thickness = thickness * scale;
 
-        const SAMPLE_OFFSETS: [f32; 4] = [0.125, 0.375, 0.625, 0.875];
+        let sample_offsets: &[f32] = if self.render_scale > 1 {
+            &EDGE_SAMPLES_SUPERSAMPLED
+        } else {
+            &EDGE_SAMPLES_DIRECT
+        };
+        let sample_count = (sample_offsets.len() * sample_offsets.len()) as u16;
         let half_width = thickness.max(1.0) * 0.5;
         let padding = half_width + 1.0;
         let min_x = floor_clamped(x1.min(x2) - padding, self.render_width);
@@ -562,8 +581,8 @@ impl Framebuffer {
 
                 for py in first_y..last_y {
                     let mut coverage = 0u16;
-                    for sample_y in SAMPLE_OFFSETS {
-                        for sample_x in SAMPLE_OFFSETS {
+                    for sample_y in sample_offsets.iter().copied() {
+                        for sample_x in sample_offsets.iter().copied() {
                             let point_x = px as f32 + sample_x;
                             let point_y = py as f32 + sample_y;
                             let relative_x = point_x - x1;
@@ -585,7 +604,7 @@ impl Framebuffer {
                     }
 
                     if coverage > 0 {
-                        let alpha = ((coverage * 255) / 16) as u8;
+                        let alpha = ((coverage * 255) / sample_count) as u8;
                         self.draw_pixel_alpha(px, py, color, alpha);
                     }
                 }

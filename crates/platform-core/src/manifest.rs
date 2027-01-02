@@ -515,7 +515,8 @@ fn parse_sha256(value: &[u8]) -> Result<[u8; 32], ManifestError> {
         return Err(ManifestError::InvalidSha256);
     }
     let mut digest = [0u8; 32];
-    for (index, pair) in value.chunks_exact(2).enumerate() {
+    let (pairs, _) = value.as_chunks::<2>();
+    for (index, pair) in pairs.iter().enumerate() {
         digest[index] = (hex(pair[0]).ok_or(ManifestError::InvalidSha256)? << 4)
             | hex(pair[1]).ok_or(ManifestError::InvalidSha256)?;
     }

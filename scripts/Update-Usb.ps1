@@ -317,7 +317,7 @@ try {
         }
         Write-Host "USB güncellemesi tamamlandı: $CurrentVersion -> $releaseVersion" -ForegroundColor Green
         Write-Host "Geri dönüş yedeği: $backupDirectory"
-        Write-Host "Geri yükleme: .\\scripts\\Restore-Usb.ps1 -DriveLetter $DriveLetter -BackupDirectory `"$backupDirectory`""
+        Write-Host "Geri yükleme: .\scripts\Restore-Usb.ps1 -DriveLetter $DriveLetter -BackupDirectory `"$backupDirectory`""
         Write-Warning "A/B atomik rollback ve güç kesintisine karşı bootloader seviyesinde kurtarma henüz yok. Yedek manuel kurtarma içindir."
     }
     catch {

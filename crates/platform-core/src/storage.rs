@@ -53,20 +53,11 @@ pub trait BlockDevice {
     fn geometry(&self) -> BlockGeometry;
 
     /// Read blocks beginning at logical block LBA.
-    fn read_blocks(
-        &mut self,
-        lba: u64,
-        blocks: u32,
-        output: &mut [u8],
-    ) -> Result<(), StorageError>;
+    fn read_blocks(&mut self, lba: u64, blocks: u32, output: &mut [u8])
+    -> Result<(), StorageError>;
 
     /// Write blocks beginning at logical block LBA.
-    fn write_blocks(
-        &mut self,
-        lba: u64,
-        blocks: u32,
-        input: &[u8],
-    ) -> Result<(), StorageError>;
+    fn write_blocks(&mut self, lba: u64, blocks: u32, input: &[u8]) -> Result<(), StorageError>;
 }
 
 /// Validate and execute an exact block read.
@@ -329,7 +320,11 @@ pub fn parse_fat32_bpb(sector: &[u8]) -> Result<Fat32Geometry, StorageError> {
     let total_32 = read_u32(sector, 32)?;
     let sectors_per_fat = read_u32(sector, 36)?;
     let root_cluster = read_u32(sector, 44)?;
-    let total_sectors = if total_16 != 0 { total_16 as u32 } else { total_32 };
+    let total_sectors = if total_16 != 0 {
+        total_16 as u32
+    } else {
+        total_32
+    };
 
     if !matches!(bytes_per_sector, 512 | 1024 | 2048 | 4096)
         || sectors_per_cluster == 0
@@ -388,17 +383,23 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, StorageError> {
-    let slice = bytes.get(offset..offset + 2).ok_or(StorageError::InvalidGptHeader)?;
+    let slice = bytes
+        .get(offset..offset + 2)
+        .ok_or(StorageError::InvalidGptHeader)?;
     Ok(u16::from_le_bytes([slice[0], slice[1]]))
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, StorageError> {
-    let slice = bytes.get(offset..offset + 4).ok_or(StorageError::InvalidGptHeader)?;
+    let slice = bytes
+        .get(offset..offset + 4)
+        .ok_or(StorageError::InvalidGptHeader)?;
     Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
 fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, StorageError> {
-    let slice = bytes.get(offset..offset + 8).ok_or(StorageError::InvalidGptHeader)?;
+    let slice = bytes
+        .get(offset..offset + 8)
+        .ok_or(StorageError::InvalidGptHeader)?;
     Ok(u64::from_le_bytes([
         slice[0], slice[1], slice[2], slice[3], slice[4], slice[5], slice[6], slice[7],
     ]))
@@ -418,7 +419,10 @@ mod tests {
         struct MemoryDisk;
         impl BlockDevice for MemoryDisk {
             fn geometry(&self) -> BlockGeometry {
-                BlockGeometry { block_size: 512, block_count: 8 }
+                BlockGeometry {
+                    block_size: 512,
+                    block_count: 8,
+                }
             }
             fn read_blocks(&mut self, _: u64, _: u32, _: &mut [u8]) -> Result<(), StorageError> {
                 panic!("out-of-range request must not reach the driver");

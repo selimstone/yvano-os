@@ -2009,7 +2009,12 @@ impl Desktop {
         } else {
             return None;
         };
-        Some(DamageRect { x, y, width, height })
+        Some(DamageRect {
+            x,
+            y,
+            width,
+            height,
+        })
     }
 
     fn start_menu_card_bounds(&self, ordinal: usize) -> (usize, usize, usize, usize) {

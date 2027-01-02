@@ -415,7 +415,10 @@ impl Framebuffer {
         if x >= self.width || y >= self.height {
             return false;
         }
-        let Some(index) = y.checked_mul(self.stride).and_then(|row| row.checked_add(x)) else {
+        let Some(index) = y
+            .checked_mul(self.stride)
+            .and_then(|row| row.checked_add(x))
+        else {
             return false;
         };
         let Some(byte_offset) = index.checked_mul(4) else {

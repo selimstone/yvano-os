@@ -1,6 +1,6 @@
 //! Original YVANO pointer artwork and bounded save-under overlay.
- //!
- //! Shapes are defined in source code and use no external cursor assets.
+//!
+//! Shapes are defined in source code and use no external cursor assets.
 
 use crate::graphics::Framebuffer;
 
@@ -13,7 +13,13 @@ const FILL: u32 = 0xf5f8ff;
 const ACCENT: u32 = 0x36b9ff;
 
 const ARROW: [(i32, i32); 7] = [
-    (1, 1), (1, 22), (6, 17), (11, 27), (16, 24), (11, 14), (21, 14),
+    (1, 1),
+    (1, 22),
+    (6, 17),
+    (11, 27),
+    (16, 24),
+    (11, 14),
+    (21, 14),
 ];
 const RESIZE_NW: [(i32, i32); 3] = [(1, 1), (10, 1), (1, 10)];
 const RESIZE_SE: [(i32, i32); 3] = [(14, 14), (23, 14), (23, 23)];
@@ -79,8 +85,9 @@ impl Overlay {
 
         for row in 0..height {
             for column in 0..width {
-                self.saved[row * MAX_CURSOR_WIDTH + column] =
-                    framebuffer.read_raw_pixel(left + column, top + row).unwrap_or(0);
+                self.saved[row * MAX_CURSOR_WIDTH + column] = framebuffer
+                    .read_raw_pixel(left + column, top + row)
+                    .unwrap_or(0);
             }
         }
         self.valid = true;
@@ -88,12 +95,7 @@ impl Overlay {
         for row in 0..height {
             for column in 0..width {
                 if let Some(color) = pixel_color(kind, column as i32, row as i32) {
-                    framebuffer.draw_pixel_alpha(
-                        left + column,
-                        top + row,
-                        color,
-                        u8::MAX,
-                    );
+                    framebuffer.draw_pixel_alpha(left + column, top + row, color, u8::MAX);
                 }
             }
         }

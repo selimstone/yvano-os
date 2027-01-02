@@ -37,10 +37,12 @@ $oldKernel = [byte[]](128..255)
 $null = New-PSDrive -Name $driveLetter -PSProvider FileSystem -Root $usbRoot -Scope Script
 
 function global:Get-Partition {
+    [CmdletBinding()]
     param([string]$DriveLetter)
     [pscustomobject]@{ DiskNumber = 777 }
 }
 function global:Get-Disk {
+    [CmdletBinding()]
     param([int]$Number)
     [pscustomobject]@{
         Number = $Number
@@ -52,6 +54,7 @@ function global:Get-Disk {
     }
 }
 function global:Get-Volume {
+    [CmdletBinding()]
     param([string]$DriveLetter)
     [pscustomobject]@{
         DriveLetter = $DriveLetter
@@ -60,6 +63,7 @@ function global:Get-Volume {
     }
 }
 function global:Read-Host {
+    [CmdletBinding()]
     param([string]$Prompt)
     if ($Prompt -like "*YVANO-UPDATE*") { return "YVANO-UPDATE $driveLetter" }
     if ($Prompt -like "*YVANO-RESTORE*") { return "YVANO-RESTORE $driveLetter" }
@@ -140,8 +144,12 @@ try {
     $restoredVersion = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
     if ($restoredVersion -ne "0.3.0") { throw "USB recovery did not restore the previous version marker: $restoredVersion" }
 
-    $oldBootHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($oldBootloader)).ToLowerInvariant()
-    $oldKernelHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($oldKernel)).ToLowerInvariant()
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try {
+        $oldBootHash = [BitConverter]::ToString($sha256.ComputeHash($oldBootloader)).Replace("-", "").ToLowerInvariant()
+        $oldKernelHash = [BitConverter]::ToString($sha256.ComputeHash($oldKernel)).Replace("-", "").ToLowerInvariant()
+    }
+    finally { $sha256.Dispose() }
     $restoredBootHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "BOOTX64.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
     $restoredKernelHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "YVANO.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($restoredBootHash -ne $oldBootHash -or $restoredKernelHash -ne $oldKernelHash) {

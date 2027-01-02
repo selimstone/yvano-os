@@ -2,6 +2,12 @@
 
 > **Kapsam:** Bu belge main dalındaki MVP 0.3.4 ile birlikte gelen geliştirme/işletim yönergeleri için güncel tutulur.
 
+## [0.3.5] — imleç, dock ve çizim düzeltmeleri
+
+- Ekran dışı arka tampon eklendi; imleç kaybolması, pencere taşıma takılması ve menü yanıp sönmesi giderildi.
+- Önceki W11 Cursor Light Free imleçleri atıf dosyasıyla geri getirildi.
+- Yeni uygulama ikonları, YVANO Başlat işareti, şeffaf dock ve büyütme animasyonu eklendi.
+
 ## [0.3.4] — 3.1 koyu masaüstü (geliştirme sürümü)
 
 - Özgün YVANO OS 3.1 grafit/mavi paleti ve prosedürel dağ sırtı duvar kâğıdı uygulandı.

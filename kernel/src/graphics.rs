@@ -19,8 +19,22 @@ struct ClipRect {
     bottom: usize,
 }
 
+/// Largest pointer sprite that can be saved and restored.
+const UNDER_SIDE: usize = 32;
+
+/// Static off-screen surface (up to 2560x1600). It lives in the image's `.bss`,
+/// so it is mapped by the firmware loader and never handed to the frame
+/// allocator. Larger modes fall back to drawing directly to GOP memory.
+const BACK_PIXELS: usize = 2560 * 1600;
+static mut BACKBUFFER: [u32; BACK_PIXELS] = [0; BACK_PIXELS];
+
 pub(super) struct Framebuffer {
+    /// Surface every drawing primitive writes to.
     base: *mut u8,
+    /// Visible GOP memory; equal to `base` when no back buffer is used.
+    front: *mut u8,
+    under: [u32; UNDER_SIDE * UNDER_SIDE],
+    under_rect: Option<(usize, usize, usize, usize)>,
     size: usize,
     width: usize,
     height: usize,
@@ -51,7 +65,18 @@ impl Framebuffer {
             return None;
         }
 
+        let mut base = base;
+        let front = base;
+        if stride.checked_mul(height)? <= BACK_PIXELS {
+            // Only one Framebuffer is ever created by this single-core kernel,
+            // so it is the sole user of the static surface.
+            base = core::ptr::addr_of_mut!(BACKBUFFER).cast::<u8>();
+        }
+
         Some(Self {
+            front,
+            under: [0; UNDER_SIDE * UNDER_SIDE],
+            under_rect: None,
             base,
             size,
             width,
@@ -81,7 +106,14 @@ impl Framebuffer {
     pub(super) fn clear_clip(&mut self) {
         self.clip = None;
     }
-
+    /// Returns the area that drawing operations are currently allowed to update.
+    /// Without an active clip, the entire framebuffer is visible.
+    pub(super) fn clip_bounds(&self) -> (usize, usize, usize, usize) {
+        match self.clip {
+            Some(clip) => (clip.left, clip.top, clip.right, clip.bottom),
+            None => (0, 0, self.width, self.height),
+        }
+    }
     pub(super) fn fill_rect(
         &mut self,
         x: usize,
@@ -392,6 +424,175 @@ impl Framebuffer {
             }
             if x >= self.width {
                 break;
+            }
+        }
+    }
+
+    pub(super) fn text_width(&self, text: &str, scale: usize) -> usize {
+        let size_index = usize::from(scale >= 2);
+        text.chars()
+            .filter_map(|character| {
+                font::glyph(character, size_index).map(|glyph| glyph.advance as usize)
+            })
+            .sum()
+    }
+
+    fn clamp_rect(&self, x: usize, y: usize, w: usize, h: usize) -> (usize, usize, usize, usize) {
+        let x = x.min(self.width);
+        let y = y.min(self.height);
+        (x, y, w.min(self.width - x), h.min(self.height - y))
+    }
+
+    fn row(&self, base: *mut u8, x: usize, y: usize) -> *mut u32 {
+        // SAFETY: Callers pass coordinates inside the validated surface.
+        unsafe { base.cast::<u32>().add(y * self.stride + x) }
+    }
+
+    /// Copy a finished region from the back buffer to the screen in one pass.
+    pub(super) fn present(&mut self, x: usize, y: usize, width: usize, height: usize) {
+        if self.front == self.base {
+            return;
+        }
+        let (x, y, width, height) = self.clamp_rect(x, y, width, height);
+        for row in y..y + height {
+            // SAFETY: Both surfaces cover stride * height pixels and do not
+            // overlap; the rectangle was clamped to the visible area.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    self.row(self.base, x, row),
+                    self.row(self.front, x, row),
+                    width,
+                );
+            }
+        }
+    }
+
+    /// Move an already composed block inside the drawing surface.
+    pub(super) fn copy_rect(
+        &mut self,
+        from: (usize, usize),
+        to: (usize, usize),
+        width: usize,
+        height: usize,
+    ) {
+        let width = width
+            .min(self.width.saturating_sub(from.0))
+            .min(self.width.saturating_sub(to.0));
+        let height = height
+            .min(self.height.saturating_sub(from.1))
+            .min(self.height.saturating_sub(to.1));
+        for index in 0..height {
+            // Walk away from the overlap so source rows are read first.
+            let row = if to.1 > from.1 {
+                height - 1 - index
+            } else {
+                index
+            };
+            // SAFETY: Both rows are clamped to the surface; `copy` allows overlap.
+            unsafe {
+                core::ptr::copy(
+                    self.row(self.base, from.0, from.1 + row),
+                    self.row(self.base, to.0, to.1 + row),
+                    width,
+                );
+            }
+        }
+    }
+
+    /// Remember the pixels an overlay is about to cover.
+    pub(super) fn save_under(&mut self, x: usize, y: usize, width: usize, height: usize) {
+        let (x, y, width, height) =
+            self.clamp_rect(x, y, width.min(UNDER_SIDE), height.min(UNDER_SIDE));
+        for row in 0..height {
+            for column in 0..width {
+                // SAFETY: The source is inside the clamped surface rectangle.
+                self.under[row * UNDER_SIDE + column] =
+                    unsafe { self.row(self.base, x + column, y + row).read_volatile() };
+            }
+        }
+        self.under_rect = Some((x, y, width, height));
+    }
+
+    /// Remove the overlay, returning the rectangle that changed.
+    pub(super) fn restore_under(&mut self) -> Option<(usize, usize, usize, usize)> {
+        let (x, y, width, height) = self.under_rect.take()?;
+        for row in 0..height {
+            for column in 0..width {
+                // SAFETY: The rectangle was clamped by `save_under`.
+                unsafe {
+                    self.row(self.base, x + column, y + row)
+                        .write_volatile(self.under[row * UNDER_SIDE + column]);
+                }
+            }
+        }
+        Some((x, y, width, height))
+    }
+
+    /// Area-averaged blit of a square straight-alpha RGBA bitmap.
+    /// `light` above 256 brightens, below 256 darkens.
+    pub(super) fn draw_bitmap(
+        &mut self,
+        x: usize,
+        y: usize,
+        size: usize,
+        rgba: &[u8],
+        source: usize,
+        light: u32,
+    ) {
+        let (left, top, right, bottom) = self.clip_bounds();
+        if size == 0 || rgba.len() < source * source * 4 {
+            return;
+        }
+        for row in top.saturating_sub(y)..size.min(bottom.saturating_sub(y)) {
+            let sy0 = row * source / size;
+            let sy1 = ((row + 1) * source / size).max(sy0 + 1);
+            for column in left.saturating_sub(x)..size.min(right.saturating_sub(x)) {
+                let sx0 = column * source / size;
+                let sx1 = ((column + 1) * source / size).max(sx0 + 1);
+                let (mut red, mut green, mut blue, mut alpha) = (0u32, 0u32, 0u32, 0u32);
+                for sy in sy0..sy1 {
+                    for sx in sx0..sx1 {
+                        let p = &rgba[(sy * source + sx) * 4..][..4];
+                        let a = u32::from(p[3]);
+                        red += u32::from(p[0]) * a;
+                        green += u32::from(p[1]) * a;
+                        blue += u32::from(p[2]) * a;
+                        alpha += a;
+                    }
+                }
+                if alpha == 0 {
+                    continue;
+                }
+                let shade = |sum: u32| (sum / alpha * light / 256).min(255);
+                let color = (shade(red) << 16) | (shade(green) << 8) | shade(blue);
+                let samples = ((sy1 - sy0) * (sx1 - sx0)) as u32;
+                self.draw_pixel_alpha(x + column, y + row, color, (alpha / samples) as u8);
+            }
+        }
+    }
+
+    /// Translucent rounded rectangle with single-blend coverage.
+    pub(super) fn blend_rounded_rect(
+        &mut self,
+        (x, y, width, height): (usize, usize, usize, usize),
+        radius: usize,
+        color: u32,
+        alpha: u8,
+    ) {
+        let (left, top, right, bottom) = self.clip_bounds();
+        let radius = radius.min(width / 2).min(height / 2);
+        for py in y.max(top)..(y + height).min(bottom) {
+            for px in x.max(left)..(x + width).min(right) {
+                // Distance into the corner, in half pixels from the arc centre.
+                let dx = (2 * (x + radius))
+                    .saturating_sub(2 * px + 1)
+                    .max((2 * px + 1).saturating_sub(2 * (x + width - radius)));
+                let dy = (2 * (y + radius))
+                    .saturating_sub(2 * py + 1)
+                    .max((2 * py + 1).saturating_sub(2 * (y + height - radius)));
+                if dx * dx + dy * dy <= 4 * radius * radius {
+                    self.draw_pixel_alpha(px, py, color, alpha);
+                }
             }
         }
     }

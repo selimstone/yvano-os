@@ -232,3 +232,11 @@ pub(super) fn ascent(size_index: usize) -> usize {
             .read() as usize
     }
 }
+
+pub(super) fn line_height(size_index: usize) -> usize {
+    match size_index {
+        0 => 16,
+        1 => 22,
+        _ => 22,
+    }
+}

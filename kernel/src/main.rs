@@ -8,6 +8,7 @@ mod ata;
 mod boot_control;
 mod cursor;
 mod desktop;
+mod dock;
 mod e1000;
 mod font;
 mod graphics;
@@ -19,6 +20,7 @@ mod pci;
 mod ramfs;
 mod rtc;
 mod theme;
+mod wallpaper;
 
 use desktop::Desktop;
 use graphics::{Framebuffer, PixelOrder};
@@ -33,7 +35,7 @@ use yvano_platform_core::power::{PowerAction, ResetRequest, invoke_reset};
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
 #[unsafe(link_section = ".sbat")]
-static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.4,https://github.com/selimstone/yvano-os\n";
+static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.5,https://github.com/selimstone/yvano-os\n";
 
 // The network receive loop uses nested guards to keep each protocol boundary
 // explicit; collapsing them obscures the ordered Ethernet/IP/UDP validation.
@@ -42,9 +44,12 @@ static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.c
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
 
+    // Measure the TSC against the firmware timer for dock animation pacing.
+    let cycles_per_ms = calibrate_tsc();
+    let cursor_ready = cursor::initialize();
+
     // Build the static font cache while firmware allocation is available.
     let font_atlases_ready = font::initialize();
-    let cursors_ready = cursor::initialize();
 
     let mut framebuffer = capture_framebuffer();
     uefi::println!("");
@@ -169,10 +174,10 @@ fn main() -> Status {
     } else {
         b"DejaVu Sans Mono atlas: UNAVAILABLE\r\n"
     });
-    serial_write(if cursors_ready {
-        b"W11 Cursor Light Free assets: READY\r\n"
+    serial_write(if cursor_ready {
+        b"YVANO cursor set: READY\r\n"
     } else {
-        b"W11 Cursor Light Free assets: UNAVAILABLE\r\n"
+        b"YVANO cursor set: UNAVAILABLE\r\n"
     });
     serial_write(b"Installing GDT and fail-safe IDT...\r\n");
     unsafe { interrupts::initialize() };
@@ -180,8 +185,8 @@ fn main() -> Status {
     serial_write(b"YVANO OS\r\n");
     serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");
-    serial_write(b"MVP Version 0.3.4\r\n");
-    serial_write(b"YVANO OS MVP 0.3.4 desktop\r\n");
+    serial_write(b"MVP Version 0.3.5\r\n");
+    serial_write(b"YVANO OS MVP 0.3.5 desktop\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
     serial_write(b"Conventional memory regions: ");
     serial_write_u64(frame_allocator.region_count() as u64);
@@ -232,7 +237,21 @@ fn main() -> Status {
 
     if let Some(ref mut fb) = framebuffer {
         let (width, height) = fb.dimensions();
-        let mut desktop = Desktop::new(width, height);
+        let selected_wallpaper = match wallpaper::load() {
+            Ok(Some(selected)) => {
+                serial_write(b"Wallpaper loaded from UEFI NVRAM: PASS\r\n");
+                selected
+            }
+            Ok(None) => {
+                serial_write(b"Wallpaper NVRAM unset; using graphite-blue default.\r\n");
+                wallpaper::Wallpaper::GraphiteBlue
+            }
+            Err(_) => {
+                serial_write(b"Wallpaper UEFI NVRAM read failed; using graphite-blue default.\r\n");
+                wallpaper::Wallpaper::GraphiteBlue
+            }
+        };
+        let mut desktop = Desktop::new(width, height, selected_wallpaper);
         let mut events = EventQueue::new();
         let initial_time = rtc::read();
         desktop.update_clock(initial_time);
@@ -263,9 +282,11 @@ fn main() -> Status {
         let mut window_drag_action_reported = false;
         let mut window_drag_in_progress = false;
         let mut cursor_redraw_reported = false;
+        let mut start_menu_cursor_fast_path_reported = false;
         let mut rtc_invisible_tick_reported = false;
         let mut dock_hover_redraw_reported = false;
         let mut taskbar_switches = 0u8;
+        let mut last_frame = tsc();
         let mut network_buffer = [0u8; 2048];
         let mut transmit_buffer = [0u8; 600];
         let mut network_frame_reported = false;
@@ -467,6 +488,19 @@ fn main() -> Status {
                 }
             }
 
+            if let Some(selected) = desktop.take_wallpaper_save_request() {
+                match wallpaper::save(selected) {
+                    Ok(()) => {
+                        desktop.report_wallpaper_save(true);
+                        serial_write(b"Wallpaper saved to UEFI NVRAM: PASS\r\n");
+                    }
+                    Err(_) => {
+                        desktop.report_wallpaper_save(false);
+                        serial_write(b"Wallpaper UEFI NVRAM save failed.\r\n");
+                    }
+                }
+            }
+
             if let Some(action) = desktop.take_power_request() {
                 let request = action.reset_request();
                 serial_write(match request {
@@ -481,7 +515,13 @@ fn main() -> Status {
                         },
                         uefi::Status::SUCCESS,
                         None,
-                    )
+                    );
+                    if request == ResetRequest::Cold {
+                        serial_write(
+                            b"UEFI ResetSystem returned; attempting x86 chipset reset.\r\n",
+                        );
+                        request_x86_cold_reset();
+                    }
                 });
                 serial_write(match returned {
                     ResetRequest::Shutdown => {
@@ -492,6 +532,15 @@ fn main() -> Status {
                     }
                 });
                 desktop.report_power_failure(action);
+            }
+
+            // Advance the dock at most every 16 ms; idle costs one comparison.
+            let now = tsc();
+            if !desktop.dock_animating() {
+                last_frame = now;
+            } else if now.wrapping_sub(last_frame) >= cycles_per_ms * 16 {
+                desktop.dock_tick(now.wrapping_sub(last_frame) / cycles_per_ms);
+                last_frame = now;
             }
 
             let after = desktop.snapshot();
@@ -645,12 +694,17 @@ fn main() -> Status {
                 if interaction_changed && !interaction_redraw_reported {
                     serial_write(b"Interaction dirty-region redraw: PASS\r\n");
                     interaction_redraw_reported = true;
-                } else if !interaction_changed
-                    && before.cursor != after.cursor
-                    && !cursor_redraw_reported
-                {
-                    serial_write(b"Cursor-only dirty-region redraw: PASS\r\n");
+                }
+                if redraw_report.cursor_only_fast_path && !cursor_redraw_reported {
+                    serial_write(b"Cursor damage-region fast path: PASS\r\n");
                     cursor_redraw_reported = true;
+                }
+                if after.start_menu_open
+                    && redraw_report.cursor_only_fast_path
+                    && !start_menu_cursor_fast_path_reported
+                {
+                    serial_write(b"Start menu cursor-only motion fast path: PASS\r\n");
+                    start_menu_cursor_fast_path_reported = true;
                 }
             }
             core::hint::spin_loop();
@@ -663,6 +717,41 @@ fn main() -> Status {
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack));
         }
+    }
+}
+
+fn request_x86_cold_reset() {
+    // Intel-compatible chipsets (including QEMU's PC machine) expose reset
+    // control at CF9; the 8042 pulse is a final legacy fallback.
+    unsafe {
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") 0x0cf9u16,
+            in("al") 0x02u8,
+            options(nomem, nostack, preserves_flags)
+        );
+    }
+    for _ in 0..10_000 {
+        core::hint::spin_loop();
+    }
+    unsafe {
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") 0x0cf9u16,
+            in("al") 0x06u8,
+            options(nomem, nostack, preserves_flags)
+        );
+    }
+    for _ in 0..10_000 {
+        core::hint::spin_loop();
+    }
+    unsafe {
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") 0x64u16,
+            in("al") 0xfeu8,
+            options(nomem, nostack, preserves_flags)
+        );
     }
 }
 
@@ -768,4 +857,16 @@ unsafe fn port_read(port: u16) -> u8 {
         );
     }
     value
+}
+
+fn tsc() -> u64 {
+    // SAFETY: RDTSC is available on every x86-64 processor and has no effects.
+    unsafe { core::arch::x86_64::_rdtsc() }
+}
+
+/// Must run before ExitBootServices because it uses the firmware stall timer.
+fn calibrate_tsc() -> u64 {
+    let start = tsc();
+    uefi::boot::stall(core::time::Duration::from_millis(10));
+    (tsc().wrapping_sub(start) / 10).max(1)
 }

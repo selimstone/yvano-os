@@ -4,14 +4,24 @@
 //! commands are bounded built-ins; no persistent filesystem is claimed.
 
 use crate::cursor::{self, CursorKind};
+use crate::dock::{self, Dock, Layout};
+use crate::font;
 use crate::graphics::Framebuffer;
 use crate::input::InputEvent;
 use crate::notifications::NotificationCenter;
 use crate::ramfs::{EntryKind, RamFs};
 use crate::theme;
+use crate::wallpaper::{SaveStatus, Wallpaper};
 use yvano_platform_core::power::PowerAction;
 
 const TASKBAR_HEIGHT: usize = 68;
+const ICON_SOURCE: usize = 96;
+const ICON_FILES: &[u8] = include_bytes!("../assets/icons/files.rgba");
+const ICON_SYSTEM: &[u8] = include_bytes!("../assets/icons/system.rgba");
+const ICON_SETTINGS: &[u8] = include_bytes!("../assets/icons/settings.rgba");
+const ICON_TERMINAL: &[u8] = include_bytes!("../assets/icons/terminal.rgba");
+const ICON_START: &[u8] = include_bytes!("../assets/icons/start.rgba");
+const ICON_START_ACTIVE: &[u8] = include_bytes!("../assets/icons/start_active.rgba");
 const MAX_WINDOWS: usize = 4;
 const WINDOW_HEADER: usize = 42;
 const MIN_WINDOW_WIDTH: usize = 240;
@@ -99,6 +109,7 @@ impl WindowSnapshot {
 pub(super) struct RedrawReport {
     pub(super) used_window_move_fast_path: bool,
     pub(super) full_taskbar_redraw: bool,
+    pub(super) cursor_only_fast_path: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -130,6 +141,8 @@ pub(super) struct DesktopSnapshot {
     window_control_hover: Option<(usize, u8)>,
     window_control_pressed: bool,
     cursor_kind: CursorKind,
+    dock: Layout,
+    start_pressed: bool,
     windows: [WindowSnapshot; MAX_WINDOWS],
     pub(super) open_windows: usize,
     pub(super) minimized_windows: usize,
@@ -152,9 +165,21 @@ pub(super) struct DesktopSnapshot {
     file_name_len: usize,
     clock: Option<(u8, u8, u8, u8, u16)>,
     pub(super) turkish_input_chars: u64,
+    wallpaper: Wallpaper,
+    wallpaper_save_status: SaveStatus,
 }
 
 impl DesktopSnapshot {
+    pub(super) fn cursor_only_changed(self, other: Self) -> bool {
+        if self == other {
+            return false;
+        }
+        let mut comparable = other;
+        comparable.cursor = self.cursor;
+        comparable.cursor_kind = self.cursor_kind;
+        self == comparable
+    }
+
     pub(super) fn interaction_changed(self, other: Self) -> bool {
         self.start_menu_open != other.start_menu_open
             || self.power_confirmation != other.power_confirmation
@@ -184,7 +209,11 @@ impl DesktopSnapshot {
             || self.file_name_len != other.file_name_len
             || self.power_button_pressed != other.power_button_pressed
             || self.window_control_pressed != other.window_control_pressed
+            || self.wallpaper != other.wallpaper
+            || self.wallpaper_save_status != other.wallpaper_save_status
             || self.clock != other.clock
+            || self.dock != other.dock
+            || self.start_pressed != other.start_pressed
     }
 }
 
@@ -193,6 +222,7 @@ pub(super) struct Desktop {
     height: usize,
     cursor_x: usize,
     cursor_y: usize,
+    dock: Dock,
     buttons: u8,
     menu_open: bool,
     power_confirmation: Option<PowerAction>,
@@ -231,17 +261,21 @@ pub(super) struct Desktop {
     editing_entry: Option<usize>,
     file_operations: u64,
     turkish_input_chars: u64,
+    wallpaper: Wallpaper,
+    wallpaper_save_status: SaveStatus,
+    wallpaper_save_pending: bool,
 }
 
 impl Desktop {
-    pub(super) fn new(width: usize, height: usize) -> Self {
+    pub(super) fn new(width: usize, height: usize, wallpaper: Wallpaper) -> Self {
         let mut terminal_output = [0; 256];
         let initial_terminal_output =
-            b"YVANO OS 0.3.4\nhelp lists the supported RAM shell commands.";
+            b"YVANO OS 0.3.5\nhelp lists the supported RAM shell commands.";
         terminal_output[..initial_terminal_output.len()].copy_from_slice(initial_terminal_output);
         Self {
             width,
             height,
+            dock: Dock::new(width, height),
             cursor_x: width / 2,
             cursor_y: height / 2,
             buttons: 0,
@@ -286,6 +320,9 @@ impl Desktop {
             editing_entry: None,
             file_operations: 0,
             turkish_input_chars: 0,
+            wallpaper,
+            wallpaper_save_status: SaveStatus::Ready,
+            wallpaper_save_pending: false,
         }
     }
 
@@ -312,20 +349,54 @@ impl Desktop {
         self.power_request.take()
     }
 
+    pub(super) fn take_wallpaper_save_request(&mut self) -> Option<Wallpaper> {
+        if self.wallpaper_save_pending {
+            self.wallpaper_save_pending = false;
+            Some(self.wallpaper)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn report_wallpaper_save(&mut self, succeeded: bool) {
+        self.wallpaper_save_status = if succeeded {
+            SaveStatus::Saved
+        } else {
+            SaveStatus::Failed
+        };
+    }
+
     pub(super) fn report_power_failure(&mut self, action: PowerAction) {
         self.power_confirmation = None;
         self.power_failure = Some(action);
     }
 
-    pub(super) fn draw(&self, framebuffer: &mut Framebuffer) {
-        self.draw_scene(framebuffer, true);
+    pub(super) fn draw(&mut self, framebuffer: &mut Framebuffer) {
+        framebuffer.clear_clip();
+        self.draw_scene(framebuffer);
+        self.show_cursor(framebuffer);
+        framebuffer.present(0, 0, self.width, self.height);
+    }
+
+    fn dock_pointer(&self) -> Option<(usize, usize)> {
+        (self.gesture.is_none() && !self.context_menu_open)
+            .then_some((self.cursor_x, self.cursor_y))
+    }
+
+    pub(super) fn dock_animating(&self) -> bool {
+        self.dock.animating(self.dock_pointer())
+    }
+
+    pub(super) fn dock_tick(&mut self, elapsed_ms: u64) {
+        let pointer = self.dock_pointer();
+        self.dock.step(pointer, elapsed_ms);
     }
 
     /// Recompose only the framebuffer regions affected by a state transition.
     /// Every damaged region is rebuilt from the wallpaper upwards so window
     /// stacking, rounded shadows and overlays remain visually consistent.
     pub(super) fn redraw_changes(
-        &self,
+        &mut self,
         framebuffer: &mut Framebuffer,
         before: DesktopSnapshot,
         after: DesktopSnapshot,
@@ -338,20 +409,79 @@ impl Desktop {
             return RedrawReport::default();
         }
 
-        if self.redraw_window_move(framebuffer, before, after) {
-            return RedrawReport {
-                used_window_move_fast_path: true,
-                full_taskbar_redraw: false,
-            };
+        // Compose on the clean back buffer; the screen keeps showing the old
+        // pointer until the finished regions are copied in one pass.
+        let mut present: [Option<DamageRect>; 24] = [None; 24];
+        if let Some((x, y, width, height)) = framebuffer.restore_under() {
+            Self::push_damage(
+                &mut present,
+                DamageRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            );
         }
-        if self.redraw_window_raise(framebuffer, before, after) {
+
+        if before.cursor_only_changed(after) {
+            self.finish_frame(framebuffer, present);
             return RedrawReport {
-                used_window_move_fast_path: false,
-                full_taskbar_redraw: true,
+                cursor_only_fast_path: true,
+                ..RedrawReport::default()
             };
         }
 
+        if let Some(moved) = self.redraw_window_move(framebuffer, before, after) {
+            Self::push_damage(&mut present, moved);
+            self.finish_frame(framebuffer, present);
+            return RedrawReport {
+                used_window_move_fast_path: true,
+                full_taskbar_redraw: false,
+                cursor_only_fast_path: false,
+            };
+        }
         let mut damage: [Option<DamageRect>; 24] = [None; 24];
+        if before.dock != after.dock
+            || before.taskbar_hover != after.taskbar_hover
+            || before.start_pressed != after.start_pressed
+        {
+            let (x, y, width, height) = self.dock.band();
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            );
+        }
+        if before.taskbar_hover != after.taskbar_hover
+            && (before.taskbar_hover == Some(5) || after.taskbar_hover == Some(5))
+        {
+            let (x, y, width, height) = self.notification_button_bounds();
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            );
+        }
+        if before.wallpaper != after.wallpaper {
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: 0,
+                    y: 0,
+                    width: self.width,
+                    height: self.height,
+                },
+            );
+        }
         let cursor_changed =
             before.cursor != after.cursor || before.cursor_kind != after.cursor_kind;
         let mut taskbar_changed = before.active_window != after.active_window
@@ -363,43 +493,7 @@ impl Desktop {
         let search_changed = before.search_active != after.search_active
             || before.search_buffer != after.search_buffer
             || before.search_len != after.search_len;
-        taskbar_changed |= search_changed;
-
         if cursor_changed {
-            let (x, y, width, height) =
-                cursor::damage_rect(before.cursor.0, before.cursor.1, before.cursor_kind);
-            Self::push_damage(
-                &mut damage,
-                DamageRect {
-                    x,
-                    y,
-                    width,
-                    height,
-                },
-            );
-            let (x, y, width, height) =
-                cursor::damage_rect(after.cursor.0, after.cursor.1, after.cursor_kind);
-            Self::push_damage(
-                &mut damage,
-                DamageRect {
-                    x,
-                    y,
-                    width,
-                    height,
-                },
-            );
-
-            // Dock hover affects only the old/new control surfaces. Repainting
-            // the full bottom strip on every hover transition makes pointer
-            // motion look like a continuous desktop refresh on GOP scanout.
-            if before.taskbar_hover != after.taskbar_hover {
-                for (x, y) in [before.cursor, after.cursor] {
-                    if let Some(bounds) = self.taskbar_hover_bounds(x, y) {
-                        Self::push_damage(&mut damage, bounds);
-                    }
-                }
-            }
-
             if before.window_control_hover != after.window_control_hover {
                 for (index, _) in [before.window_control_hover, after.window_control_hover]
                     .into_iter()
@@ -419,27 +513,32 @@ impl Desktop {
                     );
                 }
             }
+
             if before.menu_hover != after.menu_hover && self.menu_open {
-                let (x, y, width, height) = self.start_menu_bounds();
-                Self::push_damage(
-                    &mut damage,
-                    DamageRect {
-                        x,
-                        y,
-                        width,
-                        height,
-                    },
-                );
+                for target in [before.menu_hover, after.menu_hover].into_iter().flatten() {
+                    if let Some(bounds) = self.start_menu_hover_damage(target) {
+                        Self::push_damage(&mut damage, bounds);
+                    }
+                }
             }
+
             if before.context_hover != after.context_hover && self.context_menu_open {
-                Self::push_damage(
-                    &mut damage,
-                    self.context_menu_bounds(
-                        (self.context_menu_x, self.context_menu_y),
-                        self.context_menu_kind,
-                    ),
-                );
+                for row in [before.context_hover, after.context_hover]
+                    .into_iter()
+                    .flatten()
+                {
+                    Self::push_damage(
+                        &mut damage,
+                        DamageRect {
+                            x: self.context_menu_x + 6,
+                            y: self.context_menu_y + 34 + row * 28,
+                            width: 192,
+                            height: 26,
+                        },
+                    );
+                }
             }
+
             if before.file_hover != after.file_hover {
                 for (snapshot, hover) in [(before, before.file_hover), (after, after.file_hover)] {
                     if let Some((index, row)) = hover {
@@ -452,11 +551,7 @@ impl Desktop {
             }
         }
 
-        if before.start_menu_open != after.start_menu_open
-            || before.power_confirmation != after.power_confirmation
-            || before.power_failure != after.power_failure
-            || before.power_button_pressed != after.power_button_pressed
-        {
+        if before.start_menu_open != after.start_menu_open {
             let (x, y, width, height) = self.start_menu_bounds();
             Self::push_damage(
                 &mut damage,
@@ -467,6 +562,18 @@ impl Desktop {
                     height,
                 },
             );
+        }
+        let power_state_changed = before.power_confirmation != after.power_confirmation
+            || before.power_failure != after.power_failure;
+        if power_state_changed && self.menu_open {
+            Self::push_damage(&mut damage, self.start_menu_power_bounds());
+        } else if before.power_button_pressed != after.power_button_pressed
+            && self.menu_open
+            && let Some(target) = after.menu_hover.or(before.menu_hover)
+            && target >= 4
+            && let Some(bounds) = self.start_menu_hover_damage(target)
+        {
+            Self::push_damage(&mut damage, bounds);
         }
         if before.window_control_pressed != after.window_control_pressed
             && let Some((index, _)) = after.window_control_hover.or(before.window_control_hover)
@@ -485,16 +592,8 @@ impl Desktop {
             );
         }
         if search_changed && self.menu_open {
-            let (x, y, width, height) = self.start_menu_bounds();
-            Self::push_damage(
-                &mut damage,
-                DamageRect {
-                    x,
-                    y,
-                    width,
-                    height,
-                },
-            );
+            Self::push_damage(&mut damage, self.start_menu_search_bounds());
+            Self::push_damage(&mut damage, self.start_menu_cards_damage());
         }
 
         let context_menu_changed = before.context_menu_open != after.context_menu_open
@@ -607,119 +706,26 @@ impl Desktop {
 
         for rect in damage.into_iter().flatten() {
             framebuffer.set_clip(rect.x, rect.y, rect.width, rect.height);
-            self.draw_scene(framebuffer, false);
+            if !self.redraw_start_menu_damage(framebuffer, rect) {
+                self.draw_scene(framebuffer);
+            }
+            Self::push_damage(&mut present, rect);
         }
 
-        framebuffer.clear_clip();
-        self.draw_cursor(framebuffer);
+        self.finish_frame(framebuffer, present);
         RedrawReport {
             used_window_move_fast_path: false,
             full_taskbar_redraw: taskbar_changed,
+            cursor_only_fast_path: false,
         }
-    }
-
-    fn redraw_taskbar(&self, framebuffer: &mut Framebuffer) {
-        framebuffer.set_clip(
-            0,
-            self.height.saturating_sub(TASKBAR_HEIGHT),
-            self.width,
-            TASKBAR_HEIGHT,
-        );
-        self.draw_taskbar(framebuffer);
-        framebuffer.clear_clip();
-    }
-
-    fn redraw_window_raise(
-        &self,
-        framebuffer: &mut Framebuffer,
-        before: DesktopSnapshot,
-        after: DesktopSnapshot,
-    ) -> bool {
-        if before.start_menu_open
-            || after.start_menu_open
-            || before.search_active != after.search_active
-            || before.search_buffer != after.search_buffer
-            || before.search_len != after.search_len
-            || before.context_menu_open
-            || after.context_menu_open
-            || before.notification_open
-            || after.notification_open
-            || before.context_menu_position != after.context_menu_position
-            || before.active_window == after.active_window
-            || before.cursor != after.cursor
-            || before.cursor_kind != after.cursor_kind
-            || before.open_windows != after.open_windows
-            || before.minimized_windows != after.minimized_windows
-            || before.terminal_len != after.terminal_len
-            || before.terminal_commands != after.terminal_commands
-            || before.terminal_output_len != after.terminal_output_len
-            || before.notification_len != after.notification_len
-            || before.notification_unread != after.notification_unread
-            || before.file_operations != after.file_operations
-            || before.current_directory != after.current_directory
-            || before.selected_entry != after.selected_entry
-            || before.file_preview != after.file_preview
-            || before.file_name_editing != after.file_name_editing
-            || before.file_name_len != after.file_name_len
-            || before.clock != after.clock
-        {
-            return false;
-        }
-
-        let mut raised_index = None;
-        for index in 0..MAX_WINDOWS {
-            let old = before.windows[index];
-            let new = after.windows[index];
-            if old == new {
-                continue;
-            }
-            if raised_index.is_some()
-                || !old.visible()
-                || !new.visible()
-                || old.app != new.app
-                || old.x != new.x
-                || old.y != new.y
-                || old.width != new.width
-                || old.height != new.height
-                || old.open != new.open
-                || old.minimized != new.minimized
-                || old.maximized != new.maximized
-                || old.z == new.z
-            {
-                return false;
-            }
-            raised_index = Some(index);
-        }
-
-        let Some(index) = raised_index else {
-            return false;
-        };
-        if after.active_window != Some(index)
-            || after.windows.iter().enumerate().any(|(other, window)| {
-                other != index && window.visible() && window.z >= after.windows[index].z
-            })
-        {
-            return false;
-        }
-
-        let window = after.windows[index];
-        let bounds = Self::window_damage(window);
-        framebuffer.set_clip(bounds.x, bounds.y, bounds.width, bounds.height);
-        self.draw_window(framebuffer, &self.windows[index]);
-        self.redraw_window_shadow_gaps(framebuffer, window);
-        framebuffer.clear_clip();
-        self.redraw_taskbar(framebuffer);
-        framebuffer.clear_clip();
-        self.draw_cursor(framebuffer);
-        true
     }
 
     fn redraw_window_move(
-        &self,
+        &mut self,
         framebuffer: &mut Framebuffer,
         before: DesktopSnapshot,
         after: DesktopSnapshot,
-    ) -> bool {
+    ) -> Option<DamageRect> {
         if before.start_menu_open
             || after.start_menu_open
             || before.search_active != after.search_active
@@ -744,13 +750,18 @@ impl Desktop {
             || before.file_preview != after.file_preview
             || before.file_name_editing != after.file_name_editing
             || before.file_name_len != after.file_name_len
+            || before.wallpaper != after.wallpaper
+            || before.wallpaper_save_status != after.wallpaper_save_status
             || before.clock != after.clock
             || before.top_window_size != after.top_window_size
             || before.cursor.1 >= self.height.saturating_sub(TASKBAR_HEIGHT)
             || after.cursor.1 >= self.height.saturating_sub(TASKBAR_HEIGHT)
             || before.cursor_kind != after.cursor_kind
+            || before.window_control_hover != after.window_control_hover
+            || before.dock != after.dock
+            || before.taskbar_hover != after.taskbar_hover
         {
-            return false;
+            return None;
         }
 
         let mut moved_index = None;
@@ -770,14 +781,12 @@ impl Desktop {
                 || old.maximized != new.maximized
                 || (old.x == new.x && old.y == new.y)
             {
-                return false;
+                return None;
             }
             moved_index = Some(index);
         }
 
-        let Some(index) = moved_index else {
-            return false;
-        };
+        let index = moved_index?;
         let old_window = before.windows[index];
         let new_window = after.windows[index];
 
@@ -791,41 +800,118 @@ impl Desktop {
                 other_index != index && window.visible() && window.z > old_window.z
             })
         {
-            return false;
+            return None;
         }
 
         let old_bounds = Self::window_damage(old_window);
         let new_bounds = Self::window_damage(new_window);
 
-        // Paint the destination before restoring the exposed old area. This
-        // prevents the GOP framebuffer from briefly exposing a cleared region.
-        framebuffer.set_clip(
-            new_bounds.x,
-            new_bounds.y,
-            new_bounds.width,
-            new_bounds.height,
-        );
-        self.draw_window(framebuffer, &self.windows[index]);
-        self.redraw_window_shadow_gaps(framebuffer, new_window);
-
-        for exposed in Self::subtract_damage(old_bounds, new_bounds)
-            .into_iter()
-            .flatten()
-        {
-            framebuffer.set_clip(exposed.x, exposed.y, exposed.width, exposed.height);
-            self.draw_scene(framebuffer, false);
-        }
-
-        if before.cursor != after.cursor || before.cursor_kind != after.cursor_kind {
-            let (x, y, width, height) =
-                cursor::damage_rect(before.cursor.0, before.cursor.1, before.cursor_kind);
-            framebuffer.set_clip(x, y, width, height);
-            self.draw_scene(framebuffer, false);
+        // The title label is drawn above windows; recompose normally near it.
+        if old_window.y < 36 || new_window.y < 36 {
+            return None;
         }
 
         framebuffer.clear_clip();
-        self.draw_cursor(framebuffer);
-        true
+        framebuffer.copy_rect(
+            (old_window.x, old_window.y),
+            (new_window.x, new_window.y),
+            new_window.width,
+            new_window.height,
+        );
+        self.redraw_window_edges(framebuffer, new_window);
+
+        // Straight shadow edges to the right of and below the body.
+        let strips = [
+            DamageRect {
+                x: new_window.x + new_window.width,
+                y: new_window.y,
+                width: 7,
+                height: new_window.height + 8,
+            },
+            DamageRect {
+                x: new_window.x,
+                y: new_window.y + new_window.height,
+                width: new_window.width + 7,
+                height: 8,
+            },
+        ];
+        for rect in strips.into_iter().chain(
+            Self::subtract_damage(old_bounds, new_bounds)
+                .into_iter()
+                .flatten(),
+        ) {
+            framebuffer.set_clip(rect.x, rect.y, rect.width, rect.height);
+            self.draw_scene(framebuffer);
+        }
+        framebuffer.clear_clip();
+        Some(Self::damage_union(old_bounds, new_bounds))
+    }
+
+    fn redraw_window_edges(&mut self, framebuffer: &mut Framebuffer, window: WindowSnapshot) {
+        const RADIUS: usize = 13;
+        let body_right = window.x.saturating_add(window.width.saturating_sub(RADIUS));
+        let body_bottom = window
+            .y
+            .saturating_add(window.height.saturating_sub(RADIUS));
+        let shadow_x = window.x.saturating_add(7);
+        let shadow_y = window.y.saturating_add(8);
+        let shadow_right = shadow_x.saturating_add(window.width.saturating_sub(RADIUS));
+        let shadow_bottom = shadow_y.saturating_add(window.height.saturating_sub(RADIUS));
+        let patches = [
+            DamageRect {
+                x: window.x,
+                y: window.y,
+                width: RADIUS,
+                height: RADIUS,
+            },
+            DamageRect {
+                x: body_right,
+                y: window.y,
+                width: RADIUS,
+                height: RADIUS,
+            },
+            DamageRect {
+                x: window.x,
+                y: body_bottom,
+                width: RADIUS,
+                height: RADIUS,
+            },
+            DamageRect {
+                x: body_right,
+                y: body_bottom,
+                width: RADIUS,
+                height: RADIUS,
+            },
+            DamageRect {
+                x: shadow_x,
+                y: shadow_y,
+                width: RADIUS,
+                height: RADIUS,
+            },
+            DamageRect {
+                x: shadow_right,
+                y: shadow_y,
+                width: RADIUS,
+                height: RADIUS,
+            },
+            DamageRect {
+                x: shadow_x,
+                y: shadow_bottom,
+                width: RADIUS,
+                height: RADIUS,
+            },
+            DamageRect {
+                x: shadow_right,
+                y: shadow_bottom,
+                width: RADIUS,
+                height: RADIUS,
+            },
+        ];
+
+        for patch in patches {
+            framebuffer.set_clip(patch.x, patch.y, patch.width, patch.height);
+            self.draw_scene(framebuffer);
+        }
     }
 
     fn subtract_damage(rect: DamageRect, cut: DamageRect) -> [Option<DamageRect>; 4] {
@@ -879,45 +965,81 @@ impl Desktop {
         pieces
     }
 
-    fn push_damage(damage: &mut [Option<DamageRect>; 24], mut rect: DamageRect) {
+    fn push_damage<const N: usize>(damage: &mut [Option<DamageRect>; N], mut rect: DamageRect) {
         if rect.width == 0 || rect.height == 0 {
             return;
         }
 
-        // Merge overlapping/touching areas so each pixel is recomposited once.
-        let mut index = 0;
-        while index < damage.len() {
-            if let Some(existing) = damage[index] {
-                let rect_right = rect.x.saturating_add(rect.width);
-                let rect_bottom = rect.y.saturating_add(rect.height);
-                let existing_right = existing.x.saturating_add(existing.width);
-                let existing_bottom = existing.y.saturating_add(existing.height);
-                let overlaps = rect.x <= existing_right
-                    && existing.x <= rect_right
-                    && rect.y <= existing_bottom
-                    && existing.y <= rect_bottom;
-                if overlaps {
-                    let left = rect.x.min(existing.x);
-                    let top = rect.y.min(existing.y);
-                    let right = rect_right.max(existing_right);
-                    let bottom = rect_bottom.max(existing_bottom);
-                    rect = DamageRect {
-                        x: left,
-                        y: top,
-                        width: right.saturating_sub(left),
-                        height: bottom.saturating_sub(top),
-                    };
-                    damage[index] = None;
-                    index = 0;
-                    continue;
+        loop {
+            // Merge overlapping/touching areas so each pixel is recomposited once.
+            let mut merged = false;
+            for slot in damage.iter_mut() {
+                if let Some(existing) = *slot
+                    && Self::damage_touches(rect, existing)
+                {
+                    rect = Self::damage_union(rect, existing);
+                    *slot = None;
+                    merged = true;
+                    break;
                 }
             }
-            index += 1;
-        }
+            if merged {
+                continue;
+            }
 
-        if let Some(slot) = damage.iter_mut().find(|slot| slot.is_none()) {
-            *slot = Some(rect);
+            if let Some(slot) = damage.iter_mut().find(|slot| slot.is_none()) {
+                *slot = Some(rect);
+                return;
+            }
+
+            // The bounded list must never lose invalidated pixels. If it is
+            // full, absorb the nearest region with the least extra repaint.
+            let (index, _) = damage
+                .iter()
+                .enumerate()
+                .filter_map(|(index, existing)| {
+                    existing.map(|existing| {
+                        let union = Self::damage_union(rect, existing);
+                        let added_area =
+                            Self::damage_area(union).saturating_sub(Self::damage_area(existing));
+                        (index, added_area)
+                    })
+                })
+                .min_by_key(|(_, added_area)| *added_area)
+                .expect("full damage list contains at least one region");
+            let existing = damage[index].take().unwrap();
+            rect = Self::damage_union(rect, existing);
         }
+    }
+
+    fn damage_touches(first: DamageRect, second: DamageRect) -> bool {
+        first.x <= second.x.saturating_add(second.width)
+            && second.x <= first.x.saturating_add(first.width)
+            && first.y <= second.y.saturating_add(second.height)
+            && second.y <= first.y.saturating_add(first.height)
+    }
+
+    fn damage_union(first: DamageRect, second: DamageRect) -> DamageRect {
+        let left = first.x.min(second.x);
+        let top = first.y.min(second.y);
+        let right = first
+            .x
+            .saturating_add(first.width)
+            .max(second.x.saturating_add(second.width));
+        let bottom = first
+            .y
+            .saturating_add(first.height)
+            .max(second.y.saturating_add(second.height));
+        DamageRect {
+            x: left,
+            y: top,
+            width: right.saturating_sub(left),
+            height: bottom.saturating_sub(top),
+        }
+    }
+
+    fn damage_area(rect: DamageRect) -> u128 {
+        (rect.width as u128) * (rect.height as u128)
     }
 
     fn window_damage(window: WindowSnapshot) -> DamageRect {
@@ -932,39 +1054,230 @@ impl Desktop {
         }
     }
 
-    fn redraw_window_shadow_gaps(&self, framebuffer: &mut Framebuffer, window: WindowSnapshot) {
-        // draw_window paints an opaque body plus a lower-right shadow. The
-        // top-right and bottom-left corners of its bounding box are transparent;
-        // recompose only those small corners so old overlapping pixels cannot
-        // survive a move or focus change.
-        let gaps = [
-            DamageRect {
-                x: window.x.saturating_add(window.width),
-                y: window.y,
-                width: 7,
-                height: 8,
-            },
-            DamageRect {
-                x: window.x,
-                y: window.y.saturating_add(window.height),
-                width: 7,
-                height: 8,
-            },
-        ];
-
-        for gap in gaps {
-            framebuffer.set_clip(gap.x, gap.y, gap.width, gap.height);
-            self.draw_scene(framebuffer, false);
-        }
-        framebuffer.clear_clip();
-    }
-
     fn start_menu_bounds(&self) -> (usize, usize, usize, usize) {
         let width = 440usize.min(self.width.saturating_sub(24));
         let height = 392usize.min(self.height.saturating_sub(TASKBAR_HEIGHT + 24));
         let x = self.width.saturating_sub(width) / 2;
         let y = self.height.saturating_sub(TASKBAR_HEIGHT + height + 12);
         (x, y, width, height)
+    }
+
+    fn start_menu_search_bounds(&self) -> DamageRect {
+        let (x, y, width, _) = self.start_menu_bounds();
+        DamageRect {
+            x: x + 16,
+            y: y + 61,
+            width: width.saturating_sub(32),
+            height: 34,
+        }
+    }
+
+    fn start_menu_cards_damage(&self) -> DamageRect {
+        let (left, top, card_width, card_height) = self.start_menu_card_bounds(0);
+        let (right, _, _, _) = self.start_menu_card_bounds(1);
+        DamageRect {
+            x: left,
+            y: top,
+            width: right.saturating_add(card_width).saturating_sub(left),
+            height: card_height.saturating_mul(2).saturating_add(8),
+        }
+    }
+
+    fn start_menu_power_bounds(&self) -> DamageRect {
+        let (x, y, width, height) = self.start_menu_bounds();
+        DamageRect {
+            x: x + 16,
+            y: y + height.saturating_sub(96),
+            width: width.saturating_sub(32),
+            height: 96,
+        }
+    }
+
+    fn redraw_start_menu_damage(&self, framebuffer: &mut Framebuffer, damage: DamageRect) -> bool {
+        if !self.menu_open {
+            return false;
+        }
+
+        if Self::damage_contains(self.start_menu_search_bounds(), damage) {
+            self.draw_start_menu_search(framebuffer);
+        } else if let Some(ordinal) = (0..4).find(|ordinal| {
+            Self::damage_contains(
+                {
+                    let (x, y, width, height) = self.start_menu_card_bounds(*ordinal);
+                    DamageRect {
+                        x,
+                        y,
+                        width,
+                        height,
+                    }
+                },
+                damage,
+            )
+        }) {
+            self.draw_start_menu_card(framebuffer, ordinal);
+        } else if Self::damage_contains(self.start_menu_cards_damage(), damage) {
+            self.draw_start_menu_cards(framebuffer);
+        } else if Self::damage_contains(self.start_menu_power_bounds(), damage) {
+            self.draw_start_menu_power_section(framebuffer);
+        } else {
+            return false;
+        }
+
+        if self.context_menu_open {
+            self.draw_context_menu(framebuffer);
+        }
+        if self.notification_open {
+            self.draw_notifications(framebuffer);
+        }
+        true
+    }
+
+    fn damage_contains(container: DamageRect, rect: DamageRect) -> bool {
+        container.x <= rect.x
+            && container.y <= rect.y
+            && container.x.saturating_add(container.width) >= rect.x.saturating_add(rect.width)
+            && container.y.saturating_add(container.height) >= rect.y.saturating_add(rect.height)
+    }
+
+    fn draw_start_menu_search(&self, framebuffer: &mut Framebuffer) {
+        let (menu_x, menu_y, menu_width, _) = self.start_menu_bounds();
+        framebuffer.fill_rect(
+            menu_x + 16,
+            menu_y + 61,
+            menu_width - 32,
+            34,
+            theme::SURFACE,
+        );
+        framebuffer.fill_rounded_rect(
+            menu_x + 16,
+            menu_y + 61,
+            menu_width - 32,
+            34,
+            10,
+            theme::SURFACE_INSET,
+        );
+        let query = core::str::from_utf8(&self.search_buffer[..self.search_len]).unwrap_or("");
+        framebuffer.draw_text(
+            menu_x + 28,
+            menu_y + 73,
+            if query.is_empty() {
+                "UYGULAMA ARA"
+            } else {
+                query
+            },
+            if query.is_empty() {
+                theme::TEXT_MUTED
+            } else {
+                theme::TEXT_PRIMARY
+            },
+            1,
+        );
+    }
+
+    fn draw_start_menu_cards(&self, framebuffer: &mut Framebuffer) {
+        let bounds = self.start_menu_cards_damage();
+        framebuffer.fill_rect(
+            bounds.x,
+            bounds.y,
+            bounds.width,
+            bounds.height,
+            theme::SURFACE,
+        );
+        for ordinal in 0..4 {
+            self.draw_start_menu_card(framebuffer, ordinal);
+        }
+
+        if self.search_result_at(0).is_none() {
+            let (menu_x, menu_y, _, _) = self.start_menu_bounds();
+            framebuffer.draw_text(
+                menu_x + 22,
+                menu_y + 150,
+                "SONUC BULUNAMADI",
+                theme::TEXT_SECONDARY,
+                1,
+            );
+        }
+    }
+
+    fn draw_start_menu_card(&self, framebuffer: &mut Framebuffer, ordinal: usize) {
+        let (x, y, width, height) = self.start_menu_card_bounds(ordinal);
+        if let Some(app) = self.search_result_at(ordinal) {
+            self.draw_menu_item(framebuffer, x, y, width, height, app);
+        } else {
+            framebuffer.fill_rounded_rect(x, y, width, height, 10, theme::SURFACE);
+        }
+    }
+
+    fn draw_start_menu_power_section(&self, framebuffer: &mut Framebuffer) {
+        let (menu_x, menu_y, menu_width, menu_height) = self.start_menu_bounds();
+        let bounds = self.start_menu_power_bounds();
+        framebuffer.fill_rect(
+            bounds.x,
+            bounds.y,
+            bounds.width,
+            bounds.height,
+            theme::SURFACE,
+        );
+        framebuffer.fill_rect(
+            menu_x + 16,
+            menu_y + menu_height - 62,
+            menu_width - 32,
+            1,
+            theme::BORDER,
+        );
+
+        match (self.power_confirmation, self.power_failure) {
+            (Some(action), _) => {
+                framebuffer.draw_text(
+                    menu_x + 20,
+                    menu_y + menu_height - 88,
+                    match action {
+                        PowerAction::Shutdown => "Bilgisayarı kapatmak istiyor musunuz?",
+                        PowerAction::Restart => "Bilgisayarı yeniden başlatmak istiyor musunuz?",
+                    },
+                    theme::TEXT_SECONDARY,
+                    1,
+                );
+                self.draw_power_button(framebuffer, 0, "Vazgeç", None);
+                self.draw_power_button(
+                    framebuffer,
+                    1,
+                    match action {
+                        PowerAction::Shutdown => "Kapat",
+                        PowerAction::Restart => "Yeniden Başlat",
+                    },
+                    Some(action),
+                );
+            }
+            (None, Some(action)) => {
+                framebuffer.draw_text(
+                    menu_x + 20,
+                    menu_y + menu_height - 88,
+                    "UEFI reset isteği tamamlanamadı",
+                    theme::DANGER,
+                    1,
+                );
+                self.draw_power_button(framebuffer, 0, "Tamam", None);
+                self.draw_power_button(
+                    framebuffer,
+                    1,
+                    match action {
+                        PowerAction::Shutdown => "Tekrar Kapat",
+                        PowerAction::Restart => "Tekrar Başlat",
+                    },
+                    Some(action),
+                );
+            }
+            (None, None) => {
+                self.draw_power_button(framebuffer, 0, "Kapat", Some(PowerAction::Shutdown));
+                self.draw_power_button(
+                    framebuffer,
+                    1,
+                    "Yeniden Başlat",
+                    Some(PowerAction::Restart),
+                );
+            }
+        }
     }
 
     fn start_menu_power_button_bounds(&self, ordinal: usize) -> (usize, usize, usize, usize) {
@@ -996,9 +1309,30 @@ impl Desktop {
         (x, y, width.saturating_add(6), height.saturating_add(7))
     }
 
-    fn draw_scene(&self, framebuffer: &mut Framebuffer, include_cursor: bool) {
+    fn finish_frame(
+        &mut self,
+        framebuffer: &mut Framebuffer,
+        mut present: [Option<DamageRect>; 24],
+    ) {
+        framebuffer.clear_clip();
+        let (x, y, width, height) = self.show_cursor(framebuffer);
+        Self::push_damage(
+            &mut present,
+            DamageRect {
+                x,
+                y,
+                width,
+                height,
+            },
+        );
+        for rect in present.into_iter().flatten() {
+            framebuffer.present(rect.x, rect.y, rect.width, rect.height);
+        }
+    }
+
+    fn draw_scene(&mut self, framebuffer: &mut Framebuffer) {
         let (width, height) = framebuffer.dimensions();
-        draw_wallpaper(framebuffer, width, height);
+        draw_wallpaper(framebuffer, width, height, self.wallpaper);
 
         let mut drawn = [false; MAX_WINDOWS];
         for _ in 0..MAX_WINDOWS {
@@ -1010,7 +1344,15 @@ impl Desktop {
                 .min_by_key(|(_, window)| window.z)
                 .map(|(index, _)| index);
             if let Some(index) = next {
-                self.draw_window(framebuffer, &self.windows[index]);
+                let window = &self.windows[index];
+                let (left, top, right, bottom) = framebuffer.clip_bounds();
+                if window.x < right
+                    && left < window.x + window.width + 7
+                    && window.y < bottom
+                    && top < window.y + window.height + 8
+                {
+                    self.draw_window(framebuffer, window);
+                }
                 drawn[index] = true;
             }
         }
@@ -1026,38 +1368,12 @@ impl Desktop {
         if self.notification_open {
             self.draw_notifications(framebuffer);
         }
-        if include_cursor {
-            self.draw_cursor(framebuffer);
-        }
     }
 
     fn draw_top_status(&self, framebuffer: &mut Framebuffer) {
         let label = "YVANO OS  -  MASAÜSTÜ";
-        let x = self.width.saturating_sub(label.chars().count() * 12) / 2;
+        let x = self.width.saturating_sub(framebuffer.text_width(label, 2)) / 2;
         framebuffer.draw_text(x, 9, label, theme::TEXT_PRIMARY, 2);
-    }
-
-    fn draw_yvano_mark(
-        &self,
-        framebuffer: &mut Framebuffer,
-        x: usize,
-        y: usize,
-        size: usize,
-        color: u32,
-    ) {
-        let mid = size / 2;
-        let points = [
-            ((x + size * 3 / 16) as isize, (y + size / 8) as isize),
-            ((x + size * 7 / 16) as isize, (y + size / 8) as isize),
-            ((x + mid) as isize, (y + size * 7 / 16) as isize),
-            ((x + size * 9 / 16) as isize, (y + size / 8) as isize),
-            ((x + size * 13 / 16) as isize, (y + size / 8) as isize),
-            ((x + mid + size / 9) as isize, (y + size * 9 / 16) as isize),
-            ((x + mid + size / 9) as isize, (y + size * 7 / 8) as isize),
-            ((x + mid - size / 9) as isize, (y + size * 7 / 8) as isize),
-            ((x + mid - size / 9) as isize, (y + size * 9 / 16) as isize),
-        ];
-        framebuffer.fill_polygon(&points, color, u8::MAX);
     }
 
     fn draw_app_icon(
@@ -1068,160 +1384,85 @@ impl Desktop {
         app: App,
         size: usize,
     ) {
-        let scale = |value: usize| value.saturating_mul(size).div_ceil(48).max(1);
-        let ox = |value: usize| x + value.saturating_mul(size) / 48;
-        let oy = |value: usize| y + value.saturating_mul(size) / 48;
-        framebuffer.fill_rounded_rect(x, y, size, size, scale(13), theme::SURFACE_RAISED);
-        match app {
-            App::Files => {
-                framebuffer.fill_rounded_rect(
-                    ox(8),
-                    oy(17),
-                    scale(32),
-                    scale(23),
-                    scale(5),
-                    theme::ACCENT_DARK,
-                );
-                framebuffer.fill_rounded_rect(
-                    ox(9),
-                    oy(12),
-                    scale(19),
-                    scale(10),
-                    scale(4),
-                    theme::ACCENT,
-                );
-                framebuffer.fill_rounded_rect(
-                    ox(11),
-                    oy(21),
-                    scale(28),
-                    scale(15),
-                    scale(4),
-                    theme::ACCENT_DARK,
-                );
-                framebuffer.fill_rounded_rect(
-                    ox(14),
-                    oy(24),
-                    scale(22),
-                    scale(8),
-                    scale(2),
-                    theme::ACCENT,
-                );
-            }
-            App::SystemInfo => {
-                framebuffer.fill_rounded_rect(
-                    ox(9),
-                    oy(8),
-                    scale(30),
-                    scale(32),
-                    scale(7),
-                    theme::TEXT_SECONDARY,
-                );
-                framebuffer.fill_rounded_rect(
-                    ox(12),
-                    oy(11),
-                    scale(24),
-                    scale(24),
-                    scale(5),
-                    theme::ACCENT_DARK,
-                );
-                framebuffer.fill_rounded_rect(
-                    ox(16),
-                    oy(15),
-                    scale(16),
-                    scale(14),
-                    scale(3),
-                    theme::ACCENT,
-                );
-                framebuffer.fill_rect(ox(20), oy(32), scale(8), scale(2), theme::SURFACE_INSET);
-            }
-            App::Settings => {
-                framebuffer.fill_rounded_rect(
-                    ox(21),
-                    oy(7),
-                    scale(6),
-                    scale(34),
-                    scale(3),
-                    theme::TEXT_SECONDARY,
-                );
-                framebuffer.fill_rounded_rect(
-                    ox(7),
-                    oy(21),
-                    scale(34),
-                    scale(6),
-                    scale(3),
-                    theme::TEXT_SECONDARY,
-                );
-                framebuffer.fill_rounded_rect(
-                    ox(13),
-                    oy(13),
-                    scale(22),
-                    scale(22),
-                    scale(9),
-                    theme::TEXT_SECONDARY,
-                );
-                framebuffer.fill_rounded_rect(
-                    ox(18),
-                    oy(18),
-                    scale(12),
-                    scale(12),
-                    scale(6),
-                    theme::SURFACE_RAISED,
-                );
-                framebuffer.fill_rounded_rect(
-                    ox(22),
-                    oy(22),
-                    scale(4),
-                    scale(4),
-                    scale(2),
-                    theme::ACCENT,
-                );
-            }
-            App::Terminal => {
-                framebuffer.fill_rounded_rect(
-                    ox(7),
-                    oy(8),
-                    scale(34),
-                    scale(32),
-                    scale(7),
-                    theme::TEXT_SECONDARY,
-                );
-                framebuffer.fill_rounded_rect(
-                    ox(10),
-                    oy(11),
-                    scale(28),
-                    scale(26),
-                    scale(5),
-                    theme::SURFACE_INSET,
-                );
-                framebuffer.draw_text(
-                    ox(14),
-                    oy(17),
-                    ">_",
-                    theme::TEXT_PRIMARY,
-                    if size >= 42 { 2 } else { 1 },
-                );
+        let bitmap = match app {
+            App::Files => ICON_FILES,
+            App::SystemInfo => ICON_SYSTEM,
+            App::Settings => ICON_SETTINGS,
+            App::Terminal => ICON_TERMINAL,
+        };
+        framebuffer.draw_bitmap(x, y, size, bitmap, ICON_SOURCE, 256);
+    }
+
+    fn draw_dock(&self, framebuffer: &mut Framebuffer) {
+        let layout = self.dock.layout();
+        let base = self.dock.base;
+        let baseline = self.dock.baseline();
+        let hovered = self
+            .dock_pointer()
+            .and_then(|(x, y)| self.dock.slot_at(x, y));
+
+        // A faint glass shelf; the wallpaper stays visible through it.
+        let left = layout.x[0].saturating_sub(10);
+        let right = layout.x[dock::SLOTS - 1] + layout.size[dock::SLOTS - 1] + 10;
+        let top = baseline - base - 7;
+        let shelf = base + 14;
+        framebuffer.blend_rounded_rect((left, top, right - left, shelf), 17, 0xc8d8ff, 24);
+        framebuffer.blend_rounded_rect((left + 16, top, right - left - 32, 1), 0, 0xffffff, 46);
+
+        let divider =
+            layout.x[0] + layout.size[0] + (layout.x[1] - layout.x[0] - layout.size[0]) / 2;
+        framebuffer.blend_rounded_rect((divider, top + 12, 1, shelf - 24), 0, 0xffffff, 60);
+
+        let pressed = self.buttons & 1 != 0 && hovered == Some(0);
+        let start = if self.menu_open {
+            ICON_START_ACTIVE
+        } else {
+            ICON_START
+        };
+        let inset = if pressed { 2 } else { 0 };
+        let light = if pressed {
+            190
+        } else if hovered == Some(0) {
+            300
+        } else {
+            256
+        };
+        let size = layout.size[0] - inset * 2;
+        framebuffer.draw_bitmap(
+            layout.x[0] + inset,
+            baseline - size - inset,
+            size,
+            start,
+            ICON_SOURCE,
+            light,
+        );
+        if self.menu_open {
+            framebuffer.fill_rounded_rect(
+                layout.x[0] + layout.size[0] / 2 - 6,
+                baseline + 2,
+                12,
+                3,
+                1,
+                theme::ACCENT,
+            );
+        }
+
+        for slot in 1..dock::SLOTS {
+            let Some(app) = dock_app_for_slot(slot - 1) else {
+                continue;
+            };
+            let (x, size) = (layout.x[slot], layout.size[slot]);
+            self.draw_app_icon(framebuffer, x, baseline - size, app, size);
+            if let Some(index) = self.window_index_for_app(app) {
+                let window = &self.windows[index];
+                let marker = if self.active_window == Some(index) && !window.minimized {
+                    theme::ACCENT
+                } else {
+                    theme::TEXT_MUTED
+                };
+                framebuffer.fill_rounded_rect(x + size / 2 - 5, baseline + 2, 10, 3, 1, marker);
             }
         }
-    }
-
-    fn taskbar_app_x(&self, slot: usize) -> usize {
-        let (dock_x, _, _, _, icon_size, gap) = self.dock_metrics();
-        dock_x + 10 + icon_size + gap + 8 + slot * (icon_size + gap)
-    }
-
-    fn dock_metrics(&self) -> (usize, usize, usize, usize, usize, usize) {
-        let icon_size = (self.width.min(self.height) / 18).clamp(28, 40);
-        let gap = (icon_size / 5).max(5);
-        let width = 20 + icon_size * 5 + gap * 4 + 8;
-        let height = icon_size + 16;
-        (
-            self.width.saturating_sub(width) / 2,
-            self.height.saturating_sub(height + 6),
-            width,
-            height,
-            icon_size,
-            gap,
-        )
     }
 
     fn notification_button_bounds(&self) -> (usize, usize, usize, usize) {
@@ -1234,113 +1475,16 @@ impl Desktop {
     }
 
     fn draw_taskbar(&self, framebuffer: &mut Framebuffer) {
-        let (dock_x, dock_y, dock_width, dock_height, icon_size, gap) = self.dock_metrics();
-        let icon_y = dock_y + (dock_height - icon_size) / 2;
-        framebuffer.fill_rounded_rect(
-            dock_x + 3,
-            dock_y + 4,
-            dock_width,
-            dock_height,
-            dock_height / 2,
-            theme::BACKDROP,
-        );
-        framebuffer.fill_rounded_rect(
-            dock_x,
-            dock_y,
-            dock_width,
-            dock_height,
-            dock_height / 2,
-            theme::SURFACE,
-        );
-        framebuffer.fill_rounded_rect(
-            dock_x + 1,
-            dock_y + 1,
-            dock_width.saturating_sub(2),
-            dock_height.saturating_sub(2),
-            dock_height / 2,
-            theme::SURFACE,
-        );
-
-        let start_x = dock_x + 10;
-        let start_hover = (start_x..start_x + icon_size).contains(&self.cursor_x)
-            && (icon_y..icon_y + icon_size).contains(&self.cursor_y);
-        framebuffer.fill_rounded_rect(
-            start_x,
-            icon_y,
-            icon_size,
-            icon_size,
-            icon_size / 3,
-            if start_hover {
-                theme::SURFACE_ACTIVE
-            } else {
-                theme::ACCENT_DARK
-            },
-        );
-        self.draw_yvano_mark(
-            framebuffer,
-            start_x + icon_size / 4,
-            icon_y + icon_size / 4,
-            icon_size / 2,
-            theme::TEXT_PRIMARY,
-        );
-
-        let divider_x = start_x + icon_size + gap / 2 + 4;
-        framebuffer.fill_rounded_rect(
-            divider_x,
-            dock_y + 12,
-            1,
-            dock_height.saturating_sub(24),
-            1,
-            theme::BORDER,
-        );
-
-        for slot in 0..4 {
-            let Some(app) = dock_app_for_slot(slot) else {
-                continue;
-            };
-            let x = self.taskbar_app_x(slot);
-            let hovered = (x..x + icon_size).contains(&self.cursor_x)
-                && (icon_y..icon_y + icon_size).contains(&self.cursor_y);
-            if hovered {
-                framebuffer.fill_rounded_rect(
-                    x.saturating_sub(3),
-                    icon_y.saturating_sub(3),
-                    icon_size + 6,
-                    icon_size + 6,
-                    icon_size / 3,
-                    theme::SURFACE_HOVER,
-                );
-            }
-            self.draw_app_icon(framebuffer, x, icon_y, app, icon_size);
-
-            if let Some(index) = self.window_index_for_app(app) {
-                let window = &self.windows[index];
-                let marker = if self.active_window == Some(index) && !window.minimized {
-                    theme::ACCENT
-                } else {
-                    theme::TEXT_MUTED
-                };
-                framebuffer.fill_rounded_rect(
-                    x + icon_size / 3,
-                    dock_y + dock_height - 5,
-                    icon_size / 3,
-                    2,
-                    1,
-                    marker,
-                );
-            }
+        if framebuffer.clip_bounds().3 <= self.height.saturating_sub(TASKBAR_HEIGHT) {
+            return;
         }
+        let dock_height = 52;
+        let dock_y = self.height.saturating_sub(58);
+        self.draw_dock(framebuffer);
 
         if self.width >= 720 {
             let tray_x = self.width.saturating_sub(206);
-            framebuffer.fill_rounded_rect(
-                tray_x,
-                dock_y,
-                198,
-                dock_height,
-                dock_height / 2,
-                theme::SURFACE,
-            );
+            framebuffer.blend_rounded_rect((tray_x, dock_y, 198, dock_height), 17, 0xc8d8ff, 24);
             framebuffer.fill_rect(tray_x + 10, dock_y + 12, 1, dock_height - 24, theme::BORDER);
             let (bell_x, bell_y, _, _) = self.notification_button_bounds();
             if let Some(time) = self.clock {
@@ -1732,14 +1876,7 @@ impl Desktop {
             15,
             theme::SURFACE,
         );
-        framebuffer.fill_rounded_rect(menu_x + 18, menu_y + 13, 38, 38, 12, theme::ACCENT_DARK);
-        self.draw_yvano_mark(
-            framebuffer,
-            menu_x + 27,
-            menu_y + 22,
-            20,
-            theme::TEXT_PRIMARY,
-        );
+        framebuffer.draw_bitmap(menu_x + 16, menu_y + 12, 40, ICON_START, ICON_SOURCE, 256);
         framebuffer.draw_text(
             menu_x + 68,
             menu_y + 15,
@@ -1754,107 +1891,11 @@ impl Desktop {
             theme::TEXT_MUTED,
             1,
         );
-        framebuffer.fill_rounded_rect(
-            menu_x + 16,
-            menu_y + 61,
-            menu_width - 32,
-            34,
-            10,
-            theme::SURFACE_INSET,
-        );
-        let query = core::str::from_utf8(&self.search_buffer[..self.search_len]).unwrap_or("");
-        framebuffer.draw_text(
-            menu_x + 28,
-            menu_y + 73,
-            if query.is_empty() {
-                "UYGULAMA ARA"
-            } else {
-                query
-            },
-            if query.is_empty() {
-                theme::TEXT_MUTED
-            } else {
-                theme::TEXT_PRIMARY
-            },
-            1,
-        );
+        self.draw_start_menu_search(framebuffer);
         framebuffer.fill_rect(menu_x + 16, menu_y + 103, menu_width - 32, 1, theme::BORDER);
         framebuffer.draw_text(menu_x + 20, menu_y + 111, "APPS", theme::TEXT_MUTED, 1);
-        for ordinal in 0..4 {
-            if let Some(app) = self.search_result_at(ordinal) {
-                let (card_x, card_y, card_width, card_height) =
-                    self.start_menu_card_bounds(ordinal);
-                self.draw_menu_item(framebuffer, card_x, card_y, card_width, card_height, app);
-            }
-        }
-        if self.search_result_at(0).is_none() {
-            framebuffer.draw_text(
-                menu_x + 22,
-                menu_y + 150,
-                "SONUC BULUNAMADI",
-                theme::TEXT_SECONDARY,
-                1,
-            );
-        }
-        framebuffer.fill_rect(
-            menu_x + 16,
-            menu_y + menu_height - 62,
-            menu_width - 32,
-            1,
-            theme::BORDER,
-        );
-        match (self.power_confirmation, self.power_failure) {
-            (Some(action), _) => {
-                framebuffer.draw_text(
-                    menu_x + 20,
-                    menu_y + menu_height - 88,
-                    match action {
-                        PowerAction::Shutdown => "Bilgisayarı kapatmak istiyor musunuz?",
-                        PowerAction::Restart => "Bilgisayarı yeniden başlatmak istiyor musunuz?",
-                    },
-                    theme::TEXT_SECONDARY,
-                    1,
-                );
-                self.draw_power_button(framebuffer, 0, "Vazgeç", None);
-                self.draw_power_button(
-                    framebuffer,
-                    1,
-                    match action {
-                        PowerAction::Shutdown => "Kapat",
-                        PowerAction::Restart => "Yeniden Başlat",
-                    },
-                    Some(action),
-                );
-            }
-            (None, Some(action)) => {
-                framebuffer.draw_text(
-                    menu_x + 20,
-                    menu_y + menu_height - 88,
-                    "UEFI reset isteği tamamlanamadı",
-                    theme::DANGER,
-                    1,
-                );
-                self.draw_power_button(framebuffer, 0, "Tamam", None);
-                self.draw_power_button(
-                    framebuffer,
-                    1,
-                    match action {
-                        PowerAction::Shutdown => "Tekrar Kapat",
-                        PowerAction::Restart => "Tekrar Başlat",
-                    },
-                    Some(action),
-                );
-            }
-            (None, None) => {
-                self.draw_power_button(framebuffer, 0, "Kapat", Some(PowerAction::Shutdown));
-                self.draw_power_button(
-                    framebuffer,
-                    1,
-                    "Yeniden Başlat",
-                    Some(PowerAction::Restart),
-                );
-            }
-        }
+        self.draw_start_menu_cards(framebuffer);
+        self.draw_start_menu_power_section(framebuffer);
     }
 
     fn draw_power_button(
@@ -1867,6 +1908,7 @@ impl Desktop {
         let (x, y, width, height) = self.start_menu_power_button_bounds(ordinal);
         let hovered =
             (x..x + width).contains(&self.cursor_x) && (y..y + height).contains(&self.cursor_y);
+        framebuffer.fill_rect(x, y, width, height, theme::SURFACE);
         framebuffer.fill_rounded_rect(
             x,
             y,
@@ -2008,6 +2050,22 @@ impl Desktop {
         }
     }
 
+    fn start_menu_hover_damage(&self, target: u8) -> Option<DamageRect> {
+        let (x, y, width, height) = if target < 4 {
+            self.start_menu_card_bounds(usize::from(target))
+        } else if target <= 9 {
+            self.start_menu_power_button_bounds(usize::from(target & 1))
+        } else {
+            return None;
+        };
+        Some(DamageRect {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+
     fn start_menu_card_bounds(&self, ordinal: usize) -> (usize, usize, usize, usize) {
         let (menu_x, menu_y, menu_width, menu_height) = self.start_menu_bounds();
         let card_width = menu_width.saturating_sub(40) / 2;
@@ -2033,9 +2091,20 @@ impl Desktop {
         height: usize,
         app: App,
     ) {
-        if (x..x + width).contains(&self.cursor_x) && (y..y + height).contains(&self.cursor_y) {
-            framebuffer.fill_rounded_rect(x, y, width, height, 10, theme::SURFACE_HOVER);
-        }
+        let hovered =
+            (x..x + width).contains(&self.cursor_x) && (y..y + height).contains(&self.cursor_y);
+        framebuffer.fill_rounded_rect(
+            x,
+            y,
+            width,
+            height,
+            10,
+            if hovered {
+                theme::SURFACE_HOVER
+            } else {
+                theme::SURFACE
+            },
+        );
         let icon_size = height.min(42);
         self.draw_app_icon(
             framebuffer,
@@ -2230,21 +2299,87 @@ impl Desktop {
                 }
             }
             App::Settings => {
-                framebuffer.draw_text(x + 22, y + 70, "EKRAN: UEFI GOP", theme::TEXT_PRIMARY, 2);
                 framebuffer.draw_text(
                     x + 22,
-                    y + 104,
-                    "GİRDİ: PS2 POLLING",
+                    y + 70,
+                    "MASAÜSTÜ DUVAR KÂĞIDI",
                     theme::TEXT_PRIMARY,
                     2,
                 );
-                framebuffer.draw_text(x + 22, y + 138, "TEMA: 3.1 GRAFİT", theme::TEXT_PRIMARY, 2);
-                if h >= 240 {
+                let columns = if w >= 420 { 2 } else { 1 };
+                let rows = Wallpaper::ALL.len().div_ceil(columns);
+                let grid_bottom = 112 + rows * 54;
+                if h >= grid_bottom + 36 {
+                    for wallpaper in Wallpaper::ALL {
+                        let bounds = Self::settings_wallpaper_bounds(
+                            WindowSnapshot {
+                                app: window.app,
+                                x,
+                                y,
+                                width: w,
+                                height: h,
+                                z: window.z,
+                                open: window.open,
+                                minimized: window.minimized,
+                                maximized: window.maximized,
+                            },
+                            wallpaper,
+                        );
+                        let (swatch, swatch_dark) = wallpaper.swatch();
+                        let selected = self.wallpaper == wallpaper;
+                        framebuffer.fill_rounded_rect(
+                            bounds.x,
+                            bounds.y,
+                            bounds.width,
+                            bounds.height,
+                            8,
+                            if selected {
+                                theme::ACCENT
+                            } else {
+                                theme::BORDER_SOFT
+                            },
+                        );
+                        framebuffer.fill_rounded_rect(
+                            bounds.x + 2,
+                            bounds.y + 2,
+                            bounds.width.saturating_sub(4),
+                            bounds.height.saturating_sub(4),
+                            7,
+                            if selected {
+                                theme::SURFACE_ACTIVE
+                            } else {
+                                theme::SURFACE_RAISED
+                            },
+                        );
+                        framebuffer.fill_rounded_rect(
+                            bounds.x + 8,
+                            bounds.y + 8,
+                            34,
+                            30,
+                            5,
+                            swatch,
+                        );
+                        framebuffer.fill_rect(bounds.x + 9, bounds.y + 27, 32, 10, swatch_dark);
+                        framebuffer.draw_text(
+                            bounds.x + 52,
+                            bounds.y + 15,
+                            wallpaper.label(),
+                            theme::TEXT_PRIMARY,
+                            2,
+                        );
+                    }
+                    let (status, color) = match self.wallpaper_save_status {
+                        SaveStatus::Ready => ("SECIM UEFI NVRAM'E KAYDEDILIR", theme::TEXT_MUTED),
+                        SaveStatus::Saved => ("SECIM UEFI NVRAM'E KAYDEDILDI", theme::ACCENT),
+                        SaveStatus::Failed => ("KAYIT BASARISIZ - TEKRAR DENEYIN", theme::WARNING),
+                    };
+                    framebuffer.draw_text(x + 22, y + grid_bottom + 8, status, color, 2);
+                } else {
                     framebuffer.draw_text(
                         x + 22,
-                        y + 184,
-                        "DONANIM AYARLARI SALT OKUNUR",
-                        theme::WARNING,
+                        y + 104,
+                        "PENCEREYI BUYUTEREK SECENEKLERI GORUN",
+                        theme::TEXT_MUTED,
                         2,
                     );
                 }
@@ -2264,11 +2399,12 @@ impl Desktop {
                     core::str::from_utf8(&self.terminal_output[..self.terminal_output_len])
                         .unwrap_or("");
                 let prompt_y = y + h.saturating_sub(54);
-                let output_lines = prompt_y.saturating_sub(y + 104) / 20;
+                let line_height = font::line_height(1);
+                let output_lines = prompt_y.saturating_sub(y + 104) / line_height;
                 for (row, line) in output.lines().take(output_lines).enumerate() {
                     framebuffer.draw_monospace_text(
                         x + 28,
-                        y + 100 + row * 20,
+                        y + 100 + row * line_height,
                         line,
                         theme::TEXT_SECONDARY,
                     );
@@ -2336,13 +2472,14 @@ impl Desktop {
         );
     }
 
-    fn draw_cursor(&self, framebuffer: &mut Framebuffer) {
-        cursor::draw(
-            framebuffer,
-            self.cursor_x,
-            self.cursor_y,
-            self.cursor_kind(),
-        );
+    /// Draw the pointer on the back buffer, keeping what it covers.
+    fn show_cursor(&mut self, framebuffer: &mut Framebuffer) -> (usize, usize, usize, usize) {
+        framebuffer.clear_clip();
+        let kind = self.cursor_kind();
+        let rect = cursor::bounds(self.cursor_x, self.cursor_y, kind, self.width, self.height);
+        framebuffer.save_under(rect.0, rect.1, rect.2, rect.3);
+        cursor::draw(framebuffer, self.cursor_x, self.cursor_y, kind);
+        rect
     }
 
     fn cursor_over_resize_handle(&self) -> bool {
@@ -2364,8 +2501,13 @@ impl Desktop {
     }
 
     fn cursor_kind(&self) -> CursorKind {
-        if self.cursor_over_resize_handle() {
-            CursorKind::Resize
+        if let Some(gesture) = self.gesture {
+            match gesture {
+                WindowGesture::Move { .. } => CursorKind::Arrow,
+                WindowGesture::Resize { .. } => CursorKind::ResizeDiagonal,
+            }
+        } else if self.cursor_over_resize_handle() {
+            CursorKind::ResizeDiagonal
         } else if self.cursor_over_text_field() {
             CursorKind::IBeam
         } else if self.cursor_over_click_target() {
@@ -2376,21 +2518,8 @@ impl Desktop {
     }
 
     fn cursor_over_click_target(&self) -> bool {
-        let (dock_x, dock_y, _, dock_height, icon_size, _) = self.dock_metrics();
-        let icon_y = dock_y + (dock_height - icon_size) / 2;
-        let start_x = dock_x + 10;
-        if (start_x..start_x + icon_size).contains(&self.cursor_x)
-            && (icon_y..icon_y + icon_size).contains(&self.cursor_y)
-        {
+        if self.dock.slot_at(self.cursor_x, self.cursor_y).is_some() {
             return true;
-        }
-        for slot in 0..4 {
-            let x = self.taskbar_app_x(slot);
-            if (x..x + icon_size).contains(&self.cursor_x)
-                && (icon_y..icon_y + icon_size).contains(&self.cursor_y)
-            {
-                return true;
-            }
         }
         let (bell_x, bell_y, bell_width, bell_height) = self.notification_button_bounds();
         if (bell_x..bell_x + bell_width).contains(&self.cursor_x)
@@ -2418,6 +2547,10 @@ impl Desktop {
             {
                 return true;
             }
+        }
+
+        if self.settings_wallpaper_target().is_some() {
+            return true;
         }
 
         self.windows
@@ -2457,60 +2590,67 @@ impl Desktop {
                 })
     }
 
-    fn taskbar_hover_bounds(&self, x: usize, y: usize) -> Option<DamageRect> {
-        let (dock_x, dock_y, _, dock_height, icon_size, _) = self.dock_metrics();
-        let icon_y = dock_y + (dock_height - icon_size) / 2;
-        let start_x = dock_x + 10;
-
-        if (start_x..start_x + icon_size).contains(&x) && (icon_y..icon_y + icon_size).contains(&y)
-        {
-            return Some(DamageRect {
-                x: start_x.saturating_sub(1),
-                y: icon_y.saturating_sub(1),
-                width: icon_size + 2,
-                height: icon_size + 2,
-            });
-        }
-
-        for slot in 0..4 {
-            let app_x = self.taskbar_app_x(slot);
-            if (app_x..app_x + icon_size).contains(&x) && (icon_y..icon_y + icon_size).contains(&y)
-            {
-                return Some(DamageRect {
-                    x: app_x.saturating_sub(3),
-                    y: icon_y.saturating_sub(3),
-                    width: icon_size + 6,
-                    height: icon_size + 6,
-                });
-            }
-        }
-
-        let (bell_x, bell_y, bell_width, bell_height) = self.notification_button_bounds();
-        ((bell_x..bell_x + bell_width).contains(&x) && (bell_y..bell_y + bell_height).contains(&y))
-            .then_some(DamageRect {
-                x: bell_x,
-                y: bell_y,
-                width: bell_width,
-                height: bell_height,
+    fn settings_wallpaper_target(&self) -> Option<(usize, Wallpaper)> {
+        let (index, window) = self
+            .windows
+            .iter()
+            .enumerate()
+            .filter(|(_, window)| {
+                window.open
+                    && !window.minimized
+                    && self.cursor_x >= window.x
+                    && self.cursor_x < window.x + window.width
+                    && self.cursor_y >= window.y
+                    && self.cursor_y < window.y + window.height
             })
+            .max_by_key(|(_, window)| window.z)?;
+        if window.app != App::Settings {
+            return None;
+        }
+        let columns = if window.width >= 420 { 2 } else { 1 };
+        let rows = Wallpaper::ALL.len().div_ceil(columns);
+        if window.height < 112 + rows * 54 + 36 {
+            return None;
+        }
+        let snapshot = WindowSnapshot {
+            app: window.app,
+            x: window.x,
+            y: window.y,
+            width: window.width,
+            height: window.height,
+            z: window.z,
+            open: window.open,
+            minimized: window.minimized,
+            maximized: window.maximized,
+        };
+        Wallpaper::ALL.into_iter().find_map(|wallpaper| {
+            let bounds = Self::settings_wallpaper_bounds(snapshot, wallpaper);
+            (self.cursor_x >= bounds.x
+                && self.cursor_x < bounds.x + bounds.width
+                && self.cursor_y >= bounds.y
+                && self.cursor_y < bounds.y + bounds.height)
+                .then_some((index, wallpaper))
+        })
+    }
+
+    fn settings_wallpaper_bounds(window: WindowSnapshot, wallpaper: Wallpaper) -> DamageRect {
+        let columns = if window.width >= 420 { 2 } else { 1 };
+        let index = Wallpaper::ALL
+            .iter()
+            .position(|candidate| *candidate == wallpaper)
+            .unwrap_or(0);
+        let tile_width = window.width.saturating_sub(44 + (columns - 1) * 8) / columns;
+        DamageRect {
+            x: window.x + 22 + (index % columns) * (tile_width + 8),
+            y: window.y + 112 + (index / columns) * 54,
+            width: tile_width,
+            height: 46,
+        }
     }
 
     fn taskbar_hover_target(&self) -> Option<u8> {
-        let (dock_x, dock_y, _, dock_height, icon_size, _) = self.dock_metrics();
-        let icon_y = dock_y + (dock_height - icon_size) / 2;
-        let start_x = dock_x + 10;
-        if (start_x..start_x + icon_size).contains(&self.cursor_x)
-            && (icon_y..icon_y + icon_size).contains(&self.cursor_y)
-        {
-            return Some(0);
-        }
-        for slot in 0..4 {
-            let x = self.taskbar_app_x(slot);
-            if (x..x + icon_size).contains(&self.cursor_x)
-                && (icon_y..icon_y + icon_size).contains(&self.cursor_y)
-            {
-                return Some(slot as u8 + 1);
-            }
+        if let Some(slot) = self.dock.slot_at(self.cursor_x, self.cursor_y) {
+            return Some(slot as u8);
         }
         let (x, y, width, height) = self.notification_button_bounds();
         ((x..x + width).contains(&self.cursor_x) && (y..y + height).contains(&self.cursor_y))
@@ -2754,6 +2894,9 @@ impl Desktop {
             terminal_output_len: self.terminal_output_len,
             cursor: (self.cursor_x, self.cursor_y),
             cursor_kind: self.cursor_kind(),
+            dock: self.dock.layout(),
+            start_pressed: self.buttons & 1 != 0
+                && self.dock.slot_at(self.cursor_x, self.cursor_y) == Some(0),
             top_window_position: top.map(|window| (window.x, window.y)),
             top_window_size: top.map(|window| (window.width, window.height)),
             top_window_maximized: top.map(|window| window.maximized),
@@ -2772,6 +2915,8 @@ impl Desktop {
                 .clock
                 .map(|time| (time.hour, time.minute, time.day, time.month, time.year)),
             turkish_input_chars: self.turkish_input_chars,
+            wallpaper: self.wallpaper,
+            wallpaper_save_status: self.wallpaper_save_status,
         }
     }
 
@@ -2782,6 +2927,7 @@ impl Desktop {
                 let old_y = self.cursor_y;
                 self.cursor_x = clamp_add(self.cursor_x, dx, self.width.saturating_sub(1));
                 self.cursor_y = clamp_add(self.cursor_y, -dy, self.height.saturating_sub(1));
+                self.dock.follow(self.cursor_x, self.cursor_y);
                 match self.gesture {
                     Some(WindowGesture::Move {
                         index,
@@ -2978,17 +3124,11 @@ impl Desktop {
 
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if self.cursor_y >= taskbar_y {
-            let (_, dock_y, _, dock_height, icon_size, _) = self.dock_metrics();
-            let icon_y = dock_y + (dock_height - icon_size) / 2;
-            for slot in 0..4 {
-                let app_x = self.taskbar_app_x(slot);
-                if (app_x..app_x + icon_size).contains(&self.cursor_x)
-                    && (icon_y..icon_y + icon_size).contains(&self.cursor_y)
-                {
-                    self.context_menu_app = dock_app_for_slot(slot);
-                    break;
-                }
-            }
+            self.context_menu_app = self
+                .dock
+                .slot_at(self.cursor_x, self.cursor_y)
+                .and_then(|slot| slot.checked_sub(1))
+                .and_then(dock_app_for_slot);
             self.context_menu_kind = if self.context_menu_app.is_some() {
                 1
             } else {
@@ -3196,35 +3336,28 @@ impl Desktop {
         }
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if y >= taskbar_y {
-            let (dock_x, dock_y, _, dock_height, icon_size, _) = self.dock_metrics();
-            let icon_y = dock_y + (dock_height - icon_size) / 2;
-            let start_x = dock_x + 10;
-            if (start_x..start_x + icon_size).contains(&x)
-                && (icon_y..icon_y + icon_size).contains(&y)
-            {
-                self.menu_open = !self.menu_open;
-                self.power_confirmation = None;
-                self.power_failure = None;
-                self.search_active = false;
-                return;
-            }
-
-            for slot in 0..4 {
-                let app_x = self.taskbar_app_x(slot);
-                if (app_x..app_x + icon_size).contains(&x)
-                    && (icon_y..icon_y + icon_size).contains(&y)
-                {
-                    let app = dock_app_for_slot(slot).unwrap();
-                    if let Some(index) = self.window_index_for_app(app) {
-                        self.windows[index].minimized = false;
-                        self.raise_window(index);
-                    } else {
-                        self.open_app(app);
-                    }
-                    self.menu_open = false;
+            match self.dock.slot_at(x, y) {
+                Some(0) => {
+                    self.menu_open = !self.menu_open;
+                    self.power_confirmation = None;
+                    self.power_failure = None;
                     self.search_active = false;
                     return;
                 }
+                Some(slot) => {
+                    if let Some(app) = dock_app_for_slot(slot - 1) {
+                        if let Some(index) = self.window_index_for_app(app) {
+                            self.windows[index].minimized = false;
+                            self.raise_window(index);
+                        } else {
+                            self.open_app(app);
+                        }
+                        self.menu_open = false;
+                        self.search_active = false;
+                        return;
+                    }
+                }
+                None => {}
             }
 
             return;
@@ -3348,6 +3481,17 @@ impl Desktop {
             }
             if window.app == App::Files && local_y >= WINDOW_HEADER {
                 self.handle_file_manager_click(local_x, local_y, window.width);
+                self.gesture = None;
+                return;
+            }
+            if window.app == App::Settings && local_y >= WINDOW_HEADER {
+                if let Some((settings_index, wallpaper)) = self.settings_wallpaper_target()
+                    && settings_index == index
+                    && self.wallpaper != wallpaper
+                {
+                    self.wallpaper = wallpaper;
+                    self.wallpaper_save_pending = true;
+                }
                 self.gesture = None;
                 return;
             }
@@ -3915,22 +4059,32 @@ impl Desktop {
     }
 }
 
-fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
+fn draw_wallpaper(
+    framebuffer: &mut Framebuffer,
+    width: usize,
+    height: usize,
+    wallpaper: Wallpaper,
+) {
     // Reproduce the original 3.1 graphite-blue gradient and layered ridge
     // silhouette, scaled from normalized screen coordinates.
-    for y in 0..height {
+    let (clip_left, clip_top, clip_right, clip_bottom) = framebuffer.clip_bounds();
+
+    if clip_left >= clip_right || clip_top >= clip_bottom {
+        return;
+    }
+
+    for y in clip_top..clip_bottom {
         let progress = y.saturating_mul(100) / height.max(1);
         let glow_distance = progress.abs_diff(48);
         let glow = 12usize.saturating_sub(glow_distance / 2);
-        let red = 7usize + progress / 24;
-        let green = 13usize + progress / 7 + glow / 3;
-        let blue = 25usize + progress / 3 + glow * 2;
+        let (red, green, blue) = wallpaper.gradient_rgb(progress, glow);
         let color =
             ((red.min(255) as u32) << 16) | ((green.min(255) as u32) << 8) | blue.min(255) as u32;
-        framebuffer.fill_rect(0, y, width, 1, color);
+        framebuffer.fill_rect(clip_left, y, clip_right - clip_left, 1, color);
     }
 
     let h = height;
+    let ridge_colors = wallpaper.ridge_colors();
     draw_ridge(
         framebuffer,
         width,
@@ -3943,7 +4097,7 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
             h * 61 / 100,
             h * 56 / 100,
         ],
-        0x203b5c,
+        ridge_colors[0],
     );
     draw_ridge(
         framebuffer,
@@ -3957,7 +4111,7 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
             h * 68 / 100,
             h * 64 / 100,
         ],
-        0x172e4a,
+        ridge_colors[1],
     );
     draw_ridge(
         framebuffer,
@@ -3971,7 +4125,7 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
             h * 75 / 100,
             h * 76 / 100,
         ],
-        0x10223a,
+        ridge_colors[2],
     );
     draw_ridge(
         framebuffer,
@@ -3985,7 +4139,7 @@ fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
             h * 79 / 100,
             h * 78 / 100,
         ],
-        0x0b182b,
+        ridge_colors[3],
     );
 }
 
@@ -3999,7 +4153,17 @@ fn draw_ridge(
     if width == 0 || height == 0 {
         return;
     }
-    for x in 0..width {
+
+    let (clip_left, _, clip_right, clip_bottom) = framebuffer.clip_bounds();
+
+    let start_x = clip_left.min(width);
+    let end_x = clip_right.min(width);
+
+    if start_x >= end_x {
+        return;
+    }
+
+    for x in start_x..end_x {
         let scaled = x.saturating_mul(5);
         let segment = (scaled / width).min(4);
         let remainder = scaled.saturating_sub(segment * width);
@@ -4010,6 +4174,9 @@ fn draw_ridge(
         let y = numerator.div_euclid(denominator) as usize;
         let fraction = numerator.rem_euclid(denominator) as usize;
         let edge_y = y.min(height.saturating_sub(1));
+        if edge_y >= clip_bottom {
+            continue;
+        }
         let coverage = ((width.saturating_sub(fraction) * usize::from(u8::MAX)) / width)
             .min(usize::from(u8::MAX));
         framebuffer.draw_pixel_alpha(x, edge_y, color, coverage as u8);

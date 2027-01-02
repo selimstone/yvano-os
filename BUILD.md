@@ -1,6 +1,6 @@
 # YVANO OS MVP — Derleme
 
-> **Kapsam:** Bu belge main dalındaki MVP 0.3.4 ile birlikte gelen geliştirme/işletim yönergeleri için güncel tutulur.
+> **Kapsam:** Bu belge mvp/0.3.5 dalındaki MVP 0.3.5 ile birlikte gelen geliştirme/işletim yönergeleri için güncel tutulur.
 
 ## Güncel main dalını alma
 
@@ -9,7 +9,7 @@ git clone --branch main --single-branch https://github.com/selimstone/yvano-os.g
 cd yvano-os
 ```
 
-> main dalındaki MVP 0.3.4; 3.1 grafit/mavi framebuffer masaüstü, merkez dock, Başlat/arama menüsü, W11 Cursor Light Free `.cur` imleçleri, pencere kontrolleri ve dock/imleç redraw regresyon düzeltmelerini içerir. Masaüstü Dosya Yöneticisi ve Terminal geçici RAMFS kullanır. Platform-core tarafında yalnızca sınırlı FAT32 root 8.3 read/create altyapısı vardır; bu, masaüstüne bağlı kalıcı dosya sistemi değildir. USB HID ve fiziksel donanım doğrulaması yoktur. Ayrıntı: [MVP 0.3.4 durum belgesi](docs/MVP-0.3.4-STATUS.md).
+> mvp/0.3.5 dalındaki MVP 0.3.5; 3.1 grafit/mavi framebuffer masaüstü, merkez dock, Başlat/arama menüsü, YVANO için özgün opak piksel imleçleri ve save-under çizim katmanı, pencere kontrolleri ve dock/imleç redraw regresyon düzeltmelerini içerir. Masaüstü Dosya Yöneticisi ve Terminal geçici RAMFS kullanır. Platform-core tarafında yalnızca sınırlı FAT32 root 8.3 read/create altyapısı vardır; bu, masaüstüne bağlı kalıcı dosya sistemi değildir. USB HID ve fiziksel donanım doğrulaması yoktur. Ayrıntı: [MVP 0.3.5 durum belgesi](docs/MVP-0.3.5-STATUS.md).
 
 ## Gereksinimler
 
@@ -68,9 +68,9 @@ cargo build --locked --release -p yvano-bootloader -p yvano-kernel --target x86_
 Güncelleme araçları mevcut Windows PowerShell + UEFI derleme akışının üzerine kuruludur. scripts/build.ps1, Cargo.toml içindeki workspace sürümünü okur ve derlenen EFI medyasına EFI/BOOT/YVANO.VERSION işaretçisini ekler.
 
 Komutlar: .\scripts\build.ps1
-.\scripts\New-UpdatePackage.ps1 -Version 0.3.4 -MinimumSupportedVersion 0.3.0
-.\scripts\Test-UpdatePackage.ps1 -Version 0.3.4
+.\scripts\New-UpdatePackage.ps1 -Version 0.3.5 -MinimumSupportedVersion 0.3.0
+.\scripts\Test-UpdatePackage.ps1 -Version 0.3.5
 
-Paket arşivi dist\yvano-os-v0.3.4-uefi-update.zip, sürüm manifestosu dist\manifest.json altında oluşturulur. Paket yalnızca YVANO UEFI bootloader ve kernel imajlarını ve sürüm işaretçisini içerir; Microsoft shim, Fedora MokManager veya özel anahtar içermez. Release üretimindeki imzalı provenance ve dağıtım akışı için [UPDATE-RELEASES.md](docs/UPDATE-RELEASES.md) belgesine bakın.
+Paket arşivi dist\yvano-os-v0.3.5-uefi-update.zip, sürüm manifestosu dist\manifest.json altında oluşturulur. Paket yalnızca YVANO UEFI bootloader ve kernel imajlarını ve sürüm işaretçisini içerir; Microsoft shim, Fedora MokManager veya özel anahtar içermez. Release üretimindeki imzalı provenance ve dağıtım akışı için [UPDATE-RELEASES.md](docs/UPDATE-RELEASES.md) belgesine bakın.
 
 **Bu komutlar bir işletim sistemi kurulum/güncellemesi yapmaz.** USB'ye yazma işlemi ayrı scripts/Update-Usb.ps1 aracıyla yapılır ve yalnızca manifest, GitHub attestation, paket hash'leri, USB tipi/dosya sistemi ve Secure Boot MOK koşulları doğrulandıktan sonra kullanıcı onayı ister.

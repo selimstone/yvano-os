@@ -295,7 +295,7 @@ impl TcpClient {
         output: &mut [u8],
     ) -> Result<usize, TcpError> {
         let header_len = TCP_HEADER + options.len();
-        if header_len > 60 || header_len % 4 != 0 {
+        if header_len > 60 || !header_len.is_multiple_of(4) {
             return Err(TcpError::InvalidPacket);
         }
         let tcp_len = header_len

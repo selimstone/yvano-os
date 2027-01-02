@@ -14,7 +14,7 @@ pub(super) enum CursorKind {
     Arrow,
     Hand,
     IBeam,
-    Resize,
+    ResizeDiagonal,
 }
 
 #[derive(Clone, Copy)]
@@ -93,15 +93,27 @@ pub(super) fn draw(framebuffer: &mut Framebuffer, x: usize, y: usize, kind: Curs
     }
 }
 
-pub(super) fn damage_rect(x: usize, y: usize, kind: CursorKind) -> (usize, usize, usize, usize) {
-    sprite(kind).map_or((x, y, CURSOR_WIDTH, CURSOR_HEIGHT), |sprite| {
-        (
-            x.saturating_sub(sprite.hotspot_x),
-            y.saturating_sub(sprite.hotspot_y),
-            sprite.width,
-            sprite.height,
-        )
-    })
+/// Screen rectangle covered by the sprite, clipped to the display.
+pub(super) fn bounds(
+    x: usize,
+    y: usize,
+    kind: CursorKind,
+    screen_width: usize,
+    screen_height: usize,
+) -> (usize, usize, usize, usize) {
+    let (hotspot_x, hotspot_y, width, height) = sprite(kind)
+        .map_or((0, 0, CURSOR_WIDTH, CURSOR_HEIGHT), |s| {
+            (s.hotspot_x, s.hotspot_y, s.width, s.height)
+        });
+    // Same origin as `draw`, which pins the sprite at the screen edge.
+    let left = x.saturating_sub(hotspot_x).min(screen_width);
+    let top = y.saturating_sub(hotspot_y).min(screen_height);
+    (
+        left,
+        top,
+        width.min(screen_width - left),
+        height.min(screen_height - top),
+    )
 }
 
 fn sprite(kind: CursorKind) -> Option<SpriteView> {
@@ -109,7 +121,7 @@ fn sprite(kind: CursorKind) -> Option<SpriteView> {
         CursorKind::Arrow => 0,
         CursorKind::Hand => 1,
         CursorKind::IBeam => 2,
-        CursorKind::Resize => 3,
+        CursorKind::ResizeDiagonal => 3,
     };
     // SAFETY: The atlas is immutable after READY becomes true. Its pointer and
     // dimensions remain valid for the lifetime of the kernel.

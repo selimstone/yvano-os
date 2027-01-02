@@ -191,18 +191,12 @@ def wait_for_window_drag_position(
 
 
 def dock_geometry(width: int, height: int) -> tuple[int, int, int, int, list[int]]:
-    icon_size = max(28, min(40, min(width, height) // 18))
-    gap = max(5, icon_size // 5)
-    dock_width = 20 + icon_size * 5 + gap * 4 + 8
-    dock_height = icon_size + 16
-    dock_x = (width - dock_width) // 2
-    dock_y = height - dock_height - 6
-    start_x = dock_x + 10 + icon_size // 2
-    app_centers = [
-        dock_x + 10 + icon_size + gap + 8 + slot * (icon_size + gap) + icon_size // 2
-        for slot in range(4)
-    ]
-    return start_x, dock_y + 8 + icon_size // 2, dock_y, dock_height, app_centers
+    """Mirror of kernel/src/dock.rs rest layout."""
+    base = max(28, min(38, min(width, height) // 19))
+    gap = base * 6 // 19
+    left = (width - (5 * base + 4 * gap + 8 + 24)) // 2
+    centers = [left + 12 + s * (base + gap) + (8 if s else 0) + base // 2 for s in range(5)]
+    return centers[0], height - 13 - base // 2, height - 58, 52, centers[1:]
 
 
 def start_menu_geometry(width: int, height: int) -> tuple[int, int, int, int]:
@@ -215,27 +209,40 @@ def start_menu_geometry(width: int, height: int) -> tuple[int, int, int, int]:
     return menu_x, menu_y, card_width, card_height
 
 
+CURSOR_DIR = Path(__file__).resolve().parent.parent / "kernel/assets/cursors/w11-light"
+
+
+def load_cursor(name: str) -> tuple[int, int, list[tuple[int, int, bytes]]]:
+    """Hotspot and fully opaque RGB pixels of a 32x32, 32-bit .cur file."""
+    data = (CURSOR_DIR / f"{name}.cur").read_bytes()
+    hot_x, hot_y = struct.unpack_from("<HH", data, 10)
+    offset = struct.unpack_from("<I", data, 18)[0]
+    xor = offset + struct.unpack_from("<I", data, offset)[0]
+    opaque = []
+    for y in range(32):
+        for x in range(32):
+            blue, green, red, alpha = data[xor + (31 - y) * 128 + x * 4 :][:4]
+            if alpha == 255:
+                opaque.append((x, y, bytes((red, green, blue))))
+    return hot_x, hot_y, opaque
+
+
+CURSORS = {name: load_cursor(name) for name in ("arrow", "hand", "ibeam", "sizenwse")}
+
+
 def assert_cursor_visible(
     frame: tuple[int, int, bytes], x: int, y: int, label: str
 ) -> None:
     width, height, pixels = frame
-    left = max(0, x - 24)
-    top = max(0, y - 24)
-    right = min(width, x + 24)
-    bottom = min(height, y + 24)
-    bright = 0
-    for row in range(top, bottom):
-        start = (row * width + left) * 3
-        end = (row * width + right) * 3
-        for offset in range(start, end, 3):
-            red, green, blue = pixels[offset:offset + 3]
-            if red > 205 and green > 205 and blue > 205:
-                bright += 1
-    if bright < 12:
-        raise RuntimeError(
-            f"Software cursor missing during pointer motion: {label} ({bright} bright pixels)"
-        )
-    print(f"Software cursor visible during motion: PASS ({label})")
+    for name, (hot_x, hot_y, opaque) in CURSORS.items():
+        left, top = max(0, x - hot_x), max(0, y - hot_y)
+        visible = [(dx, dy, c) for dx, dy, c in opaque if left + dx < width and top + dy < height]
+        if visible and all(
+            pixels[((top + dy) * width + left + dx) * 3 :][:3] == c for dx, dy, c in visible
+        ):
+            print(f"Cursor pixels exact: PASS ({label}, {name})")
+            return
+    raise RuntimeError(f"Cursor missing or damaged: {label} at {x},{y}")
 
 
 def assert_same_visual_frame(
@@ -388,8 +395,8 @@ def main() -> int:
     log_path = Path(sys.argv[2])
     screenshot_dir = Path(sys.argv[3])
     serial = wait_for_log(log_path, "Interactive framebuffer desktop initialized.", 18.0)
-    if "W11 Cursor Light Free assets: READY" not in serial:
-        raise RuntimeError("The original CUR cursor assets were not initialized")
+    if "YVANO cursor set: READY" not in serial:
+        raise RuntimeError("The original YVANO cursor renderer was not initialized")
     match = re.search(r"Framebuffer resolution: (\d+)x(\d+)", serial)
     if not match:
         raise RuntimeError("Framebuffer resolution was not reported by the kernel")
@@ -463,7 +470,38 @@ def main() -> int:
             move_to(width // 2, height // 2)
             move_to(start_x, dock_click_y)
         assert_stable_frame(qmp, screenshot_dir, width, height, "repeated-dock-hover")
+        # Sweep across the whole dock and check the pointer in every frame.
+        dock_centers = [start_x, *app_centers]
+        for slot, center in enumerate(dock_centers):
+            move_to(center, dock_click_y)
+            time.sleep(0.6)
+            frame = qmp.screendump(screenshot_dir / f"dock-slot-{slot}.png")
+            assert_cursor_visible(frame, cursor_x, cursor_y, f"dock-slot-{slot}")
+        move_with_cursor_checks(dock_centers[0], dock_click_y - 3, "dock-slow-sweep")
+        move_to_fast(dock_centers[4] + 40, dock_click_y)
+        move_to_fast(dock_centers[0] - 40, dock_click_y)
+        move_to_fast(dock_centers[2] + 13, dock_click_y)
+        assert_cursor_visible(
+            qmp.screendump(screenshot_dir / "dock-fast-sweep.png"),
+            cursor_x, cursor_y, "dock-fast-sweep",
+        )
+        time.sleep(0.6)
+        assert_stable_frame(qmp, screenshot_dir, width, height, "dock-magnified")
+
+        move_to(start_x, dock_click_y)
+        time.sleep(0.6)
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        time.sleep(0.4)
+        pressed = qmp.screendump(screenshot_dir / "start-pressed.png")
+        assert_cursor_visible(pressed, cursor_x, cursor_y, "start-pressed")
+        # Release, then click once more to close the menu again.
+        qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        time.sleep(0.4)
+        qmp.screendump(screenshot_dir / "start-active.png")
+        press_key(qmp, "esc")
+
         move_to(width // 2, height // 2)
+        time.sleep(0.8)
         assert_stable_frame(qmp, screenshot_dir, width, height, "dock-exit")
         dock_exit_frame = qmp.screendump(screenshot_dir / "after-dock-exit.png")
         assert_same_visual_frame(
@@ -496,6 +534,19 @@ def main() -> int:
         time.sleep(0.12)
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "right"}}])
         time.sleep(0.2)
+        # Keep moving between rows, leave, re-enter: menu and pointer stay whole.
+        menu_left, menu_top = width - 204, 168
+        for step, (dx, dy) in enumerate(
+            ((60, 46), (90, 74), (120, 102), (60, 74), (-60, 74), (60, 46), (60, 102))
+        ):
+            move_to(menu_left + dx, menu_top + dy)
+            time.sleep(0.25)
+            frame = qmp.screendump(screenshot_dir / f"context-hover-{step}.png")
+            assert_cursor_visible(frame, cursor_x, cursor_y, f"context-hover-{step}")
+            # The heading rule spans the menu and must survive row repaints.
+            rule = ((menu_top + 30) * width + menu_left + 100) * 3
+            if frame[2][rule : rule + 3] != bytes((0x34, 0x42, 0x56)):
+                raise RuntimeError(f"Context menu content lost at hover step {step}")
         press_key(qmp, "esc")
         wait_for_log_count(log_path, "Desktop context menu close: PASS", 2)
 
@@ -506,6 +557,21 @@ def main() -> int:
         wait_for_log(log_path, "Start menu power controls visible: PASS")
         qmp.screendump(screenshot_dir / "04-start-menu.png")
         assert_stable_frame(qmp, screenshot_dir, width, height, "start-menu")
+
+        # Move repeatedly inside one app card. Pointer-only motion must not
+        # recompose the open Start menu or any other desktop scene.
+        card_x, card_y = start_menu_card_center(width, height, 0)
+        for index, (offset_x, offset_y) in enumerate(
+            ((-5, -4), (5, -4), (5, 4), (-5, 4), (0, 0))
+        ):
+            move_with_cursor_checks(
+                card_x + offset_x,
+                card_y + offset_y,
+                f"start-menu-card-{index + 1}",
+            )
+        wait_for_log(log_path, "Start menu cursor-only motion fast path: PASS")
+        menu_motion_frame = qmp.screendump(screenshot_dir / "cursor-start-menu-motion.png")
+        assert_cursor_visible(menu_motion_frame, cursor_x, cursor_y, "start-menu-card-motion")
 
         move_to(*start_menu_power_button_center(width, height, 0))
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])

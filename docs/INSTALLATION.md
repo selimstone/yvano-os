@@ -1,5 +1,7 @@
 # YVANO OS MVP — USB ile Güvenli Deneme
 
+> **Dal kapsamı (MVP 0.1.0):** Bu dal yalnızca UEFI bootloader/kernel açılış zincirini kapsar. GOP masaüstü, PS/2 girdi, dosya sistemi, ağ, güç yönetimi ve güncelleme özellikleri bu sürümde yoktur; sonraki sürüm dallarına aittir.
+
 > **Uyarı:** Bu MVP kalıcı disk kurulum aracı değildir. Windows diskine, EFI System Partition'a veya mevcut önyükleme kayıtlarına yazmaz. Yalnızca FAT32 biçimli çıkarılabilir USB'den başlatılmak üzere hazırlanmıştır.
 
 ## 1. Medya dosyalarını oluşturun

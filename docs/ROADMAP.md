@@ -1,5 +1,7 @@
 # YVANO OS Roadmap
 
+> **Dal kapsamı (MVP 0.1.0):** Bu dal yalnızca UEFI bootloader/kernel açılış zincirini kapsar. GOP masaüstü, PS/2 girdi, dosya sistemi, ağ, güç yönetimi ve güncelleme özellikleri bu sürümde yoktur; sonraki sürüm dallarına aittir.
+
 A milestone is complete only when its exit criterion is tested and documented.
 
 ## M0 — Repository bootstrap

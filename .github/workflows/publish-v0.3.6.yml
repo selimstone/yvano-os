@@ -1,4 +1,4 @@
-name: Publish YVANO OS v0.3.6
+name: Dispatch official YVANO OS v0.3.6 release
 
 on:
   push:
@@ -6,26 +6,25 @@ on:
       - "release/publish-v0.3.6"
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  actions: write
+  contents: read
 
 concurrency:
-  group: yvano-os-publish-v0-3-6
+  group: yvano-os-dispatch-v0-3-6
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Build, attest and publish v0.3.6
+  dispatch:
+    name: Validate main, dispatch official release and verify publication
     runs-on: windows-latest
     steps:
-      - name: Checkout main release source
+      - name: Checkout current main
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
 
-      - name: Validate main source and release version
+      - name: Validate main version and resolve target commit
         id: source
         shell: pwsh
         run: |
@@ -34,11 +33,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not fetch main." }
 
           $mainSha = (git rev-parse origin/main).Trim()
-          if ($LASTEXITCODE -ne 0 -or -not $mainSha) { throw "Could not resolve main HEAD." }
+          if ($LASTEXITCODE -ne 0 -or -not $mainSha) {
+            throw "Could not resolve main HEAD."
+          }
           git checkout --detach $mainSha
           if ($LASTEXITCODE -ne 0) { throw "Could not check out main HEAD." }
 
-          $cargo = Get-Content -LiteralPath "Cargo.toml" -Raw
+          $cargo = Get-Content -LiteralPath "Cargo.toml" -Raw -Encoding UTF8
           $section = [regex]::Match($cargo, '(?ms)^\[workspace\.package\]\s*(?<body>.*?)(?=^\[|\z)')
           if (-not $section.Success) { throw "Cargo workspace package section is missing." }
           $match = [regex]::Match($section.Groups["body"].Value, '(?m)^\s*version\s*=\s*"([^"]+)"\s*$')
@@ -51,131 +52,93 @@ jobs:
           $global:LASTEXITCODE = 0
 
           "sha=$mainSha" >> $env:GITHUB_OUTPUT
-          "version=0.3.6" >> $env:GITHUB_OUTPUT
           Write-Host "Release source validation: PASS (v0.3.6 at $mainSha)"
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-uefi
-
-      - name: Build UEFI boot media
-        shell: pwsh
-        run: |
-          .\scripts\build.ps1
-          if ($LASTEXITCODE -ne 0) { throw "UEFI release build failed." }
-
-      - name: Create and validate update and boot-media packages
-        shell: pwsh
-        env:
-          VERSION: ${{ steps.source.outputs.version }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          $version = $env:VERSION
-          $features = @(
-            "File Manager snapshots can persist across boots on a separately prepared FAT32 volume labeled YVANO DATA (legacy primary IDE LBA28 only).",
-            "A bounded AccountRecord platform-core primitive supports passwordless/password records and bounded avatar bytes; it is not yet connected to first-run login UI or persistent account flow.",
-            "The Hardware Core validates ACPI RSDP/RSDT/XSDT/MCFG/MADT metadata and enumerates PCI functions through MCFG ECAM when available, with a legacy mechanism #1 fallback; it retains unknown devices and only selects exact allowlisted driver candidates."
-          )
-          $fixes = @(
-            "Password verification compares the derived PBKDF2-HMAC-SHA256 digest against the stored verifier without hashing the derived digest a second time.",
-            "File Manager snapshot restore validates serialized entries and parent-directory relationships before applying state."
-          )
-          $securityNotes = @(
-            "Password salts must be supplied by a platform entropy source; account creation, login and profile-photo selection are not yet integrated into the desktop UI.",
-            "The UEFI boot-media ZIP contains unsigned EFI images and is intended for testing with Secure Boot disabled; it is not a signed Secure Boot installer.",
-            "The update ZIP and boot-media ZIP plus manifest receive GitHub artifact attestations."
-          )
-
-          .\scripts\New-UpdatePackage.ps1 -Version $version -OutputDirectory "dist" -MinimumSupportedVersion "0.3.0" -Features $features -Fixes $fixes -SecurityNotes $securityNotes
-          if ($LASTEXITCODE -ne 0) { throw "Update package creation failed." }
-
-          .\scripts\Test-UpdatePackage.ps1 -Version $version -PackageDirectory "dist"
-          if ($LASTEXITCODE -ne 0) { throw "Update package validation failed." }
-
-          $bootMediaName = "yvano-os-v$version-uefi-boot-media.zip"
-          $bootMediaPath = Join-Path "dist" $bootMediaName
-          Compress-Archive -Path "build\esp\*" -DestinationPath $bootMediaPath -CompressionLevel Optimal -Force
-          if (-not (Test-Path -LiteralPath $bootMediaPath -PathType Leaf)) { throw "UEFI boot-media ZIP was not created." }
-
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $bootMediaPath))
-          try {
-            $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace("\", "/") })
-            $requiredEntries = @(
-              "EFI/BOOT/BOOTX64.EFI",
-              "EFI/BOOT/YVANO.EFI",
-              "EFI/BOOT/YVANO.VERSION",
-              "EFI/YVANO/A/YVANO.EFI"
-            )
-            foreach ($entry in $requiredEntries) {
-              if ($entries -notcontains $entry) { throw "Boot-media ZIP is missing $entry" }
-            }
-            $versionEntry = $archive.GetEntry("EFI/BOOT/YVANO.VERSION")
-            $reader = [IO.StreamReader]::new($versionEntry.Open())
-            try { $embeddedVersion = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
-            if ($embeddedVersion -ne $version) { throw "Boot-media version marker mismatch." }
-          }
-          finally {
-            $archive.Dispose()
-          }
-          Write-Host "UEFI boot-media ZIP validation: PASS ($bootMediaName)"
-
-      - name: Prepare release notes from CHANGELOG
-        shell: pwsh
-        env:
-          VERSION: ${{ steps.source.outputs.version }}
-        run: |
-          $version = $env:VERSION
-          $changelog = Get-Content -LiteralPath "CHANGELOG.md" -Raw -Encoding UTF8
-          $pattern = "(?ms)^## \[$([regex]::Escape($version))\][^\r\n]*\r?\n.*?(?=^## \[|\z)"
-          $section = [regex]::Match($changelog, $pattern)
-          if (-not $section.Success) { throw "CHANGELOG.md has no section for version $version." }
-          New-Item -ItemType Directory -Path "dist" -Force | Out-Null
-          [IO.File]::WriteAllText("dist\release-notes.md", $section.Value.Trim() + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
-
-      - name: Generate signed build provenance
-        uses: actions/attest@v4
-        with:
-          subject-path: |
-            dist/*.zip
-            dist/manifest.json
-
-      - name: Publish GitHub Release
+      - name: Wait for main CI to pass
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.source.outputs.version }}
-          RELEASE_TARGET_SHA: ${{ steps.source.outputs.sha }}
+          TARGET_SHA: ${{ steps.source.outputs.sha }}
         run: |
-          $version = $env:VERSION
-          $tag = "v$version"
-          $assets = @(
-            (Join-Path "dist" "yvano-os-v$version-uefi-update.zip"),
-            (Join-Path "dist" "manifest.json"),
-            (Join-Path "dist" "yvano-os-v$version-uefi-boot-media.zip")
-          )
-          foreach ($asset in $assets) {
-            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Release asset is missing: $asset" }
+          $ErrorActionPreference = "Stop"
+          $ciRun = $null
+          for ($attempt = 0; $attempt -lt 30 -and -not $ciRun; $attempt++) {
+            $json = & gh run list --repo $env:GITHUB_REPOSITORY --workflow ci.yml --branch main --limit 20 --json databaseId,status,conclusion,headSha,url
+            if ($LASTEXITCODE -ne 0) { throw "Could not query main CI runs." }
+            $runs = @($json | ConvertFrom-Json)
+            $ciRun = $runs |
+              Where-Object { $_.headSha -eq $env:TARGET_SHA } |
+              Sort-Object databaseId -Descending |
+              Select-Object -First 1
+            if (-not $ciRun) { Start-Sleep -Seconds 5 }
           }
-          $notes = Join-Path "dist" "release-notes.md"
-          if (-not (Test-Path -LiteralPath $notes -PathType Leaf)) { throw "Release notes are missing." }
+          if (-not $ciRun) { throw "No CI run was found for the release source commit." }
 
-          & gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --title "YVANO OS $tag" --target $env:RELEASE_TARGET_SHA --notes-file $notes
-          if ($LASTEXITCODE -ne 0) { throw "GitHub Release creation failed." }
+          if ($ciRun.status -ne "completed") {
+            & gh run watch ([string]$ciRun.databaseId) --repo $env:GITHUB_REPOSITORY --exit-status --interval 15
+            if ($LASTEXITCODE -ne 0) { throw "Main CI did not pass." }
+          }
+          else if ($ciRun.conclusion -ne "success") {
+            throw "Main CI conclusion is $($ciRun.conclusion), not success."
+          }
+          Write-Host "Main CI validation: PASS ($env:TARGET_SHA)"
 
-          $releaseJson = & gh release view $tag --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,url,assets
-          if ($LASTEXITCODE -ne 0) { throw "Could not verify the published release." }
+      - name: Dispatch the official release workflow
+        id: dispatch
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dispatchStarted = [DateTime]::UtcNow
+          & gh workflow run release.yml --repo $env:GITHUB_REPOSITORY --ref main -f tag=v0.3.6
+          if ($LASTEXITCODE -ne 0) { throw "Could not dispatch the official release workflow." }
+
+          $releaseRun = $null
+          for ($attempt = 0; $attempt -lt 30 -and -not $releaseRun; $attempt++) {
+            Start-Sleep -Seconds 5
+            $json = & gh run list --repo $env:GITHUB_REPOSITORY --workflow release.yml --event workflow_dispatch --branch main --limit 10 --json databaseId,status,conclusion,createdAt,headSha,url
+            if ($LASTEXITCODE -ne 0) { throw "Could not query official release workflow runs." }
+            $runs = @($json | ConvertFrom-Json)
+            $releaseRun = $runs |
+              Where-Object {
+                $_.headSha -eq $env:TARGET_SHA -and
+                ([DateTime]::Parse($_.createdAt).ToUniversalTime() -ge $dispatchStarted.AddMinutes(-1))
+              } |
+              Sort-Object createdAt -Descending |
+              Select-Object -First 1
+          }
+          if (-not $releaseRun) { throw "Official release workflow run was not found after dispatch." }
+
+          "run_id=$($releaseRun.databaseId)" >> $env:GITHUB_OUTPUT
+          Write-Host "Official release run: $($releaseRun.url)"
+
+      - name: Wait for official release and verify published assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          & gh run watch $env:RELEASE_RUN_ID --repo $env:GITHUB_REPOSITORY --exit-status --interval 15
+          if ($LASTEXITCODE -ne 0) { throw "Official release workflow failed." }
+
+          $releaseJson = & gh release view v0.3.6 --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,url,assets
+          if ($LASTEXITCODE -ne 0) { throw "Published release could not be found." }
           $release = $releaseJson | ConvertFrom-Json
-          if ($release.isDraft -or $release.isPrerelease -or $release.tagName -ne $tag) {
+          if ($release.tagName -ne "v0.3.6" -or $release.isDraft -or $release.isPrerelease) {
             throw "Release metadata verification failed."
           }
+
           $assetNames = @($release.assets | ForEach-Object { $_.name })
           foreach ($expected in @(
-            "yvano-os-v$version-uefi-update.zip",
+            "yvano-os-v0.3.6-uefi-update.zip",
             "manifest.json",
-            "yvano-os-v$version-uefi-boot-media.zip"
+            "yvano-os-v0.3.6-uefi-boot-media.zip"
           )) {
-            if ($assetNames -notcontains $expected) { throw "Published release is missing asset $expected." }
+            if ($assetNames -notcontains $expected) {
+              throw "Published release is missing asset $expected."
+            }
           }
-          Write-Host "Published and verified $($release.url)"
+          Write-Host "YVANO OS v0.3.6 published and verified: $($release.url)"

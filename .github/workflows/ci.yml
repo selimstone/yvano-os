@@ -43,6 +43,8 @@ jobs:
           mkdir -p build/esp/EFI/BOOT
           cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi build/esp/EFI/BOOT/BOOTX64.EFI
           cp target/x86_64-unknown-uefi/release/yvano-kernel.efi build/esp/EFI/BOOT/YVANO.EFI
+          mkdir -p build/esp/EFI/YVANO/A
+          cp target/x86_64-unknown-uefi/release/yvano-kernel.efi build/esp/EFI/YVANO/A/YVANO.EFI
           YVANO_VERSION="$(sed -n '/^\[workspace\.package\]/,/^\[/ s/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
           test -n "$YVANO_VERSION"
           printf '%s\n' "$YVANO_VERSION" > build/esp/EFI/BOOT/YVANO.VERSION
@@ -94,6 +96,8 @@ jobs:
           cp "$MOK_MANAGER" "$SECURE_ESP/mmx64.efi"
           cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi "$SECURE_ESP/grubx64.efi"
           cp target/x86_64-unknown-uefi/release/yvano-kernel.efi "$SECURE_ESP/YVANO.EFI"
+          mkdir -p build/secure-boot/EFI/YVANO/A build/secure-boot-test/EFI/YVANO/A
+          cp "$SECURE_ESP/YVANO.EFI" build/secure-boot/EFI/YVANO/A/YVANO.EFI
           cp build/esp/EFI/BOOT/YVANO.VERSION "$SECURE_ESP/YVANO.VERSION"
 
           # SBAT is linked into both PE/COFF images as a real allocated
@@ -117,6 +121,7 @@ jobs:
             --output "$SECURE_TEST_ESP/YVANO.EFI.signed" "$SECURE_TEST_ESP/YVANO.EFI"
           sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/YVANO.EFI.signed"
           mv "$SECURE_TEST_ESP/YVANO.EFI.signed" "$SECURE_TEST_ESP/YVANO.EFI"
+          cp "$SECURE_TEST_ESP/YVANO.EFI" build/secure-boot-test/EFI/YVANO/A/YVANO.EFI
 
           sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/grubx64.efi"
           sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/YVANO.EFI"

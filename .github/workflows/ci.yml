@@ -161,6 +161,8 @@ jobs:
             -drive if=pflash,format=raw,unit=0,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,unit=1,file=build/OVMF_SECURE_VARS.fd \
             -device qemu-xhci,id=xhci \
+            -netdev user,id=net0 \
+            -device e1000,netdev=net0 \
             -drive if=none,id=usbstick,format=raw,file=fat:rw:build/secure-boot-test \
             -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
             -display none \
@@ -214,6 +216,8 @@ jobs:
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file=build/OVMF_VARS.fd \
             -device qemu-xhci,id=xhci \
+            -netdev user,id=net0 \
+            -device e1000,netdev=net0 \
             -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
             -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
             -display none \
@@ -239,6 +243,7 @@ jobs:
           grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
           grep -F "Input mode: bounded PS/2 polling" build/qemu-serial.log
+          grep -F "PCI network controllers: 1" build/qemu-serial.log
           grep -F "Inter font atlas: READY" build/qemu-serial.log
           grep -F "RTC time source: READY" build/qemu-serial.log
 
@@ -266,6 +271,8 @@ jobs:
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file=build/OVMF_1024_VARS.fd \
             -device qemu-xhci,id=xhci \
+            -netdev user,id=net0 \
+            -device e1000,netdev=net0 \
             -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
             -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
             -display none \
@@ -309,6 +316,8 @@ jobs:
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file=build/OVMF_INPUT_VARS.fd \
             -device qemu-xhci,id=xhci \
+            -netdev user,id=net0 \
+            -device e1000,netdev=net0 \
             -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
             -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
             -qmp unix:build/qemu-input-qmp.sock,server=on,wait=off \

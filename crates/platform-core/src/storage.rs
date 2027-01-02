@@ -36,6 +36,14 @@ pub enum StorageError {
     UnsupportedFat32Geometry,
     /// Arithmetic overflow occurred while validating disk metadata.
     ArithmeticOverflow,
+    /// The MBR signature or partition table is invalid.
+    InvalidMbr,
+    /// MBR partition bounds or status byte is invalid.
+    InvalidMbrPartition,
+    /// Extended MBR partitions are not supported by the first parser.
+    UnsupportedMbrPartitionType,
+    /// FAT32 cluster number or entry encoding is invalid.
+    InvalidFat32Cluster,
 }
 
 /// Geometry advertised by a block device.
@@ -294,6 +302,100 @@ pub fn parse_gpt_entries(bytes: &[u8], header: GptHeader) -> Result<GptTable, St
     Ok(table)
 }
 
+
+/// A validated primary MBR partition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MbrPartition {
+    /// Boot indicator (0x80 means active, 0 means inactive).
+    pub bootable: bool,
+    /// MBR partition type byte.
+    pub partition_type: u8,
+    /// First logical block, inclusive.
+    pub first_lba: u32,
+    /// Number of logical blocks.
+    pub block_count: u32,
+}
+
+/// Four-entry primary MBR table. A protective MBR points to GPT metadata.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MbrTable {
+    /// Non-empty primary partitions in on-disk order.
+    pub entries: [Option<MbrPartition>; 4],
+    /// Number of non-empty primary entries.
+    pub len: usize,
+    /// True when a protective 0xEE entry indicates GPT.
+    pub protective_gpt: bool,
+}
+
+/// Parse a legacy MBR and reject invalid or out-of-range primary partitions.
+/// Extended partitions are reported as unsupported rather than partially parsed.
+pub fn parse_mbr(sector: &[u8], device_blocks: u64) -> Result<MbrTable, StorageError> {
+    if sector.len() < DEFAULT_SECTOR_SIZE
+        || sector[510..512] != [0x55, 0xaa]
+        || device_blocks < 2
+    {
+        return Err(StorageError::InvalidMbr);
+    }
+
+    let mut table = MbrTable {
+        entries: [None; 4],
+        len: 0,
+        protective_gpt: false,
+    };
+
+    for index in 0..4 {
+        let offset = 446 + index * 16;
+        let entry = &sector[offset..offset + 16];
+        let status = entry[0];
+        let partition_type = entry[4];
+        let first_lba = u32::from_le_bytes([entry[8], entry[9], entry[10], entry[11]]);
+        let block_count = u32::from_le_bytes([entry[12], entry[13], entry[14], entry[15]]);
+
+        if partition_type == 0 && first_lba == 0 && block_count == 0 {
+            continue;
+        }
+        if status != 0 && status != 0x80 {
+            return Err(StorageError::InvalidMbrPartition);
+        }
+        if partition_type == 0 || block_count == 0 || first_lba == 0 {
+            return Err(StorageError::InvalidMbrPartition);
+        }
+        if matches!(partition_type, 0x05 | 0x0f | 0x85) {
+            return Err(StorageError::UnsupportedMbrPartitionType);
+        }
+
+        let end = (first_lba as u64)
+            .checked_add(block_count as u64)
+            .ok_or(StorageError::ArithmeticOverflow)?;
+        if end > device_blocks {
+            return Err(StorageError::InvalidMbrPartition);
+        }
+
+        if partition_type == 0xee {
+            table.protective_gpt = true;
+            continue;
+        }
+
+        let current = MbrPartition {
+            bootable: status == 0x80,
+            partition_type,
+            first_lba,
+            block_count,
+        };
+        for previous in table.entries.iter().flatten() {
+            let previous_start = previous.first_lba as u64;
+            let previous_end = previous_start + previous.block_count as u64;
+            if (first_lba as u64) < previous_end && previous_start < end {
+                return Err(StorageError::InvalidMbrPartition);
+            }
+        }
+        table.entries[table.len] = Some(current);
+        table.len += 1;
+    }
+
+    Ok(table)
+}
+
 /// Validated FAT32 volume geometry read from a BIOS Parameter Block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fat32Geometry {
@@ -319,11 +421,18 @@ pub struct Fat32Geometry {
 
 /// Parse a FAT32 BPB. FAT12/16 and malformed/undersized volumes are rejected.
 pub fn parse_fat32_bpb(sector: &[u8]) -> Result<Fat32Geometry, StorageError> {
-    if sector.len() < DEFAULT_SECTOR_SIZE || sector[510..512] != [0x55, 0xaa] {
+    if sector.len() < DEFAULT_SECTOR_SIZE {
         return Err(StorageError::InvalidFat32BootSector);
     }
 
     let bytes_per_sector = read_u16(sector, 11)?;
+    // The current BlockDevice contract uses 512-byte logical blocks. Larger
+    // FAT sectors require a driver that advertises matching block geometry.
+    if bytes_per_sector != DEFAULT_SECTOR_SIZE as u16
+        || sector[bytes_per_sector as usize - 2..bytes_per_sector as usize] != [0x55, 0xaa]
+    {
+        return Err(StorageError::UnsupportedFat32Geometry);
+    }
     let sectors_per_cluster = sector[13];
     let reserved_sectors = read_u16(sector, 14)?;
     let fat_count = sector[16];
@@ -380,6 +489,74 @@ pub fn parse_fat32_bpb(sector: &[u8]) -> Result<Fat32Geometry, StorageError> {
         first_data_sector,
         cluster_count,
     })
+}
+
+
+/// Interpreted FAT32 cluster-chain entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fat32ClusterLink {
+    /// Cluster is free.
+    Free,
+    /// Next cluster in the file or directory chain.
+    Next(u32),
+    /// Reserved cluster marker.
+    Reserved,
+    /// Bad cluster marker.
+    Bad,
+    /// End-of-chain marker.
+    EndOfChain,
+}
+
+/// Decode a raw FAT32 entry using its low 28 bits.
+pub fn decode_fat32_cluster(value: u32) -> Fat32ClusterLink {
+    match value & 0x0fff_ffff {
+        0 => Fat32ClusterLink::Free,
+        1 | 0x0fff_fff0..=0x0fff_fff6 => Fat32ClusterLink::Reserved,
+        0x0fff_fff7 => Fat32ClusterLink::Bad,
+        0x0fff_fff8..=0x0fff_ffff => Fat32ClusterLink::EndOfChain,
+        next => Fat32ClusterLink::Next(next),
+    }
+}
+
+/// Convert a data-cluster number to its first logical block.
+pub fn fat32_cluster_lba(
+    volume_start_lba: u64,
+    geometry: Fat32Geometry,
+    cluster: u32,
+) -> Result<u64, StorageError> {
+    if cluster < 2 || cluster - 2 >= geometry.cluster_count {
+        return Err(StorageError::InvalidFat32Cluster);
+    }
+    let relative = (cluster - 2)
+        .checked_mul(geometry.sectors_per_cluster as u32)
+        .and_then(|value| value.checked_add(geometry.first_data_sector))
+        .ok_or(StorageError::ArithmeticOverflow)?;
+    volume_start_lba
+        .checked_add(relative as u64)
+        .ok_or(StorageError::ArithmeticOverflow)
+}
+
+/// Locate the sector and byte offset of a FAT32 cluster entry.
+pub fn fat32_entry_location(
+    volume_start_lba: u64,
+    geometry: Fat32Geometry,
+    cluster: u32,
+) -> Result<(u64, usize), StorageError> {
+    let fat_bytes = (cluster as u64)
+        .checked_mul(4)
+        .ok_or(StorageError::ArithmeticOverflow)?;
+    let sector_index = fat_bytes / geometry.bytes_per_sector as u64;
+    let byte_offset = (fat_bytes % geometry.bytes_per_sector as u64) as usize;
+    if sector_index >= geometry.sectors_per_fat as u64 {
+        return Err(StorageError::InvalidFat32Cluster);
+    }
+    let fat_start = volume_start_lba
+        .checked_add(geometry.reserved_sectors as u64)
+        .ok_or(StorageError::ArithmeticOverflow)?;
+    let sector_lba = fat_start
+        .checked_add(sector_index)
+        .ok_or(StorageError::ArithmeticOverflow)?;
+    Ok((sector_lba, byte_offset))
 }
 
 /// IEEE CRC-32 used by GPT headers and entry arrays.
@@ -449,6 +626,29 @@ mod tests {
             read_exact(&mut disk, 7, 2, &mut [0; 1024]),
             Err(StorageError::OutOfRange)
         );
+    }
+
+    #[test]
+    fn parses_mbr_and_rejects_out_of_range_partitions() {
+        let mut sector = [0u8; 512];
+        sector[510] = 0x55;
+        sector[511] = 0xaa;
+        sector[446 + 4] = 0x0c;
+        sector[446 + 8..446 + 12].copy_from_slice(&2048u32.to_le_bytes());
+        sector[446 + 12..446 + 16].copy_from_slice(&4096u32.to_le_bytes());
+        let parsed = parse_mbr(&sector, 8192).unwrap();
+        assert_eq!(parsed.len, 1);
+        assert_eq!(parsed.entries[0].unwrap().first_lba, 2048);
+
+        assert_eq!(parse_mbr(&sector, 3000), Err(StorageError::InvalidMbrPartition));
+    }
+
+    #[test]
+    fn decodes_fat32_cluster_markers() {
+        assert_eq!(decode_fat32_cluster(0), Fat32ClusterLink::Free);
+        assert_eq!(decode_fat32_cluster(0x0fff_fff7), Fat32ClusterLink::Bad);
+        assert_eq!(decode_fat32_cluster(0x0fff_ffff), Fat32ClusterLink::EndOfChain);
+        assert_eq!(decode_fat32_cluster(17), Fat32ClusterLink::Next(17));
     }
 
     #[test]

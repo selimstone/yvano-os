@@ -191,15 +191,15 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "yvano-platform-core"
-version = "0.3.2"
+version = "0.3.4"
 
 [[package]]
 name = "yvano-boot-info"
-version = "0.3.2"
+version = "0.3.4"
 
 [[package]]
 name = "yvano-bootloader"
-version = "0.3.2"
+version = "0.3.4"
 dependencies = [
  "log",
  "uefi",
@@ -208,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "yvano-kernel"
-version = "0.3.2"
+version = "0.3.4"
 dependencies = [
  "fontdue",
  "uefi",

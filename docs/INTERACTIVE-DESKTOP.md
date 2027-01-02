@@ -1,31 +1,28 @@
 # YVANO OS — Etkileşimli masaüstü durumu
 
-## MVP 0.3.0 içinde uygulananlar
+## MVP 0.3.4 koyu masaüstü
 
-- Inter Variable TTF, `fontdue` ile firmware hizmetleri açıkken ASCII ve Türkçe karakterler için glif atlasına rasterize edilir.
-- Framebuffer yazı çizimi gri ton coverage değerlerini alpha blending ile kullanır; desteklenmeyen karakterlerde bitmap fallback bulunur.
-- Alt panel solda YVANO başlatıcısı ve arama yüzeyi, merkezde Dosyalar/Ayarlar/Terminal uygulamaları ve uygulama ızgarası, sağda sistem göstergeleri, CMOS saat/tarih ve bildirim düğmesi sunar.
-- Bildirim merkezi sabit kapasiteli kayıtları, okunmamış sayısını, okundu işaretleme ve temizleme davranışını yönetir.
-- CMOS RTC saat/tarih verisini sağlar; QEMU başlatma betiği yerel ana makine saati için `-rtc base=localtime` kullanır.
-- Dosya Yöneticisi, geçici RAMFS üzerinde klasör/dosya listeler, klasörlere girer, dosya önizler ve oluşturma, kopyalama, yeniden adlandırma, silme işlemlerini yürütür.
-- Dosya satırlarının sağ tık menüsünde Aç, Kopyala, Yeniden adlandır ve Sil seçenekleri vardır.
-- PS/2 Türkçe Q eşlemesi Türkçe harfleri Unicode karakterlere çevirir.
-- Pencere yöneticisi odaklama, taşıma, yeniden boyutlandırma, büyütme/geri yükleme, küçültme, görev çubuğundan geri getirme ve kapatmayı destekler.
-- CI, QEMU QMP üzerinden sanal PS/2 olayları göndererek bu etkileşimlerin önemli bölümünü test eder ve gerçek konuk ekran görüntüleri saklar.
+- Ortak renk belirteçleri `kernel/src/theme.rs` içindedir. Masaüstü, pencere, başlat menüsü, dock, dosya yöneticisi, terminal ve bildirim yüzeyleri 3.1 sürümündeki koyu grafit/mavi paleti paylaşır.
+- Duvar kâğıdı, 3.1 sürümündeki özgün prosedürel grafit-mavi gradyanı ve katmanlı dağ sırtı siluetini çözünürlük oranlarına göre çizer; ayrı bir raster görsel gerilmez.
+- Sol masaüstü kısayolları kaldırılmıştır. YVANO başlatıcısı ve dört gerçek uygulama, ekran boyutuna göre ölçülenen kompakt alt-orta dock'tadır. Dar ekranlarda saat paneli gizlenir, bildirim düğmesi dock'tan ayrı kalır.
+- Başlat menüsü YVANO işaretini, uygulama kartlarını ve çalışan klavye aramasını içerir. Arama Files, System Info, Settings ve Terminal uygulamalarını bulur; Enter ilk eşleşeni açar.
+- Pencere başlık çubuğunda solda kırmızı kapat, sarı küçült ve yeşil büyüt/geri yükle daireleri bulunur. Üç hedef de pencere yöneticisinin gerçek işlemlerine bağlıdır; pencere sürükleme, boyutlandırma, odak ve z-sırası korunur.
+- Masaüstü ve Dosya Yöneticisi sağ tık menüleri ekran sınırlarına göre yerleştirilir; dışarı tıklama ve Escape menüyü kapatır.
+- `W11 Cursor Light Free by Jepri Creations` tema dosyaları, hotspot bilgileri korunarak boot öncesi sabit belleğe çözümlenir. Ok, el, I-beam ve pencere boyutlandırma imleçleri orijinal `.cur` piksellerini kullanır. Kullanım ve atıf: [`ATTRIBUTION.txt`](../kernel/assets/cursors/w11-light/ATTRIBUTION.txt). `.ani` animasyonları mevcut zamanlayıcılı imleç durumu olmadığı için kullanılmaz.
+- Dosya Yöneticisi, Home/Belgeler/Projeler arasında gerçek RAMFS gezinmesi ve oluşturma, kopyalama, yeniden adlandırma, silme, önizleme işlemlerini destekler. RAMFS geçicidir; kalıcı disk değildir.
+- Terminal, gerçek RAMFS üzerinde `ls`, `pwd`, `cd`, `cat`, `mkdir`, `touch`, `write`, `cp`, `mv` (aynı dizinde yeniden adlandırma) ve `rm` yerleşik komutlarını çalıştırır; ayrıca `help`, `clear`, `about`, `status` destekler. Harici süreç çalıştırmaz ve veriler yeniden başlatmada kaybolur.
+- Settings yalnızca mevcut çekirdek/donanım durumunu gösterir; henüz ayar değiştiren sistem servisi yoktur. System Info GOP, PS/2 ve depolama sınırlamalarını gösterir.
+- Sistem tepsisi yalnızca RTC saat/tarih ve gerçek bildirim merkezini gösterir. Ağ, ses ve pil durumu raporlanmadığından sahte göstergeler kaldırılmıştır.
+- Arayüz ve uygulama içerikleri statik framebuffer yüzeyleridir; UEFI Boot Services kapandıktan sonra heap veya GPU kullanımı yoktur. Görsel güncellemeler dirty-region çizim yolunu kullanır.
 
-- Framebuffer çizimi, tam masaüstü çizimine ek olarak imleç, başlık çubuğu, görev çubuğu ve değişen pencere alanları için clip/dirty-region yolunu kullanır. Pencere taşıma hızlı yolunda hedef konum önce çizilir, ardından eski konumda açığa çıkan alanlar ve pencere gölgesinin şeffaf köşeleri yeniden oluşturulur.
-- Zaten önde olan pencerenin görev çubuğu sekmesine yeniden basmak z-sırasını değiştirmez ve framebuffer yenilemesi üretmez.
-- Pencere kapatma ve küçültme, eski pencere alanı ile görev çubuğu bölgesini hasar alanı olarak günceller; diğer ekran alanları clip dışında kalır.
+## Bilinen sınırlar
 
-## Sınırlamalar
-
-- RAMFS 32 toplam giriş, 32 UTF-8 bayt isim ve 256 bayt dosya içeriği sınırlarına sahiptir. Yeniden başlatmada her şey sıfırlanır; blok aygıtı, bölüm keşfi veya FAT32 yoktur.
-- Wi-Fi, ses ve pil simgeleri görseldir; ilgili donanım sürücüleri ve gerçek telemetri henüz yoktur.
-- Girdi yalnızca i8042/PS/2 polling yoludur. USB HID ve I2C HID yoktur; QEMU testi fiziksel Acer klavye/touchpad desteği anlamına gelmez.
-- RTC CMOS tabanlıdır; ağ zamanı, saat dilimi ayarı ve kesme/timer tabanlı scheduler yoktur.
-- Inter atlası ASCII ve Türkçe harflerle sınırlıdır; atlas dışındaki karakterlerde bitmap fallback görülebilir.
-- GOP framebuffer CPU ile çizilir; GPU hızlandırması ve compositor yoktur.
-- Settings penceresi bilgi sunar; henüz gerçek sistem ayarı uygulamaz.
+- RAMFS sabit kapasiteli ve uçucudur: en fazla 32 giriş, 32 UTF-8 baytlık adlar ve dosya başına 256 bayt içerik. Yeniden başlatmada silinir; blok aygıtı, bölüm keşfi ve FAT sürücüsü yoktur.
+- Terminal komut satırı 56 baytla sınırlıdır; `write` tek sözcüklü içerik alır. Genel amaçlı shell, süreç çalıştırma, borular ve geçmiş yoktur.
+- Settings salt okunurdur. Ağ, ses, pil, kullanıcı hesabı, oturum kilidi ve kalıcı tema ayarları uygulanmamıştır.
+- Girdi yalnızca i8042/PS/2 polling yoludur. USB HID ve I²C HID yoktur; QEMU testi fiziksel klavye/touchpad uyumluluğunu kanıtlamaz.
+- RTC CMOS tabanlıdır; ağ saati, zamanlayıcı ve scheduler yoktur. `.ani` imleç animasyonları etkin değildir.
+- GOP framebuffer CPU ile çizilir; GPU hızlandırması veya compositor yoktur. Font atlası ASCII ve Türkçe karakterlerle sınırlıdır.
 
 ## QEMU testi
 
@@ -34,4 +31,4 @@
 .\scripts\run-qemu.ps1
 ```
 
-CI seri log işaretleri, QEMU QMP olayları ve ekran görüntüleri emülatör davranışını doğrular. Bunlar fiziksel donanım testi veya kalıcı depolama doğrulaması değildir.
+CI QEMU QMP ile dock/menü aramasını, dosya işlemlerini, Terminal RAMFS komutlarını, pencere düğmelerini ve sürükleme/boyutlandırmayı sınar; gerçek framebuffer ekran görüntülerini saklar. 1280×720 ve 1024×768 testleri masaüstü düzeninin farklı en-boy oranlarında yeniden ölçülmesini doğrular. Bunlar fiziksel donanım veya kalıcı depolama testi değildir.

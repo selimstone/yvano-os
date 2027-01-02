@@ -115,6 +115,22 @@ impl RamFs {
         core::str::from_utf8(&entry.content[..usize::from(entry.content_len)]).ok()
     }
 
+    pub(super) fn write_file(&mut self, index: usize, content: &str) -> bool {
+        if content.len() > CONTENT_CAPACITY
+            || self
+                .entries
+                .get(index)
+                .is_none_or(|entry| !entry.used || entry.kind != EntryKind::File)
+        {
+            return false;
+        }
+        let entry = &mut self.entries[index];
+        entry.content.fill(0);
+        entry.content[..content.len()].copy_from_slice(content.as_bytes());
+        entry.content_len = content.len() as u16;
+        true
+    }
+
     pub(super) fn create_directory(&mut self, parent: usize, name: &str) -> Option<usize> {
         self.create_entry(parent, name, EntryKind::Directory, "")
     }
@@ -289,7 +305,7 @@ impl RamFs {
             .is_some_and(|entry| entry.used && entry.kind == EntryKind::Directory)
     }
 
-    fn find_child(&self, parent: usize, name: &str) -> Option<usize> {
+    pub(super) fn find_child(&self, parent: usize, name: &str) -> Option<usize> {
         self.entries
             .iter()
             .enumerate()

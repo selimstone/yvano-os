@@ -1,5 +1,18 @@
 # YVANO OS — Test
 
+## MVP 0.3.4 kalite kontrolleri
+
+Depo kökünden:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --target x86_64-unknown-uefi -- -D warnings
+cargo check --locked --workspace --target x86_64-unknown-uefi
+cargo build --locked --release --workspace --target x86_64-unknown-uefi
+```
+
+Windows QEMU açılışı için [Kurulum](INSTALLATION.md) yönergelerini izleyin. GitHub Actions'taki QMP entegrasyon testi gerçek guest keyboard/mouse event'leriyle başlat menüsü, pencere kontrolleri, RAMFS işlemleri ve arama sonuç/boş durum davranışını sınar. Kernel binary'si `test = false` olarak tanımlı; bu nedenle Rust unit-test harness'i yerine CI derleme, Clippy ve QEMU entegrasyon testi kullanılır.
+
 ## MVP 0.3.0 QEMU / OVMF doğrulaması
 
 Windows PowerShell'de depo kökünden:
@@ -24,8 +37,9 @@ CI, Rust biçimlendirme, Clippy, UEFI release derlemesi, Cargo.lock denetimi ve 
 QMP üzerinden emüle PS/2 fare/klavye olayları gönderilen etkileşim testi şunları kapsar:
 
 - Masaüstü/başlat menüsü, bildirim paneli ve dosya yöneticisini açma.
-- Inter Variable font atlasının başlatılması ve RTC'nin okunması için seri tanılama işaretleri.
+- Inter Variable ve DejaVu Sans Mono font atlaslarının başlatılması ve RTC'nin okunması için seri tanılama işaretleri.
 - Dosya ve klasör oluşturma; dosya ve klasör kopyalama; yeniden adlandırma; silme; dosya açma/önizleme; dosya sağ tık menüsü.
+- Masaüstü sağ tık menüsünü açma; dışarı tıklayarak ve Escape ile kapatma; yeni yerleşimli dock uygulama hedefleri.
 - Türkçe Q klavye eşlemesinden en az bir Türkçe karakterin dosya adı girişine ulaşması.
 - Pencere taşıma, boyutlandırma, büyütme, geri yükleme, küçültme, görev çubuğundan geri getirme ve kapatma.
 
@@ -47,21 +61,15 @@ Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU a�
 
 - Masaüstü Dosya Yöneticisi 32 giriş, isim başına 32 UTF-8 baytı ve dosya başına 256 bayt içerik ile sınırlı geçici RAMFS kullanır; masaüstü dosyaları yeniden başlatmada kaybolur. Ayrı olarak platform-core içinde FAT32 512-byte sector ve root 8.3 file read/create host testleri vardır; bu, kalıcı File Manager entegrasyonu veya reboot persistence testi değildir. QEMU ATA PIO testi yalnızca ayrı 64 MB IDE diskinden sector 0 okur.
 - Wi-Fi, ses ve pil simgeleri görsel göstergelerdir; aygıt sürücüsü veya gerçek donanım durumu değildir.
+- Masaüstü 0.3.4 tasarımı sahte ağ/ses/pil ikonları göstermez; bunlar sürücüsüz bilgilerdir.
 - Girdi yolu PS/2 polling'dir. USB HID, I2C HID ve fiziksel dizüstü klavyesi/touchpad doğrulaması yoktur.
 - RTC CMOS üzerinden okunur. Ağ saat eşitlemesi, saat dilimi arayüzü ve scheduler yoktur.
 - Inter atlası ASCII ve Türkçe karakterleri kapsar; diğer Unicode karakterler bitmap fallback kullanabilir.
 - Grafikler GOP framebuffer'a CPU yazımıdır; GPU hızlandırması veya compositor yoktur.
 
 QEMU testleri fiziksel Acer donanım desteğini, USB HID uyumluluğunu veya kalıcı depolamayı kanıtlamaz. Yerel Windows QEMU testi ayrıca çalıştırılmalı; fiziksel donanım testi ayrıca yapılmalıdır.
-
+QEMU testleri fiziksel Acer donanım desteğini, USB HID uyumluluğunu veya kalıcı depolamayı kanıtlamaz. Türkçe Windows 11 QEMU yönergesi için [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md) dosyasına bakın. Fiziksel donanım testi ayrıca yapılmalıdır.
 
 ## MVP 0.3.2 update-tooling doğrulaması
 
-.github/workflows/update-tooling.yml, mvp/** push, main hedefli pull request ve manuel çalıştırmada Windows runner kullanır. Workflow:
-- UEFI bootloader ve kernel'i derler.
-- New-UpdatePackage.ps1 ve Update-Usb.ps1 PowerShell syntax tree parse kontrolünden geçirir.
-- 0.3.2 paketini üretir.
-- Test-UpdatePackage.ps1 ile manifest sürümü, release metadata'sı, ZIP girdileri, payload boyutları ve SHA-256 hash'lerini doğrular.
-- Test artifact'larını Actions artifact olarak yüklemeyi dener.
-
-Bu CI testi USB'ye yazmaz, gerçek Secure Boot MOK anahtarı kullanmaz ve fiziksel USB üzerinde güncelleme/boot kanıtı değildir. Gerçek USB testi için ayrı ve silinebilir bir test USB'si kullanılmalıdır.
+.github/workflows/update-tooling.yml, mvp/** push, main hedefli pull request ve manuel çalıştırmada Windows runner kullanır. Workflow UEFI bootloader/kernel'i derler, PowerShell syntax tree ve manifest/payload/SHA-256 doğrulamalarını çalıştırır ve test artifact'larını yükler. Bu CI testi USB'ye yazmaz, gerçek Secure Boot MOK anahtarı kullanmaz ve fiziksel USB üzerinde güncelleme/boot kanıtı değildir.

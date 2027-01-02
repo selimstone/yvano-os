@@ -167,9 +167,7 @@ pub fn parse_tcp(segment: &[u8]) -> Result<TcpSegment<'_>, PacketError> {
         source_port: u16::from_be_bytes([segment[0], segment[1]]),
         destination_port: u16::from_be_bytes([segment[2], segment[3]]),
         sequence: u32::from_be_bytes([segment[4], segment[5], segment[6], segment[7]]),
-        acknowledgement: u32::from_be_bytes([
-            segment[8], segment[9], segment[10], segment[11],
-        ]),
+        acknowledgement: u32::from_be_bytes([segment[8], segment[9], segment[10], segment[11]]),
         flags: (((segment[12] & 1) as u16) << 8) | segment[13] as u16,
         window: u16::from_be_bytes([segment[14], segment[15]]),
         payload: &segment[header_len..],

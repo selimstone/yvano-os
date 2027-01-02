@@ -6,11 +6,11 @@ Kernel, UEFI Graphics Output Protocol (GOP) üzerinden framebuffer adresini, ç�
 
 Grafik modülü:
 - RGB ve BGR 32-bit piksel düzenlerini destekler.
-- Sınırları kontrol edilen piksel, dikdörtgen ve yuvarlatılmış dikdörtgen çizimi yapar.
+- Sınırları kontrol edilen piksel ve dikdörtgen çiziminin yanında, köşelerinde 4×4 alt piksel örneklemesi kullanan yuvarlatılmış yüzeyler çizer.
+- Vektör çizgilerini 4×4 coverage sampling ve alpha blending ile rasterize eder; görev çubuğu işaretleri, fare işaretçisi ve simge detayları bu yolu kullanır.
 - Inter Variable TTF dosyasını `fontdue` ile UEFI Boot Services açıkken parse eder ve glifleri önceden rasterize eder.
-- ASCII ve Türkçe karakterler için iki boyutta sabit glif önbelleği tutar.
-- Coverage alpha blending ile kenar yumuşatma uygular.
-- Eksik gliflerde eski 5×7 bitmap fallback kullanabilir.
+- ASCII ve Türkçe karakterler için iki boyutta sabit, gri tonlamalı glif önbelleği tutar.
+- Eksik karakterler için pikselli bitmap yazı tipine düşmez; metin yerleşiminde boşluk korunur.
 
 ## MVP 0.3.1 yeniden çizim davranışı
 
@@ -18,6 +18,9 @@ Kernel, 1920×1200'e kadar ekran modlarında sahneyi ayrılmış bir RAM backbuf
 
 
 - Görev çubuğu işaretçi hareketlerinde eski/yeni etkileşim kontrolünün alanı ile sınırlı dirty-region çizimi kullanır.
+- Başlat düğmesinin YVANO monogramı, Ara alanının büyüteci ve fare işaretçisi alt piksel örneklemeli vektör çizgileriyle oluşturulur.
+- Başlat menüsü, pencere çerçeveleri, bildirim/bağlam panelleri ve dosya araçları yumuşatılmış köşe yüzeyleri kullanır.
+- Görev çubuğundaki Ara alanı görsel yer tutucudur ve henüz işlem yapmaz; eski altıncı uygulama ızgarası kaldırılmıştır.
 - Terminal girişinde karakter değişikliği yalnızca komut giriş satırını; komut yürütme çıktı/giriş yüzeyini yeniler.
 - Dosya yeniden adlandırma moduna giriş/çıkış araç çubuğunu; yazım sırasındaki karakter değişikliği yalnızca ad alanını yeniler.
 - En üstteki opak pencere taşınırken eski/yeni pencere sınırları ile eski/yeni imleç alanı birleştirilerek tek clipped scene pass yapılır.
@@ -41,4 +44,4 @@ Windows PowerShell:
 .\scripts\run-qemu.ps1
 ```
 
-CI ayrıca QEMU + OVMF açılışında `Inter font atlas: READY` ve `RTC time source: READY` seri işaretlerini doğrular; etkileşim senaryosu ekran görüntülerini artefact olarak saklar.
+CI ayrıca QEMU + OVMF açılışında `Inter font atlas: READY` seri işaretini, Ara alanının ve kaldırılan altıncı başlatıcı konumunun etkisiz olduğunu, yalnızca Başlat düğmesinin menüyü açtığını doğrular; etkileşim senaryosu ekran görüntülerini artefact olarak saklar.

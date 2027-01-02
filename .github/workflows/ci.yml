@@ -308,7 +308,6 @@ jobs:
             -display none \
             -serial file:build/qemu-input-serial.log \
             -monitor none \
-            -no-reboot \
             > /dev/null 2>&1 &
           QEMU_PID=$!
           cleanup() {

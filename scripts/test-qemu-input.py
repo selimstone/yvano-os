@@ -36,6 +36,7 @@ class QmpClient:
         if "QMP" not in greeting:
             raise RuntimeError(f"Unexpected QMP greeting: {greeting}")
         self._next_id = 1
+        self._events: list[dict[str, Any]] = []
         self.command("qmp_capabilities")
 
     def close(self) -> None:
@@ -62,11 +63,30 @@ class QmpClient:
 
         while True:
             response = self._read_message()
+            if "event" in response:
+                self._events.append(response)
+                continue
             if response.get("id") != command_id:
                 continue
             if "error" in response:
                 raise RuntimeError(f"QMP {name} failed: {response['error']}")
             return
+
+    def wait_for_event(self, event_name: str, timeout: float = 12.0) -> dict[str, Any]:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            for index, event in enumerate(self._events):
+                if event.get("event") == event_name:
+                    return self._events.pop(index)
+            try:
+                response = self._read_message()
+            except socket.timeout:
+                continue
+            if response.get("event") == event_name:
+                return response
+            if "event" in response:
+                self._events.append(response)
+        raise TimeoutError(f"Timed out waiting for QMP event: {event_name}")
 
     def input_events(self, events: list[dict[str, Any]]) -> None:
         self.command("input-send-event", {"events": events})
@@ -543,14 +563,28 @@ def main() -> int:
 
         wait_for_log(log_path, "Interaction dirty-region redraw: PASS")
 
-        # Exercise the actual Start-menu shutdown control. UEFI ResetSystem
-        # must power off the isolated OVMF guest without touching host firmware.
+        # Exercise a real UEFI warm reboot from the Start menu. The QMP RESET
+        # event and a second desktop-init marker prove the guest booted again.
         move_to(84, dock_y)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop Start menu click: PASS", 4)
         menu_y = height - (74 + 300 + 12)
+        move_to(58 + 230, menu_y + 280)
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        wait_for_log(log_path, "Power action requested: reboot")
+        qmp.wait_for_event("RESET", timeout=15.0)
+        wait_for_log_count(
+            log_path, "Interactive framebuffer desktop initialized.", 2, timeout=18.0
+        )
+        print("QEMU UEFI Runtime Reboot from Start menu: PASS")
+
+        # Reconnect to the freshly booted desktop's initial cursor location and
+        # shut down cleanly as the final test step.
+        cursor_x, cursor_y = width // 2, height // 2
+        move_to(84, dock_y)
+        left_click(qmp)
+        wait_for_log_count(log_path, "Desktop Start menu click: PASS", 5)
         move_to(58 + 80, menu_y + 280)
-        # Shutdown may close QMP before a mouse-button release can be sent.
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
         wait_for_log(log_path, "Power action requested: shutdown")
         wait_for_qemu_shutdown(qmp)

@@ -268,7 +268,7 @@ impl BootControlRecord {
 
         if let Some(slot) = pending_slot {
             if slot == active_slot
-                || !(1..=3).contains(&attempts_remaining)
+                || attempts_remaining > 3
                 || pending_version_raw <= active_version
             {
                 return None;

@@ -126,8 +126,8 @@ pub(super) struct DesktopSnapshot {
     current_directory: usize,
     selected_entry: Option<usize>,
     file_preview: Option<usize>,
-    file_name_editing: bool,
-    file_name_len: usize,
+    pub(super) file_name_editing: bool,
+    pub(super) file_name_len: usize,
     clock: Option<crate::rtc::RtcTime>,
     pub(super) turkish_input_chars: u64,
 }
@@ -468,6 +468,30 @@ impl Desktop {
 
         let terminal_changed = before.terminal_len != after.terminal_len
             || before.terminal_commands != after.terminal_commands;
+
+        if terminal_changed
+            && let Some(index) = self.active_window
+            && self.windows[index].open
+            && !self.windows[index].minimized
+            && self.windows[index].app == App::Terminal
+        {
+            let window = self.windows[index];
+            // Ordinary typing changes only the input row. Executing a command
+            // also changes the output row, so repaint only the console surface.
+            let console_changed = before.terminal_commands != after.terminal_commands;
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: window.x.saturating_add(18),
+                    y: window
+                        .y
+                        .saturating_add(if console_changed { 86 } else { 120 }),
+                    width: window.width.saturating_sub(36),
+                    height: if console_changed { 66 } else { 34 },
+                },
+            );
+        }
+
         let file_manager_content_changed = before.file_operations != after.file_operations
             || before.current_directory != after.current_directory
             || before.selected_entry != after.selected_entry

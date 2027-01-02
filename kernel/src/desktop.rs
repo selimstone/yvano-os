@@ -1663,7 +1663,11 @@ impl Desktop {
             x + 155,
             button_y + 10,
             if self.file_preview.is_some() {
-                if self.file_content_editing { "Kaydet" } else { "Duzenle" }
+                if self.file_content_editing {
+                    "Kaydet"
+                } else {
+                    "Duzenle"
+                }
             } else {
                 "Yeni dosya"
             },
@@ -1710,10 +1714,8 @@ impl Desktop {
             );
             if self.file_content_editing {
                 framebuffer.draw_text(x + 22, y + 110, "METIN DUZENLEYICI", theme::ACCENT, 1);
-                let content = core::str::from_utf8(
-                    &self.file_name_buffer[..self.file_name_len],
-                )
-                .unwrap_or("");
+                let content = core::str::from_utf8(&self.file_name_buffer[..self.file_name_len])
+                    .unwrap_or("");
                 for (line_number, line) in content.split('\n').take(10).enumerate() {
                     framebuffer.draw_text(
                         x + 30,
@@ -1884,7 +1886,11 @@ impl Desktop {
                 let is_directory = self.ramfs.kind(entry) == Some(EntryKind::Directory);
                 let name = self.ramfs.name(entry).unwrap_or("");
                 let icon = if is_directory {
-                    if name == "CopKutusu" { ICON_TRASH } else { ICON_FOLDER }
+                    if name == "CopKutusu" {
+                        ICON_TRASH
+                    } else {
+                        ICON_FOLDER
+                    }
                 } else if name.ends_with(".txt") || name.ends_with(".TXT") {
                     ICON_TEXT
                 } else {
@@ -2053,11 +2059,16 @@ impl Desktop {
                 ["Ö", "-", "B", "X"],
                 4,
             ),
-            3 if self.context_menu_file.is_some_and(|entry| self.entry_is_in_trash(entry)) => (
-                ["Aç", "Geri yükle", "Yeniden adlandır", "Kalıcı sil"],
-                ["A", "G", "R", "X"],
-                4,
-            ),
+            3 if self
+                .context_menu_file
+                .is_some_and(|entry| self.entry_is_in_trash(entry)) =>
+            {
+                (
+                    ["Aç", "Geri yükle", "Yeniden adlandır", "Kalıcı sil"],
+                    ["A", "G", "R", "X"],
+                    4,
+                )
+            }
             3 => (
                 ["Aç", "Kopyala", "Yeniden adlandır", "Çöp kutusuna taşı"],
                 ["A", "K", "R", "Ç"],
@@ -2326,7 +2337,14 @@ impl Desktop {
                             theme::WARNING,
                             1,
                         );
-                        framebuffer.draw_bitmap(x + 230, y + 348, 20, ICON_BATTERY, ICON_SOURCE, 256);
+                        framebuffer.draw_bitmap(
+                            x + 230,
+                            y + 348,
+                            20,
+                            ICON_BATTERY,
+                            ICON_SOURCE,
+                            256,
+                        );
                         framebuffer.draw_text(
                             x + 256,
                             y + 354,
@@ -2334,7 +2352,14 @@ impl Desktop {
                             theme::WARNING,
                             1,
                         );
-                        framebuffer.draw_bitmap(x + 22, y + 376, 20, ICON_NETWORK, ICON_SOURCE, 256);
+                        framebuffer.draw_bitmap(
+                            x + 22,
+                            y + 376,
+                            20,
+                            ICON_NETWORK,
+                            ICON_SOURCE,
+                            256,
+                        );
                         framebuffer.draw_text(
                             x + 50,
                             y + 382,
@@ -3388,15 +3413,18 @@ impl Desktop {
                                 }
                                 1 => {
                                     if self.entry_is_in_trash(entry) {
-                                        if let Some(trash) = self.root_directory_named("CopKutusu") {
+                                        if let Some(trash) = self.root_directory_named("CopKutusu")
+                                        {
                                             if self.ramfs.restore_from_trash(entry, trash) {
                                                 self.selected_entry = Some(entry);
-                                                self.file_operations = self.file_operations.saturating_add(1);
+                                                self.file_operations =
+                                                    self.file_operations.saturating_add(1);
                                             }
                                         }
                                     } else if let Some(copy) = self.ramfs.copy_entry(entry) {
                                         self.selected_entry = Some(copy);
-                                        self.file_operations = self.file_operations.saturating_add(1);
+                                        self.file_operations =
+                                            self.file_operations.saturating_add(1);
                                     }
                                 }
                                 2 => {
@@ -3408,13 +3436,16 @@ impl Desktop {
                                 3 => {
                                     let changed = if self.entry_is_in_trash(entry) {
                                         self.ramfs.delete(entry)
-                                    } else if let Some(trash) = self.root_directory_named("CopKutusu") {
+                                    } else if let Some(trash) =
+                                        self.root_directory_named("CopKutusu")
+                                    {
                                         self.ramfs.move_to_trash(entry, trash)
                                     } else {
                                         false
                                     };
                                     if changed {
-                                        self.file_operations = self.file_operations.saturating_add(1);
+                                        self.file_operations =
+                                            self.file_operations.saturating_add(1);
                                     }
                                     self.selected_entry = None;
                                     self.file_preview = None;
@@ -3893,7 +3924,11 @@ impl Desktop {
                         &mut output_len,
                         "mkdir  touch  write  cp  mv  rm",
                     );
-                    append_terminal_line(&mut output, &mut output_len, "trash  restore  empty-trash");
+                    append_terminal_line(
+                        &mut output,
+                        &mut output_len,
+                        "trash  restore  empty-trash",
+                    );
                     append_terminal_line(&mut output, &mut output_len, "clear  about  status");
                     append_terminal_line(
                         &mut output,
@@ -4128,7 +4163,11 @@ impl Desktop {
                         mutated_filesystem = true;
                         append_terminal_line(&mut output, &mut output_len, "Entry restored.");
                     } else {
-                        append_terminal_line(&mut output, &mut output_len, "Usage: restore <trash-path>.");
+                        append_terminal_line(
+                            &mut output,
+                            &mut output_len,
+                            "Usage: restore <trash-path>.",
+                        );
                     }
                 }
                 "empty-trash" => {

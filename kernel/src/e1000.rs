@@ -4,7 +4,7 @@
 //! allocated DMA rings. It deliberately disables interrupts and limits frames
 //! to 2048 bytes; it is intended for early bring-up, not high-throughput use.
 
-use core::{arch::asm, cell::UnsafeCell, ptr};
+use core::{arch::asm, cell::UnsafeCell};
 use crate::pci::{self, PciDevice};
 
 const RX_COUNT: usize = 64;
@@ -12,8 +12,6 @@ const TX_COUNT: usize = 16;
 const BUFFER_SIZE: usize = 2048;
 
 const REG_CTRL: u16 = 0x0000;
-const REG_STATUS: u16 = 0x0008;
-const REG_EERD: u16 = 0x0014;
 const REG_IMC: u16 = 0x00d8;
 const REG_RCTL: u16 = 0x0100;
 const REG_TCTL: u16 = 0x0400;

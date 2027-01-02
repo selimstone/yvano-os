@@ -129,11 +129,11 @@ pub fn discover_firmware() -> FirmwareInventory {
             b"MCFG" => match acpi::parse_mcfg(table) {
                 Ok(regions) => {
                     for region_index in 0..regions.len() {
-                        if let Some(region) = regions.region(region_index) {
-                            if inventory.mcfg.push(region).is_err() {
-                                inventory.table_errors = inventory.table_errors.saturating_add(1);
-                                break;
-                            }
+                        if let Some(region) = regions.region(region_index)
+                            && inventory.mcfg.push(region).is_err()
+                        {
+                            inventory.table_errors = inventory.table_errors.saturating_add(1);
+                            break;
                         }
                     }
                 }

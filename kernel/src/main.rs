@@ -335,10 +335,14 @@ fn main() -> Status {
         let mut persistent_scratch = [0u8; BANK_FILE_SIZE];
         if let Some(store) = persistent_store.as_mut() {
             match store.load_latest(1, &mut persistent_fs_buffer, &mut persistent_scratch) {
-                Ok(Some((_, length))) if desktop.restore_persistent_files(&persistent_fs_buffer[..length]) => {
+                Ok(Some((_, length)))
+                    if desktop.restore_persistent_files(&persistent_fs_buffer[..length]) =>
+                {
                     serial_write(b"YVANO File Manager state restored: PASS\r\n");
                 }
-                Ok(Some(_)) => serial_write(b"YVANO File Manager state rejected; defaults loaded.\r\n"),
+                Ok(Some(_)) => {
+                    serial_write(b"YVANO File Manager state rejected; defaults loaded.\r\n")
+                }
                 Ok(None) => serial_write(b"YVANO File Manager has no saved state yet.\r\n"),
                 Err(_) => serial_write(b"YVANO File Manager state read failed.\r\n"),
             }
@@ -582,8 +586,13 @@ fn main() -> Status {
             let input_snapshot = desktop.snapshot();
             if input_snapshot.file_operations > before.file_operations {
                 if let Some(store) = persistent_store.as_mut() {
-                    if let Some(length) = desktop.export_persistent_files(&mut persistent_fs_buffer) {
-                        match store.save(1, &persistent_fs_buffer[..length], &mut persistent_scratch) {
+                    if let Some(length) = desktop.export_persistent_files(&mut persistent_fs_buffer)
+                    {
+                        match store.save(
+                            1,
+                            &persistent_fs_buffer[..length],
+                            &mut persistent_scratch,
+                        ) {
                             Ok(_) => serial_write(b"YVANO File Manager state saved: PASS\r\n"),
                             Err(_) => serial_write(b"YVANO File Manager state save failed.\r\n"),
                         }

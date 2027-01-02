@@ -106,7 +106,11 @@ impl RamFs {
                     index as u8,
                     entry.parent,
                     entry.trashed_parent,
-                    if entry.kind == EntryKind::Directory { 0 } else { 1 },
+                    if entry.kind == EntryKind::Directory {
+                        0
+                    } else {
+                        1
+                    },
                     entry.name_len,
                 ],
             )?;

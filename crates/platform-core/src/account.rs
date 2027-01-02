@@ -33,8 +33,14 @@ impl AccountRecord {
     }
 
     /// Create a password account; salt must come from a platform entropy source.
-    pub fn with_password(username: &str, password: &[u8], salt: [u8; PASSWORD_SALT_SIZE]) -> Option<Self> {
-        if !(8..=128).contains(&password.len()) { return None; }
+    pub fn with_password(
+        username: &str,
+        password: &[u8],
+        salt: [u8; PASSWORD_SALT_SIZE],
+    ) -> Option<Self> {
+        if !(8..=128).contains(&password.len()) {
+            return None;
+        }
         let name = valid_username(username)?;
         let mut value = Self::empty();
         value.username[..name.len()].copy_from_slice(name);
@@ -47,13 +53,22 @@ impl AccountRecord {
 
     /// Verify a password without exposing the stored digest.
     pub fn verify_password(&self, password: &[u8]) -> bool {
-        if !self.password_enabled { return password.is_empty(); }
-        if password.len() > 128 { return false; }
-        sha256::matches(&password_digest(&self.password_salt, password), &self.password_digest)
+        if !self.password_enabled {
+            return password.is_empty();
+        }
+        if password.len() > 128 {
+            return false;
+        }
+        sha256::matches(
+            &password_digest(&self.password_salt, password),
+            &self.password_digest,
+        )
     }
 
     /// Whether this account requires a password.
-    pub const fn password_enabled(&self) -> bool { self.password_enabled }
+    pub const fn password_enabled(&self) -> bool {
+        self.password_enabled
+    }
 
     /// Return the validated UTF-8 username.
     pub fn username(&self) -> &str {
@@ -63,7 +78,9 @@ impl AccountRecord {
 
     /// Replace the avatar with a bounded opaque image payload.
     pub fn set_avatar(&mut self, image: &[u8]) -> bool {
-        if image.is_empty() || image.len() > AVATAR_CAPACITY { return false; }
+        if image.is_empty() || image.len() > AVATAR_CAPACITY {
+            return false;
+        }
         self.avatar.fill(0);
         self.avatar[..image.len()].copy_from_slice(image);
         self.avatar_len = image.len() as u32;
@@ -79,53 +96,93 @@ impl AccountRecord {
     /// Encode into a caller-owned persistent-store buffer.
     pub fn encode(&self, output: &mut [u8]) -> Option<usize> {
         let avatar_len = self.avatar_len as usize;
-        if avatar_len > AVATAR_CAPACITY || output.len() < HEADER_SIZE + avatar_len { return None; }
+        if avatar_len > AVATAR_CAPACITY || output.len() < HEADER_SIZE + avatar_len {
+            return None;
+        }
         let mut cursor = 0;
-        output[cursor..cursor + 8].copy_from_slice(MAGIC); cursor += 8;
-        output[cursor] = 1; cursor += 1;
-        output[cursor] = u8::from(self.password_enabled); cursor += 1;
-        output[cursor] = self.username_len; cursor += 1;
-        output[cursor..cursor + USERNAME_CAPACITY].copy_from_slice(&self.username); cursor += USERNAME_CAPACITY;
-        output[cursor..cursor + PASSWORD_SALT_SIZE].copy_from_slice(&self.password_salt); cursor += PASSWORD_SALT_SIZE;
-        output[cursor..cursor + 32].copy_from_slice(&self.password_digest); cursor += 32;
-        output[cursor..cursor + 4].copy_from_slice(&self.avatar_len.to_le_bytes()); cursor += 4;
+        output[cursor..cursor + 8].copy_from_slice(MAGIC);
+        cursor += 8;
+        output[cursor] = 1;
+        cursor += 1;
+        output[cursor] = u8::from(self.password_enabled);
+        cursor += 1;
+        output[cursor] = self.username_len;
+        cursor += 1;
+        output[cursor..cursor + USERNAME_CAPACITY].copy_from_slice(&self.username);
+        cursor += USERNAME_CAPACITY;
+        output[cursor..cursor + PASSWORD_SALT_SIZE].copy_from_slice(&self.password_salt);
+        cursor += PASSWORD_SALT_SIZE;
+        output[cursor..cursor + 32].copy_from_slice(&self.password_digest);
+        cursor += 32;
+        output[cursor..cursor + 4].copy_from_slice(&self.avatar_len.to_le_bytes());
+        cursor += 4;
         output[cursor..cursor + avatar_len].copy_from_slice(&self.avatar[..avatar_len]);
         Some(cursor + avatar_len)
     }
 
     /// Decode and validate a record without partially mutating existing state.
     pub fn decode(input: &[u8]) -> Option<Self> {
-        if input.len() < HEADER_SIZE || &input[..8] != MAGIC || input[8] != 1 || input[9] > 1 || input[10] == 0 || input[10] as usize > USERNAME_CAPACITY { return None; }
+        if input.len() < HEADER_SIZE
+            || &input[..8] != MAGIC
+            || input[8] != 1
+            || input[9] > 1
+            || input[10] == 0
+            || input[10] as usize > USERNAME_CAPACITY
+        {
+            return None;
+        }
         let mut cursor = 11;
         let username_len = input[10] as usize;
         let mut username = [0; USERNAME_CAPACITY];
-        username.copy_from_slice(&input[cursor..cursor + USERNAME_CAPACITY]); cursor += USERNAME_CAPACITY;
+        username.copy_from_slice(&input[cursor..cursor + USERNAME_CAPACITY]);
+        cursor += USERNAME_CAPACITY;
         let username_text = core::str::from_utf8(&username[..username_len]).ok()?;
         valid_username(username_text)?;
         let mut password_salt = [0; PASSWORD_SALT_SIZE];
-        password_salt.copy_from_slice(&input[cursor..cursor + PASSWORD_SALT_SIZE]); cursor += PASSWORD_SALT_SIZE;
+        password_salt.copy_from_slice(&input[cursor..cursor + PASSWORD_SALT_SIZE]);
+        cursor += PASSWORD_SALT_SIZE;
         let mut password_digest = [0; 32];
-        password_digest.copy_from_slice(&input[cursor..cursor + 32]); cursor += 32;
-        let avatar_len = u32::from_le_bytes(input[cursor..cursor + 4].try_into().ok()?); cursor += 4;
+        password_digest.copy_from_slice(&input[cursor..cursor + 32]);
+        cursor += 32;
+        let avatar_len = u32::from_le_bytes(input[cursor..cursor + 4].try_into().ok()?);
+        cursor += 4;
         let avatar_size = avatar_len as usize;
-        if avatar_size > AVATAR_CAPACITY || input.len() != cursor.checked_add(avatar_size)? { return None; }
+        if avatar_size > AVATAR_CAPACITY || input.len() != cursor.checked_add(avatar_size)? {
+            return None;
+        }
         let mut avatar = [0; AVATAR_CAPACITY];
         avatar[..avatar_size].copy_from_slice(&input[cursor..]);
-        Some(Self { username, username_len: username_len as u8, password_enabled: input[9] == 1,
-            password_salt, password_digest, avatar, avatar_len })
+        Some(Self {
+            username,
+            username_len: username_len as u8,
+            password_enabled: input[9] == 1,
+            password_salt,
+            password_digest,
+            avatar,
+            avatar_len,
+        })
     }
 
     fn empty() -> Self {
-        Self { username: [0; USERNAME_CAPACITY], username_len: 0, password_enabled: false,
-            password_salt: [0; PASSWORD_SALT_SIZE], password_digest: [0; 32],
-            avatar: [0; AVATAR_CAPACITY], avatar_len: 0 }
+        Self {
+            username: [0; USERNAME_CAPACITY],
+            username_len: 0,
+            password_enabled: false,
+            password_salt: [0; PASSWORD_SALT_SIZE],
+            password_digest: [0; 32],
+            avatar: [0; AVATAR_CAPACITY],
+            avatar_len: 0,
+        }
     }
 }
 
 fn valid_username(username: &str) -> Option<&[u8]> {
     let bytes = username.as_bytes();
-    (!bytes.is_empty() && bytes.len() <= USERNAME_CAPACITY
-        && username.trim() == username && !username.chars().any(char::is_control)).then_some(bytes)
+    (!bytes.is_empty()
+        && bytes.len() <= USERNAME_CAPACITY
+        && username.trim() == username
+        && !username.chars().any(char::is_control))
+    .then_some(bytes)
 }
 
 fn password_digest(salt: &[u8; PASSWORD_SALT_SIZE], password: &[u8]) -> [u8; 32] {
@@ -180,7 +237,8 @@ mod tests {
 
     #[test]
     fn password_account_round_trips_and_verifies() {
-        let account = AccountRecord::with_password("selim", b"long-test-password", [0x5a; 16]).unwrap();
+        let account =
+            AccountRecord::with_password("selim", b"long-test-password", [0x5a; 16]).unwrap();
         let mut bytes = [0; HEADER_SIZE + 16];
         let length = account.encode(&mut bytes).unwrap();
         let restored = AccountRecord::decode(&bytes[..length]).unwrap();

@@ -8,7 +8,7 @@ pub const USERNAME_CAPACITY: usize = 32;
 pub const PASSWORD_SALT_SIZE: usize = 16;
 pub const AVATAR_CAPACITY: usize = 8 * 1024;
 const PASSWORD_KDF_ROUNDS: usize = 4096;
-const HEADER_SIZE: usize = 8 + 1 + 1 + USERNAME_CAPACITY + PASSWORD_SALT_SIZE + 32 + 4;
+const HEADER_SIZE: usize = 8 + 1 + 1 + 1 + USERNAME_CAPACITY + PASSWORD_SALT_SIZE + 32 + 4;
 
 /// Fixed-capacity local account and profile record.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -84,6 +84,7 @@ impl AccountRecord {
         output[cursor..cursor + 8].copy_from_slice(MAGIC); cursor += 8;
         output[cursor] = 1; cursor += 1;
         output[cursor] = u8::from(self.password_enabled); cursor += 1;
+        output[cursor] = self.username_len; cursor += 1;
         output[cursor..cursor + USERNAME_CAPACITY].copy_from_slice(&self.username); cursor += USERNAME_CAPACITY;
         output[cursor..cursor + PASSWORD_SALT_SIZE].copy_from_slice(&self.password_salt); cursor += PASSWORD_SALT_SIZE;
         output[cursor..cursor + 32].copy_from_slice(&self.password_digest); cursor += 32;
@@ -94,11 +95,11 @@ impl AccountRecord {
 
     /// Decode and validate a record without partially mutating existing state.
     pub fn decode(input: &[u8]) -> Option<Self> {
-        if input.len() < HEADER_SIZE || &input[..8] != MAGIC || input[8] != 1 || input[9] > 1 { return None; }
-        let mut cursor = 10;
+        if input.len() < HEADER_SIZE || &input[..8] != MAGIC || input[8] != 1 || input[9] > 1 || input[10] == 0 || input[10] as usize > USERNAME_CAPACITY { return None; }
+        let mut cursor = 11;
+        let username_len = input[10] as usize;
         let mut username = [0; USERNAME_CAPACITY];
         username.copy_from_slice(&input[cursor..cursor + USERNAME_CAPACITY]); cursor += USERNAME_CAPACITY;
-        let username_len = username.iter().position(|byte| *byte == 0)?;
         let username_text = core::str::from_utf8(&username[..username_len]).ok()?;
         valid_username(username_text)?;
         let mut password_salt = [0; PASSWORD_SALT_SIZE];

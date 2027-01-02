@@ -345,16 +345,21 @@ impl TcpClient {
 
 fn tcp_checksum(source: [u8; 4], destination: [u8; 4], segment: &[u8]) -> u16 {
     let mut sum = 0u32;
-    for bytes in source.chunks_exact(2).chain(destination.chunks_exact(2)) {
+    for bytes in source
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .chain(destination.as_chunks::<2>().0.iter())
+    {
         sum += u16::from_be_bytes([bytes[0], bytes[1]]) as u32;
     }
     sum += 6;
     sum += segment.len() as u32;
-    let mut chunks = segment.chunks_exact(2);
-    for bytes in &mut chunks {
+    let (chunks, remainder) = segment.as_chunks::<2>();
+    for bytes in chunks {
         sum += u16::from_be_bytes([bytes[0], bytes[1]]) as u32;
     }
-    if let Some(last) = chunks.remainder().first() {
+    if let Some(last) = remainder.first() {
         sum += (*last as u32) << 8;
     }
     while sum >> 16 != 0 {

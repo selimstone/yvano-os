@@ -168,6 +168,10 @@ foreach ($file in @($SecondStage, $Kernel)) {
     Write-Host "İmzalandı: $(Split-Path $file -Leaf)" -ForegroundColor Green
 }
 
+$slotADirectory = Join-Path $Stage "EFI\\YVANO\\A"
+New-Item -ItemType Directory -Path $slotADirectory -Force | Out-Null
+Copy-Item -LiteralPath $Kernel -Destination (Join-Path $slotADirectory "YVANO.EFI") -Force
+
 Copy-Item -LiteralPath $publicCertificatePath -Destination (Join-Path $BootDirectory "YVANO-MOK.cer") -Force
 
 Write-Host ""

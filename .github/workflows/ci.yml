@@ -210,10 +210,11 @@ jobs:
           test -f "$CODE"
           test -f "$VARS_SOURCE"
           cp "$VARS_SOURCE" build/OVMF_VARS.fd
+          dd if=/dev/zero of=build/test-disk.img bs=1M count=64 status=none
 
           set +e
           timeout 20s qemu-system-x86_64 \
-            -machine q35 \
+            -machine pc \
             -accel tcg \
             -smp 1 \
             -m 512M \
@@ -225,6 +226,7 @@ jobs:
             -device qemu-xhci,id=xhci \
             -netdev user,id=net0 \
             -device e1000,netdev=net0 \
+            -drive file=build/test-disk.img,format=raw,if=ide,index=0 \
             -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
             -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
             -display none \

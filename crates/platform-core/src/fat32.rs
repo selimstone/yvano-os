@@ -90,9 +90,7 @@ impl<D: BlockDevice> Fat32Volume<D> {
         ]);
         let link = decode_fat32_cluster(raw);
         match link {
-            Fat32ClusterLink::Next(next)
-                if next < 2 || next - 2 >= self.geometry.cluster_count =>
-            {
+            Fat32ClusterLink::Next(next) if next < 2 || next - 2 >= self.geometry.cluster_count => {
                 Err(StorageError::InvalidFat32Cluster)
             }
             Fat32ClusterLink::Free | Fat32ClusterLink::Reserved | Fat32ClusterLink::Bad => {

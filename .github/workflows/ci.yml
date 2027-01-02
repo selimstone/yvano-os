@@ -426,17 +426,24 @@ jobs:
             Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -Force -ErrorAction SilentlyContinue
           }
 
-      - name: Validate Secure Boot preparation script syntax
+      - name: Validate PowerShell helper syntax
         shell: pwsh
         run: |
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/prepare-secure-boot.ps1", [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | ForEach-Object { Write-Error $_ }
-            throw "Secure Boot PowerShell script has parser errors."
+          $scripts = @(
+            "scripts/build.ps1",
+            "scripts/run-qemu.ps1",
+            "scripts/prepare-secure-boot.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile("$PWD/$script", [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_ }
+              throw "PowerShell script has parser errors: $script"
+            }
+            Write-Host "PowerShell syntax: PASS ($script)"
           }
-          Write-Host "Secure Boot PowerShell syntax: PASS"
 
       - name: Upload Windows UEFI media
         uses: actions/upload-artifact@v4

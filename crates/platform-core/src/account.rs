@@ -13,6 +13,7 @@ pub const AVATAR_CAPACITY: usize = 8 * 1024;
 const PASSWORD_KDF_ROUNDS: usize = 4096;
 const HEADER_SIZE: usize = 8 + 1 + 1 + 1 + USERNAME_CAPACITY + PASSWORD_SALT_SIZE + 32 + 4;
 
+/// Fixed-capacity local account and profile record.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct AccountRecord {
     username: [u8; USERNAME_CAPACITY],

@@ -1,5 +1,7 @@
 # YVANO OS — Bellek Yönetimi
 
+> **Dal kapsamı (MVP 0.2.0):** Bu dal, 0.1.0 UEFI tabanı üzerine GOP framebuffer masaüstü prototipini, PS/2 polling girişini, Başlat menüsünü ve pencere yöneticisini ekler. Inter/RTC/RAMFS File Manager, 0.3.x güncelleme altyapısı, USB HID ve kalıcı depolama bu dalda yoktur.
+
 ## Mevcut 0.2.0 geliştirme aşaması
 
 Kernel, ExitBootServices sonrasında dönen son UEFI bellek haritasını okur. İlk fiziksel frame allocator yalnızca `EfiConventionalMemory` olarak bildirilen bölgeleri değerlendirir.

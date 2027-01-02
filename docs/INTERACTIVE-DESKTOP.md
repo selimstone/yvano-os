@@ -1,5 +1,7 @@
 # YVANO OS — Interactive desktop implementation status
 
+> **Dal kapsamı (MVP 0.2.0):** Bu dal, 0.1.0 UEFI tabanı üzerine GOP framebuffer masaüstü prototipini, PS/2 polling girişini, Başlat menüsünü ve pencere yöneticisini ekler. Inter/RTC/RAMFS File Manager, 0.3.x güncelleme altyapısı, USB HID ve kalıcı depolama bu dalda yoktur.
+
 ## Implemented
 
 - GOP framebuffer desktop with a graphite/blue visual hierarchy, large application cards, a current graphics/input/storage status panel, taskbar, Start menu, pointer, and distinct window surfaces.

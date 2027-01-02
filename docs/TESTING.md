@@ -1,5 +1,7 @@
 # YVANO OS — Test
 
+> **Dal kapsamı (MVP 0.2.0):** Bu dal, 0.1.0 UEFI tabanı üzerine GOP framebuffer masaüstü prototipini, PS/2 polling girişini, Başlat menüsünü ve pencere yöneticisini ekler. Inter/RTC/RAMFS File Manager, 0.3.x güncelleme altyapısı, USB HID ve kalıcı depolama bu dalda yoktur.
+
 ## QEMU / OVMF (Windows)
 
 1. QEMU ve MSYS2 UCRT64 EDK II firmware dosyalarının kurulu olduğunu doğrulayın.
@@ -44,8 +46,3 @@ Bu sürümde `Interactive framebuffer desktop initialized.` masaüstü döngüs�
 ## Beklenen çalışma davranışı
 
 Kernel UEFI Boot Services'i kapattıktan sonra PS/2 uyumlu aygıtları polling ile okur ve GOP masaüstünü olay geldikçe yeniden çizer. QEMU penceresini kapatmak sanal makineyi durdurur.
-
-
-## QEMU PS/2 masaüstü etkileşimi
-
-GitHub Actions, QEMU QMP üzerinden sanal PS/2 klavye/fare aygıtlarına hareket, tıklama ve tuş geçişleri yollar. Test; Başlat menüsü, Terminal penceresi açma/taşıma/boyutlandırma/küçültme/geri getirme/kapatma, metin girişi ve yerleşik terminal komutunu doğrular. Bu yalnızca emüle edilmiş PS/2 aygıt yolunu sınar; USB HID ve fiziksel bilgisayar doğrulaması sayılmaz.

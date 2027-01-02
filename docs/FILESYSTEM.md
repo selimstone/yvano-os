@@ -1,5 +1,7 @@
 # YVANO OS — Dosya Sistemi Durumu
 
+> **Dal kapsamı (MVP 0.2.0):** Bu dal, 0.1.0 UEFI tabanı üzerine GOP framebuffer masaüstü prototipini, PS/2 polling girişini, Başlat menüsünü ve pencere yöneticisini ekler. Inter/RTC/RAMFS File Manager, 0.3.x güncelleme altyapısı, USB HID ve kalıcı depolama bu dalda yoktur.
+
 ## Mevcut durum
 
 YVANO OS 0.1.0 kernel'i kendi dosya sistemi sürücüsüne sahip değildir. Bootloader, kernel imajını bulmak için UEFI SimpleFileSystem hizmetini kullanır. Bu yalnızca UEFI boot aşamasında dosya yükleme yoludur; kernel'in kendi FAT32 sürücüsü veya yazılabilir kalıcı depolama katmanı değildir.

@@ -1,5 +1,7 @@
 # YVANO OS Roadmap
 
+> **Dal kapsamı (MVP 0.2.0):** Bu dal, 0.1.0 UEFI tabanı üzerine GOP framebuffer masaüstü prototipini, PS/2 polling girişini, Başlat menüsünü ve pencere yöneticisini ekler. Inter/RTC/RAMFS File Manager, 0.3.x güncelleme altyapısı, USB HID ve kalıcı depolama bu dalda yoktur.
+
 A milestone is complete only when its exit criterion is tested and documented. A visual placeholder does not count as an interactive feature, and a successful build does not count as a hardware test.
 
 ## M0 — Repository bootstrap
@@ -24,7 +26,7 @@ A milestone is complete only when its exit criterion is tested and documented. A
 - [x] Add bounded pixel and rectangle drawing
 - [x] Add a minimal bitmap text renderer
 - [x] Use framebuffer primitives for the post-ExitBootServices desktop rendering prototype
-- [ ] Verify framebuffer output in QEMU/OVMF CI
+- [x] Verify framebuffer output in QEMU/OVMF CI
 - [ ] Verify framebuffer output in local Windows QEMU
 - [ ] Verify framebuffer output on physical Acer hardware
 
@@ -46,12 +48,12 @@ A milestone is complete only when its exit criterion is tested and documented. A
 - [ ] Implement USB HID keyboard and mouse reports
 
 ## M5 — Interactive desktop
-- [ ] Add a bounded single-owner kernel input event queue (polling producer; runtime validation pending)
-- [ ] Add PS/2 polling mouse cursor and keyboard event handling (QEMU compatibility path; runtime validation pending)
-- [ ] Add an early window manager with focus, movement, and close (resize pending; runtime validation pending)
-- [ ] Add desktop shell, taskbar, and start menu (runtime validation pending)
-- [ ] Add System Information and Settings information windows (runtime validation pending)
-- [ ] Add resize support and automated real-input interaction tests
+- [x] Add a bounded single-owner kernel input event queue (polling producer; QEMU interaction-tested)
+- [x] Add PS/2 polling mouse cursor and keyboard event handling (QEMU compatibility path; IRQs/USB HID remain pending)
+- [x] Add an early window manager with focus, movement, resize, minimize/restore, and close
+- [x] Add desktop shell, taskbar, and start menu
+- [x] Add System Information and Settings information windows
+- [x] Add resize support and automated QEMU QMP PS/2 interaction tests
 - [ ] Replace PS/2 fallback with PCI-discovered xHCI + USB HID on modern hardware
 
 ## M6 — Persistent storage and file manager
@@ -64,7 +66,7 @@ A milestone is complete only when its exit criterion is tested and documented. A
 - [ ] Verify data survives a full QEMU reboot
 
 ## M7 — Integration and physical hardware
-- [ ] Run repeatable QEMU/OVMF boot and interaction tests
+- [x] Run repeatable QEMU/OVMF boot and interaction tests
 - [ ] Verify USB keyboard and mouse in QEMU
 - [ ] Verify persistent storage in QEMU
 - [ ] Prepare a removable-media image without touching internal disks
@@ -73,4 +75,4 @@ A milestone is complete only when its exit criterion is tested and documented. A
 
 ## Release gate for 0.2.0
 
-Do not tag or publish 0.2.0 as a completed desktop MVP until the interactive desktop, native input, persistent FAT32 writes, and reboot persistence criteria above have actually passed. The current GOP screen is an intermediate graphics milestone only.
+The interactive GOP desktop milestone is implemented and its PS/2/window interactions are exercised through QEMU QMP. This does not make the branch a complete desktop OS: native interrupt-driven input, USB HID, persistent FAT32 writes, reboot persistence, and physical-device validation remain open release criteria.

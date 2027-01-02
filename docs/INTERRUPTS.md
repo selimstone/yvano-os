@@ -1,5 +1,7 @@
 # YVANO OS — GDT, IDT ve Kesmeler
 
+> **Dal kapsamı (MVP 0.2.0):** Bu dal, 0.1.0 UEFI tabanı üzerine GOP framebuffer masaüstü prototipini, PS/2 polling girişini, Başlat menüsünü ve pencere yöneticisini ekler. Inter/RTC/RAMFS File Manager, 0.3.x güncelleme altyapısı, USB HID ve kalıcı depolama bu dalda yoktur.
+
 ## Mevcut uygulama
 
 Kernel, UEFI Boot Services kapandıktan ve COM1 seri tanılama açıldıktan sonra:

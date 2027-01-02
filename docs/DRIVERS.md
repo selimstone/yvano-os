@@ -1,5 +1,7 @@
 # YVANO OS — Sürücü Durumu
 
+> **Dal kapsamı (MVP 0.2.0):** Bu dal, 0.1.0 UEFI tabanı üzerine GOP framebuffer masaüstü prototipini, PS/2 polling girişini, Başlat menüsünü ve pencere yöneticisini ekler. Inter/RTC/RAMFS File Manager, 0.3.x güncelleme altyapısı, USB HID ve kalıcı depolama bu dalda yoktur.
+
 Bu belge, mevcut kodun gerçekten yaptığı işleri ve henüz bulunmayan sürücüleri ayırır.
 
 ## Mevcut durum

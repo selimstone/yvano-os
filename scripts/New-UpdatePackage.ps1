@@ -7,7 +7,24 @@ param(
     [ValidatePattern('^\d+\.\d+\.\d+$')]
     [string]$MinimumSupportedVersion = "0.3.0",
     [Parameter(Mandatory = $false)]
-    [string]$OutputDirectory = "dist"
+    [string]$OutputDirectory = "dist",
+    [Parameter(Mandatory = $false)]
+    [bool]$Critical = $false,
+    [Parameter(Mandatory = $false)]
+    [string[]]$Features = @(
+        "Windows host USB updater validates signed release provenance before writing EFI files.",
+        "USB update backups include a hash manifest and a manual verified recovery command."
+    ),
+    [Parameter(Mandatory = $false)]
+    [string[]]$Fixes = @(
+        "Update staging checks payload hashes and available USB space.",
+        "Failed file replacement attempts restore previously verified EFI backups."
+    ),
+    [Parameter(Mandatory = $false)]
+    [string[]]$SecurityNotes = @(
+        "GitHub artifact attestations and SHA-256 payload checks are required.",
+        "Secure Boot media preserves shim and MokManager and re-signs YVANO EFI images with the enrolled MOK key."
+    )
 )
 
 Set-StrictMode -Version Latest
@@ -85,6 +102,19 @@ try {
         firmware                  = "UEFI"
         boot_protocol_version     = 1
         minimum_supported_version = $MinimumSupportedVersion
+        critical                  = [bool]$Critical
+        compatibility             = [ordered]@{
+            minimum_supported_version = $MinimumSupportedVersion
+            architecture              = "x86_64"
+            firmware                  = "UEFI"
+            boot_protocol_version     = 1
+            update_target             = "UEFI removable USB"
+        }
+        changelog                 = [ordered]@{
+            features = @($Features)
+            fixes    = @($Fixes)
+            security = @($SecurityNotes)
+        }
         release_url               = $ReleaseUrl
         release_notes_url         = $ReleaseUrl
         package                   = [ordered]@{
@@ -105,7 +135,10 @@ try {
     $Json = $Manifest | ConvertTo-Json -Depth 10
     [IO.File]::WriteAllText($ManifestPath, $Json + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
     $RoundTrip = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($RoundTrip.version -ne $Version -or $RoundTrip.package.sha256 -ne $PackageHash) {
+    if ($RoundTrip.version -ne $Version -or $RoundTrip.package.sha256 -ne $PackageHash -or
+        $RoundTrip.critical -isnot [bool] -or
+        $RoundTrip.compatibility.minimum_supported_version -ne $MinimumSupportedVersion -or
+        @($RoundTrip.changelog.features).Count -eq 0) {
         throw "Oluşturulan manifest doğrulaması başarısız."
     }
 

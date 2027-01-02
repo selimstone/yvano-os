@@ -145,6 +145,12 @@ try {
         $manifest.repository -ne $Repository -or $manifest.release_tag -ne $tag -or
         $manifest.version -ne $releaseVersion -or $manifest.architecture -ne "x86_64" -or
         $manifest.firmware -ne "UEFI" -or $manifest.channel -ne "stable" -or
+        $manifest.critical -isnot [bool] -or
+        $manifest.compatibility.minimum_supported_version -ne $manifest.minimum_supported_version -or
+        $manifest.compatibility.architecture -ne "x86_64" -or
+        $manifest.compatibility.firmware -ne "UEFI" -or
+        $manifest.compatibility.boot_protocol_version -ne $manifest.boot_protocol_version -or
+        $null -eq $manifest.changelog -or
         $manifest.security.attestation_required -ne $true -or
         $manifest.security.attestation_workflow -ne $SignerWorkflow -or
         $manifest.security.secure_boot_signing -ne "target-usb-mok-private-key-required") {

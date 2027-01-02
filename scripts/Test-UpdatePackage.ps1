@@ -22,6 +22,18 @@ foreach ($path in @($PackagePath, $ManifestPath)) {
 
 $manifest = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($manifest.version -ne $Version -or $manifest.release_tag -ne $Tag) { throw "Manifest version mismatch." }
+if ($manifest.critical -isnot [bool]) { throw "Manifest critical flag must be a boolean." }
+if ($manifest.compatibility.minimum_supported_version -ne $manifest.minimum_supported_version -or
+    $manifest.compatibility.architecture -ne "x86_64" -or
+    $manifest.compatibility.firmware -ne "UEFI" -or
+    $manifest.compatibility.boot_protocol_version -ne $manifest.boot_protocol_version) {
+    throw "Manifest compatibility metadata mismatch."
+}
+foreach ($category in @("features", "fixes", "security")) {
+    if (@($manifest.changelog.$category | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+        throw "Manifest changelog category contains an invalid entry: $category"
+    }
+}
 if ($manifest.repository -ne "selimstone/yvano-os" -or $manifest.architecture -ne "x86_64" -or $manifest.firmware -ne "UEFI") {
     throw "Manifest product/repository/platform mismatch."
 }

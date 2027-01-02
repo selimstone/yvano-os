@@ -191,11 +191,7 @@ impl TcpClient {
 
         let mut event = TcpEvent::NoChange;
         if flags & TCP_ACK != 0 {
-            if !sequence_between(
-                acknowledgement,
-                self.send_unacknowledged,
-                self.send_next,
-            ) {
+            if !sequence_between(acknowledgement, self.send_unacknowledged, self.send_next) {
                 return Err(TcpError::SequenceMismatch);
             }
             if acknowledgement != self.send_unacknowledged {
@@ -219,8 +215,7 @@ impl TcpClient {
         }
 
         if flags & TCP_FIN != 0 {
-            let expected_fin_sequence =
-                sequence.wrapping_add(payload.len() as u32);
+            let expected_fin_sequence = sequence.wrapping_add(payload.len() as u32);
             if expected_fin_sequence != self.receive_next {
                 return Err(TcpError::SequenceMismatch);
             }
@@ -243,23 +238,12 @@ impl TcpClient {
         ) {
             return Err(TcpError::InvalidState);
         }
-        self.build_segment(
-            self.send_next,
-            self.receive_next,
-            TCP_ACK,
-            &[],
-            &[],
-            output,
-        )
+        self.build_segment(self.send_next, self.receive_next, TCP_ACK, &[], &[], output)
     }
 
     /// Send one payload segment. A new segment may be sent after its previous
     /// segment has been acknowledged.
-    pub fn send_payload(
-        &mut self,
-        payload: &[u8],
-        output: &mut [u8],
-    ) -> Result<usize, TcpError> {
+    pub fn send_payload(&mut self, payload: &[u8], output: &mut [u8]) -> Result<usize, TcpError> {
         if self.state != TcpState::Established
             || self.send_unacknowledged != self.send_next
             || payload.is_empty()
@@ -384,12 +368,16 @@ fn sequence_between(value: u32, start: u32, end: u32) -> bool {
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, TcpError> {
-    let value = bytes.get(offset..offset + 2).ok_or(TcpError::InvalidPacket)?;
+    let value = bytes
+        .get(offset..offset + 2)
+        .ok_or(TcpError::InvalidPacket)?;
     Ok(u16::from_be_bytes([value[0], value[1]]))
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, TcpError> {
-    let value = bytes.get(offset..offset + 4).ok_or(TcpError::InvalidPacket)?;
+    let value = bytes
+        .get(offset..offset + 4)
+        .ok_or(TcpError::InvalidPacket)?;
     Ok(u32::from_be_bytes([value[0], value[1], value[2], value[3]]))
 }
 
@@ -500,15 +488,8 @@ mod tests {
         let remote_mac = [2, 0, 0, 0, 0, 2];
         let local_ip = [10, 0, 2, 15];
         let remote_ip = [140, 82, 112, 3];
-        let mut client = TcpClient::new(
-            local_mac,
-            remote_mac,
-            local_ip,
-            remote_ip,
-            53001,
-            443,
-            1000,
-        );
+        let mut client =
+            TcpClient::new(local_mac, remote_mac, local_ip, remote_ip, 53001, 443, 1000);
         let mut output = [0u8; 1024];
         let mut receive = [0u8; 128];
         client.connect(&mut output).unwrap();
@@ -525,7 +506,9 @@ mod tests {
             &[],
             &mut output,
         );
-        client.receive(&output[..syn_ack_len], &mut receive).unwrap();
+        client
+            .receive(&output[..syn_ack_len], &mut receive)
+            .unwrap();
 
         let payload = b"HTTP/1.1 200 OK";
         let data_len = server_frame(

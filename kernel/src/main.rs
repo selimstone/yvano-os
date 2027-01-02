@@ -153,6 +153,8 @@ fn main() -> Status {
         let mut file_name_typing_reported = false;
         let mut search_click_reported = false;
         let mut empty_slot_click_reported = false;
+        let mut notification_target_reported = false;
+        let mut notification_click_reported = false;
 
         loop {
             controller.poll(&mut events);
@@ -215,6 +217,26 @@ fn main() -> Status {
             if before.cursor != after.cursor && !mouse_motion_reported {
                 serial_write(b"PS/2 mouse motion event: PASS\r\n");
                 mouse_motion_reported = true;
+            }
+            let notification_x = width.saturating_sub(46);
+            let notification_y = height.saturating_sub(54);
+            if (notification_x.saturating_sub(5)..notification_x.saturating_add(34))
+                .contains(&after.cursor.0)
+                && (notification_y.saturating_sub(5)..notification_y.saturating_add(33))
+                    .contains(&after.cursor.1)
+                && !notification_target_reported
+            {
+                serial_write(b"PS/2 notification target position: PASS\r\n");
+                notification_target_reported = true;
+            }
+            if left_click_seen
+                && (notification_x.saturating_sub(5)..notification_x.saturating_add(34))
+                    .contains(&before.cursor.0)
+                && before.cursor_on_taskbar
+                && !notification_click_reported
+            {
+                serial_write(b"PS/2 notification click event: PASS\r\n");
+                notification_click_reported = true;
             }
             if before.notification_open != after.notification_open {
                 serial_write(if after.notification_open {

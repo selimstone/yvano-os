@@ -211,6 +211,12 @@ fn main() -> Status {
         let mut transmit_buffer = [0u8; 600];
         let mut network_frame_reported = false;
         let mut dhcp_lease_reported = false;
+        let mut dhcp_lease = None;
+        let mut dns_server_mac = None;
+        let mut dns_query_sent = false;
+        let mut dns_result_reported = false;
+        const DNS_TRANSACTION_ID: u16 = 0x5941;
+        const DNS_SOURCE_PORT: u16 = 53000;
 
         loop {
             if let Some(interface) = network_device.as_mut() {
@@ -250,10 +256,97 @@ fn main() -> Status {
                                     serial_write(b"\r\nDHCP DNS: ");
                                     serial_write_ipv4(lease.dns_server);
                                     serial_write(b"\r\n");
+                                    let mut arp_frame = [0u8; 64];
+                                    match yvano_platform_core::arp::build_request(
+                                        interface.mac_address(),
+                                        lease.address,
+                                        lease.dns_server,
+                                        &mut arp_frame,
+                                    ) {
+                                        Ok(arp_len) if interface.send(&arp_frame[..arp_len]) => {
+                                            serial_write(b"DNS server ARP request: PASS\r\n");
+                                        }
+                                        _ => serial_write(b"DNS server ARP request failed.\r\n"),
+                                    }
+                                    dhcp_lease = Some(lease);
                                     dhcp_lease_reported = true;
                                 }
                             }
                             _ => {}
+                        }
+                    }
+
+                    if let (Some(lease), None) = (dhcp_lease, dns_server_mac) {
+                        if let Ok(reply) = yvano_platform_core::arp::parse_reply(
+                            &network_buffer[..length],
+                            interface.mac_address(),
+                            lease.address,
+                            lease.dns_server,
+                        ) {
+                            dns_server_mac = Some(reply.sender_mac);
+                            serial_write(b"DNS server ARP resolution: PASS\r\n");
+                            let mut dns_payload = [0u8; 512];
+                            if let Ok(dns_len) =
+                                yvano_platform_core::dns::build_a_query(
+                                    DNS_TRANSACTION_ID,
+                                    "api.github.com",
+                                    &mut dns_payload,
+                                )
+                            {
+                                match yvano_platform_core::network::build_udp_ipv4_frame(
+                                    interface.mac_address(),
+                                    reply.sender_mac,
+                                    lease.address,
+                                    lease.dns_server,
+                                    DNS_SOURCE_PORT,
+                                    53,
+                                    &dns_payload[..dns_len],
+                                    &mut transmit_buffer,
+                                ) {
+                                    Ok(frame_len) if interface.send(&transmit_buffer[..frame_len]) => {
+                                        dns_query_sent = true;
+                                        serial_write(b"DNS api.github.com query transmitted: PASS\r\n");
+                                    }
+                                    _ => serial_write(b"DNS query transmit failed.\r\n"),
+                                }
+                            }
+                        }
+                    }
+
+                    if dns_query_sent && !dns_result_reported {
+                        if let Ok(ethernet) =
+                            yvano_platform_core::network::parse_ethernet(&network_buffer[..length])
+                        {
+                            if ethernet.ether_type == 0x0800 {
+                                if let Ok(ipv4) =
+                                    yvano_platform_core::network::parse_ipv4(ethernet.payload)
+                                {
+                                    if ipv4.protocol == 17 {
+                                        if let Ok(udp) = yvano_platform_core::network::parse_udp(
+                                            ipv4.payload,
+                                            ipv4.source,
+                                            ipv4.destination,
+                                        ) {
+                                            if udp.source_port == 53
+                                                && udp.destination_port == DNS_SOURCE_PORT
+                                            {
+                                                if let Ok(answer) =
+                                                    yvano_platform_core::dns::parse_a_response(
+                                                        udp.payload,
+                                                        DNS_TRANSACTION_ID,
+                                                        "api.github.com",
+                                                    )
+                                                {
+                                                    serial_write(b"DNS api.github.com resolved: ");
+                                                    serial_write_ipv4(answer.address);
+                                                    serial_write(b"\r\n");
+                                                    dns_result_reported = true;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

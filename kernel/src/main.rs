@@ -8,6 +8,7 @@ mod ata;
 mod boot_control;
 mod cursor;
 mod desktop;
+mod dock;
 mod e1000;
 mod font;
 mod graphics;
@@ -42,6 +43,10 @@ static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.c
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
+
+    // Measure the TSC against the firmware timer for dock animation pacing.
+    let cycles_per_ms = calibrate_tsc();
+    let cursor_ready = cursor::initialize();
 
     // Build the static font cache while firmware allocation is available.
     let font_atlases_ready = font::initialize();
@@ -169,7 +174,11 @@ fn main() -> Status {
     } else {
         b"DejaVu Sans Mono atlas: UNAVAILABLE\r\n"
     });
-    serial_write(b"YVANO original cursor set: READY\r\n");
+    serial_write(if cursor_ready {
+        b"YVANO cursor set: READY\r\n"
+    } else {
+        b"YVANO cursor set: UNAVAILABLE\r\n"
+    });
     serial_write(b"Installing GDT and fail-safe IDT...\r\n");
     unsafe { interrupts::initialize() };
     serial_write(b"GDT/IDT initialization: PASS (IRQs remain disabled)\r\n");
@@ -277,6 +286,7 @@ fn main() -> Status {
         let mut rtc_invisible_tick_reported = false;
         let mut dock_hover_redraw_reported = false;
         let mut taskbar_switches = 0u8;
+        let mut last_frame = tsc();
         let mut network_buffer = [0u8; 2048];
         let mut transmit_buffer = [0u8; 600];
         let mut network_frame_reported = false;
@@ -522,6 +532,15 @@ fn main() -> Status {
                     }
                 });
                 desktop.report_power_failure(action);
+            }
+
+            // Advance the dock at most every 16 ms; idle costs one comparison.
+            let now = tsc();
+            if !desktop.dock_animating() {
+                last_frame = now;
+            } else if now.wrapping_sub(last_frame) >= cycles_per_ms * 16 {
+                desktop.dock_tick(now.wrapping_sub(last_frame) / cycles_per_ms);
+                last_frame = now;
             }
 
             let after = desktop.snapshot();
@@ -838,4 +857,16 @@ unsafe fn port_read(port: u16) -> u8 {
         );
     }
     value
+}
+
+fn tsc() -> u64 {
+    // SAFETY: RDTSC is available on every x86-64 processor and has no effects.
+    unsafe { core::arch::x86_64::_rdtsc() }
+}
+
+/// Must run before ExitBootServices because it uses the firmware stall timer.
+fn calibrate_tsc() -> u64 {
+    let start = tsc();
+    uefi::boot::stall(core::time::Duration::from_millis(10));
+    (tsc().wrapping_sub(start) / 10).max(1)
 }

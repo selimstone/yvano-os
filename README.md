@@ -1,5 +1,7 @@
 # YVANO OS
 
+![YVANO OS - Custom Dock and Application Icons](icons.png)
+
 <p align="center">
   <strong>Rust ile sıfırdan geliştirilen, x86-64 UEFI tabanlı deneysel masaüstü işletim sistemi.</strong>
 </p>
@@ -49,9 +51,9 @@ MVP 0.3.5'in odağı masaüstü etkileşimlerinin daha kararlı çizilmesi, YVAN
 
 | Alan | MVP 0.3.5 kapsamı |
 |---|---|
-| İmleç çizimi | Harici cursor dosyaları yerine Rust kaynak kodunda tanımlanan özgün YVANO imleç geometrileri |
+| İmleç çizimi | `kernel/assets/cursors/w11-light` içindeki W11 Cursor Light Free `.cur` varlıkları (Jepri Creations, atıf dosyasına bakın) |
 | Yeniden çizim | Eski ve yeni imleç konumları ile değişen UI bölgelerini damage-region sistemi üzerinden yenileme |
-| Katman sırası | Hasarlı bölgeleri arka plandan üst UI katmanlarına doğru yeniden oluşturup imleci en son çizme |
+| Katman sırası | Sahne arka tamponda hazırlanır, imleç en üste eklenip tek kopyada ekrana aktarılır |
 | Dock ve Başlat menüsü | Pointer hareketinde gereksiz geniş alan yenilemelerini azaltan hedef odaklı invalidation yolları |
 | Duvar kâğıdı | Dört yerleşik tema ve seçim bilgisini UEFI NVRAM değişkeninde saklama |
 | Yeniden başlatma | UEFI COLD ResetSystem isteği geri dönerse x86 chipset reset ve 8042 reset darbesini yedek yol olarak deneme |
@@ -69,7 +71,7 @@ Bu değişiklikler, masaüstü çiziminin ve etkileşimlerin kapsamını genişl
 | Masaüstü | Koyu tema, katmanlı duvar kâğıdı, merkez dock ve Başlat menüsü |
 | Pencere yöneticisi | Odaklama, z-sırası, taşıma, boyutlandırma, küçültme, büyütme/geri yükleme ve kapatma |
 | Girdi | i8042 / PS/2 polling üzerinden klavye ve fare |
-| İmleç | Kaynak kodda tanımlanmış YVANO imleç şekilleri ve damage-aware yeniden çizim |
+| İmleç | Önceki `.cur` imleç seti; arka tampon üzerinden titremesiz çizim |
 | Kişiselleştirme | Dört duvar kâğıdı seçeneği; seçim UEFI NVRAM'de saklanır |
 | Yerleşik uygulamalar | Dosya Yöneticisi, Terminal, Sistem Bilgisi ve Ayarlar |
 | Dosya sistemi | Sınırlı ve geçici RAMFS |
@@ -328,7 +330,7 @@ Bu tablo geliştirme dallarındaki önemli kilometre taşlarını özetler. MVP 
 
 Hata bildirirken mümkünse şu bilgileri ekleyin: kullanılan QEMU/OVMF sürümü veya fiziksel cihaz modeli, framebuffer çözünürlüğü, seri port çıktısı ve hatayı yeniden oluşturma adımları. QEMU'da doğrulanan bir davranışı fiziksel donanımda doğrulanmış gibi raporlamayın.
 
-Kod [MIT Lisansı](LICENSE) altında sunulur. Üçüncü taraf font varlıklarının lisans ve atıf koşulları ilgili asset klasöründe bulunur. YVANO imleç şekilleri proje kaynak kodunda tanımlanmıştır.
+Kod [MIT Lisansı](LICENSE) altında sunulur. Üçüncü taraf font ve imleç varlıkları MIT kapsamında değildir; koşulları ilgili asset klasöründedir (imleçler: `kernel/assets/cursors/w11-light/ATTRIBUTION.txt`). YVANO ikonları projeye özgüdür (`scripts/generate-icons.py`).
 
 ---
 

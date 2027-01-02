@@ -256,7 +256,7 @@ pub fn parse_gpt_header(sector: &[u8], device_blocks: u64) -> Result<GptHeader, 
     }
     if header.entry_size < GPT_ENTRY_MIN_SIZE
         || header.entry_size > DEFAULT_SECTOR_SIZE as u32
-        || header.entry_size % 8 != 0
+        || !header.entry_size.is_multiple_of(8)
     {
         return Err(StorageError::UnsupportedGptEntrySize);
     }

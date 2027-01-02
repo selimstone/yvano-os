@@ -264,7 +264,7 @@ jobs:
           grep -F "DNS api.github.com resolved:" build/qemu-serial.log
           grep -F "Inter font atlas: READY" build/qemu-serial.log
           grep -F "DejaVu Sans Mono atlas: READY" build/qemu-serial.log
-          grep -F "YVANO original cursor set: READY" build/qemu-serial.log
+          grep -F "YVANO cursor set: READY" build/qemu-serial.log
           grep -F "RTC time source: READY" build/qemu-serial.log
 
       - name: Boot YVANO in QEMU with 1024 MB RAM

@@ -278,12 +278,12 @@ fn parse_options(options: &[u8]) -> Result<ParsedOptions, DhcpError> {
                 address.copy_from_slice(value);
                 parsed.subnet_mask = Some(address);
             }
-            3 if length >= 4 && length % 4 == 0 => {
+            3 if length >= 4 && length.is_multiple_of(4) => {
                 let mut address = [0u8; 4];
                 address.copy_from_slice(&value[..4]);
                 parsed.router = Some(address);
             }
-            6 if length >= 4 && length % 4 == 0 => {
+            6 if length >= 4 && length.is_multiple_of(4) => {
                 let mut address = [0u8; 4];
                 address.copy_from_slice(&value[..4]);
                 parsed.dns_server = Some(address);

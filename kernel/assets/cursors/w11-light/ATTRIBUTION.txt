@@ -1,0 +1,25 @@
+W11 Cursor Light Free by Jepri Creations
+
+Author and original source:
+https://www.deviantart.com/jepricreations/art/Windows-11-Cursors-Concept-886489356
+Official product page:
+https://jepricreations.com/products/w11-cursor-concept-free
+
+The included .cur files are unmodified assets from the light cursor set. The
+author's included "How to install & Important info.txt" permits use on
+compatible devices, personal modification, and free sharing/distribution
+provided the author is clearly credited and linked to the DeviantArt page.
+Paid distribution, claiming the work as one's own, renaming the pack as one's
+own, and monetized URL shorteners are prohibited. This project does not sell
+or claim authorship of the cursor artwork.
+
+YVANO OS decodes the original 32x32 CUR pixels and hotspots into a fixed
+kernel cache before UEFI Boot Services are released. Animated ANI variants
+from the pack are not included: the current desktop has no timed cursor
+animation state.
+
+Included asset SHA-256:
+arrow.cur     990e755766b62c328bb109b5bcc60f2b7d36d5938f36557cc8c52eb2c0d04ddd
+hand.cur      31b6c509dd4e0ebf590b9419434efa28275edc61fbabc7701611872279277dc6
+ibeam.cur     ee1a28b7c3af8006dff6a4235445a8bad4dd5e862e2cad24315f7570486a1c96
+sizenwse.cur  1a171564470e583591365d1b152f71cd3432f33120cb02ce35c043f1ae87fa12

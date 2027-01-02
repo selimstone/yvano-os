@@ -5,6 +5,13 @@
 
 use crate::font;
 
+const BACKBUFFER_MAX_WIDTH: usize = 1920;
+const BACKBUFFER_MAX_HEIGHT: usize = 1200;
+const DIRTY_RECT_CAPACITY: usize = 32;
+
+static mut BACKBUFFER: [u32; BACKBUFFER_MAX_WIDTH * BACKBUFFER_MAX_HEIGHT] =
+    [0; BACKBUFFER_MAX_WIDTH * BACKBUFFER_MAX_HEIGHT];
+
 #[derive(Clone, Copy)]
 pub(super) enum PixelOrder {
     Rgb,
@@ -20,13 +27,21 @@ struct ClipRect {
 }
 
 pub(super) struct Framebuffer {
+    // Drawing surface. This points to the software backbuffer when enabled.
     base: *mut u8,
     size: usize,
+    stride: usize,
+    // Firmware-provided GOP surface used only by present_dirty().
+    display_base: *mut u8,
+    display_size: usize,
+    display_stride: usize,
     width: usize,
     height: usize,
-    stride: usize,
     order: PixelOrder,
     clip: Option<ClipRect>,
+    shadow_enabled: bool,
+    full_dirty: bool,
+    dirty: [Option<ClipRect>; DIRTY_RECT_CAPACITY],
 }
 
 impl Framebuffer {
@@ -54,11 +69,17 @@ impl Framebuffer {
         Some(Self {
             base,
             size,
+            stride,
+            display_base: base,
+            display_size: size,
+            display_stride: stride,
             width,
             height,
-            stride,
             order,
             clip: None,
+            shadow_enabled: false,
+            full_dirty: false,
+            dirty: [None; DIRTY_RECT_CAPACITY],
         })
     }
 
@@ -66,16 +87,171 @@ impl Framebuffer {
         (self.width, self.height)
     }
 
+    /// Switch drawing to a bounded RAM backbuffer and retain GOP as the
+    /// presentation target. Unsupported display modes safely keep direct GOP
+    /// rendering rather than attempting an out-of-bounds allocation.
+    pub(super) fn enable_backbuffer(&mut self) -> bool {
+        if self.width > BACKBUFFER_MAX_WIDTH || self.height > BACKBUFFER_MAX_HEIGHT {
+            return false;
+        }
+
+        let Some(byte_len) = self
+            .width
+            .checked_mul(self.height)
+            .and_then(|pixels| pixels.checked_mul(core::mem::size_of::<u32>()))
+        else {
+            return false;
+        };
+
+        // SAFETY: One Framebuffer owns this static memory in the single-threaded
+        // kernel. Interrupts and concurrent drawing are not enabled.
+        let backbuffer = core::ptr::addr_of_mut!(BACKBUFFER).cast::<u8>();
+        if backbuffer.is_null() {
+            return false;
+        }
+
+        self.base = backbuffer;
+        self.size = byte_len;
+        self.stride = self.width;
+        self.shadow_enabled = true;
+        self.full_dirty = true;
+        self.dirty = [None; DIRTY_RECT_CAPACITY];
+        true
+    }
+
+    /// Present accumulated dirty regions from RAM to the GOP framebuffer.
+    /// This batches scene composition before touching visible scanout memory;
+    /// it is software buffering, not hardware vsync or GPU composition.
+    pub(super) fn present_dirty(&mut self) {
+        if !self.shadow_enabled {
+            return;
+        }
+
+        let full_dirty = self.full_dirty;
+        let dirty = self.dirty;
+        self.full_dirty = false;
+        self.dirty = [None; DIRTY_RECT_CAPACITY];
+
+        if full_dirty {
+            self.present_rect(ClipRect {
+                left: 0,
+                top: 0,
+                right: self.width,
+                bottom: self.height,
+            });
+            return;
+        }
+
+        for rect in dirty.into_iter().flatten() {
+            self.present_rect(rect);
+        }
+    }
+
+    fn record_dirty(&mut self, mut rect: ClipRect) {
+        if !self.shadow_enabled || self.full_dirty || rect.left >= rect.right || rect.top >= rect.bottom {
+            return;
+        }
+
+        let mut index = 0;
+        while index < self.dirty.len() {
+            if let Some(existing) = self.dirty[index] {
+                let touches = rect.left <= existing.right
+                    && existing.left <= rect.right
+                    && rect.top <= existing.bottom
+                    && existing.top <= rect.bottom;
+                if touches {
+                    rect = ClipRect {
+                        left: rect.left.min(existing.left),
+                        top: rect.top.min(existing.top),
+                        right: rect.right.max(existing.right),
+                        bottom: rect.bottom.max(existing.bottom),
+                    };
+                    self.dirty[index] = None;
+                    index = 0;
+                    continue;
+                }
+            }
+            index += 1;
+        }
+
+        if let Some(slot) = self.dirty.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(rect);
+        } else {
+            // Never silently drop damaged pixels if the small queue fills.
+            self.full_dirty = true;
+            self.dirty = [None; DIRTY_RECT_CAPACITY];
+        }
+    }
+
+    fn present_rect(&self, rect: ClipRect) {
+        let left = rect.left.min(self.width);
+        let top = rect.top.min(self.height);
+        let right = rect.right.min(self.width);
+        let bottom = rect.bottom.min(self.height);
+        if left >= right || top >= bottom {
+            return;
+        }
+
+        let Some(source_row_bytes) = self.stride.checked_mul(4) else {
+            return;
+        };
+        let Some(display_row_bytes) = self.display_stride.checked_mul(4) else {
+            return;
+        };
+
+        for y in top..bottom {
+            let Some(source_start) = y
+                .checked_mul(source_row_bytes)
+                .and_then(|offset| offset.checked_add(left.saturating_mul(4)))
+            else {
+                continue;
+            };
+            let Some(display_start) = y
+                .checked_mul(display_row_bytes)
+                .and_then(|offset| offset.checked_add(left.saturating_mul(4)))
+            else {
+                continue;
+            };
+            let Some(row_bytes) = (right - left).checked_mul(4) else {
+                continue;
+            };
+            if source_start.saturating_add(row_bytes) > self.size
+                || display_start.saturating_add(row_bytes) > self.display_size
+            {
+                continue;
+            }
+
+            for column in 0..(right - left) {
+                // SAFETY: Both row ranges were checked against their backing
+                // sizes. The source is normal RAM; the destination is GOP MMIO.
+                let pixel = unsafe {
+                    self.base
+                        .add(source_start + column * 4)
+                        .cast::<u32>()
+                        .read()
+                };
+                unsafe {
+                    self.display_base
+                        .add(display_start + column * 4)
+                        .cast::<u32>()
+                        .write_volatile(pixel);
+                }
+            }
+        }
+    }
+
     /// Restrict subsequent drawing to a screen-space rectangle.
     pub(super) fn set_clip(&mut self, x: usize, y: usize, width: usize, height: usize) {
         let left = x.min(self.width);
         let top = y.min(self.height);
-        self.clip = Some(ClipRect {
+        let clip = ClipRect {
             left,
             top,
             right: x.saturating_add(width).min(self.width),
             bottom: y.saturating_add(height).min(self.height),
-        });
+        };
+        self.clip = Some(clip);
+        self.record_dirty(clip);
     }
 
     pub(super) fn clear_clip(&mut self) {

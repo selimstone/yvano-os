@@ -13,8 +13,8 @@ const MAX_WINDOWS: usize = 4;
 const WINDOW_HEADER: usize = 42;
 const MIN_WINDOW_WIDTH: usize = 240;
 const MIN_WINDOW_HEIGHT: usize = 170;
-const CURSOR_WIDTH: usize = 18;
-const CURSOR_HEIGHT: usize = 24;
+const CURSOR_WIDTH: usize = 20;
+const CURSOR_HEIGHT: usize = 26;
 
 fn two_digits(value: u8) -> [u8; 2] {
     [b'0' + (value / 10), b'0' + (value % 10)]
@@ -1188,25 +1188,134 @@ impl Desktop {
         framebuffer.fill_rect(tray_divider_x, bar_y + 15, 1, 44, 0x46556a);
 
         let wifi_x = self.width.saturating_sub(270);
-        // Wi-Fi is not implemented yet; keep the tray honest instead of
-        // rendering an apparently active signal indicator.
-        let unavailable_network = 0x69788d;
-        framebuffer.fill_rect(wifi_x + 4, control_y + 16, 16, 3, unavailable_network);
-        framebuffer.fill_rect(wifi_x + 7, control_y + 22, 10, 3, unavailable_network);
-        framebuffer.fill_rect(wifi_x + 10, control_y + 28, 4, 3, unavailable_network);
-        framebuffer.fill_rect(wifi_x + 11, control_y + 35, 3, 3, unavailable_network);
+        // Wi-Fi hardware is not implemented yet. The muted, smoothly drawn
+        // signal mark and explicit status keep the tray truthful.
+        let unavailable_network = 0x8c9bb0;
+        framebuffer.draw_line(
+            (wifi_x + 4) as f32,
+            (control_y + 18) as f32,
+            (wifi_x + 14) as f32,
+            (control_y + 10) as f32,
+            2.0,
+            unavailable_network,
+        );
+        framebuffer.draw_line(
+            (wifi_x + 14) as f32,
+            (control_y + 10) as f32,
+            (wifi_x + 24) as f32,
+            (control_y + 18) as f32,
+            2.0,
+            unavailable_network,
+        );
+        framebuffer.draw_line(
+            (wifi_x + 8) as f32,
+            (control_y + 23) as f32,
+            (wifi_x + 14) as f32,
+            (control_y + 18) as f32,
+            2.0,
+            unavailable_network,
+        );
+        framebuffer.draw_line(
+            (wifi_x + 14) as f32,
+            (control_y + 18) as f32,
+            (wifi_x + 20) as f32,
+            (control_y + 23) as f32,
+            2.0,
+            unavailable_network,
+        );
+        framebuffer.fill_rounded_rect(
+            wifi_x + 12,
+            control_y + 27,
+            4,
+            4,
+            2,
+            unavailable_network,
+        );
         framebuffer.draw_text(wifi_x + 3, control_y + 39, "YOK", 0xd6ad80, 1);
 
         let volume_x = self.width.saturating_sub(232);
-        framebuffer.fill_rect(volume_x + 4, control_y + 20, 5, 12, 0xb8c7dc);
-        framebuffer.fill_rect(volume_x + 9, control_y + 16, 6, 20, 0xb8c7dc);
-        framebuffer.fill_rect(volume_x + 17, control_y + 20, 3, 12, 0x8fa4c2);
+        framebuffer.fill_rounded_rect(
+            volume_x + 3,
+            control_y + 21,
+            7,
+            11,
+            2,
+            0xb8c7dc,
+        );
+        framebuffer.draw_line(
+            (volume_x + 9) as f32,
+            (control_y + 21) as f32,
+            (volume_x + 17) as f32,
+            (control_y + 15) as f32,
+            2.2,
+            0xb8c7dc,
+        );
+        framebuffer.draw_line(
+            (volume_x + 17) as f32,
+            (control_y + 15) as f32,
+            (volume_x + 17) as f32,
+            (control_y + 37) as f32,
+            2.2,
+            0xb8c7dc,
+        );
+        framebuffer.draw_line(
+            (volume_x + 17) as f32,
+            (control_y + 37) as f32,
+            (volume_x + 9) as f32,
+            (control_y + 31) as f32,
+            2.2,
+            0xb8c7dc,
+        );
+        framebuffer.draw_line(
+            (volume_x + 21) as f32,
+            (control_y + 21) as f32,
+            (volume_x + 25) as f32,
+            (control_y + 26) as f32,
+            1.7,
+            0x8fa4c2,
+        );
+        framebuffer.draw_line(
+            (volume_x + 25) as f32,
+            (control_y + 26) as f32,
+            (volume_x + 21) as f32,
+            (control_y + 31) as f32,
+            1.7,
+            0x8fa4c2,
+        );
 
         let battery_x = self.width.saturating_sub(194);
-        framebuffer.fill_rect(battery_x + 3, control_y + 18, 23, 16, 0xb8c7dc);
-        framebuffer.fill_rect(battery_x + 5, control_y + 20, 19, 12, 0x26364a);
-        framebuffer.fill_rect(battery_x + 24, control_y + 22, 3, 8, 0xb8c7dc);
-        framebuffer.fill_rect(battery_x + 7, control_y + 22, 12, 8, 0x85bd9b);
+        framebuffer.fill_rounded_rect(
+            battery_x + 3,
+            control_y + 18,
+            23,
+            16,
+            4,
+            0xb8c7dc,
+        );
+        framebuffer.fill_rounded_rect(
+            battery_x + 5,
+            control_y + 20,
+            19,
+            12,
+            2,
+            0x26364a,
+        );
+        framebuffer.fill_rounded_rect(
+            battery_x + 24,
+            control_y + 22,
+            3,
+            8,
+            2,
+            0xb8c7dc,
+        );
+        framebuffer.fill_rounded_rect(
+            battery_x + 7,
+            control_y + 22,
+            12,
+            8,
+            2,
+            0x85bd9b,
+        );
 
         if let Some(time) = self.clock {
             let hour = two_digits(time.hour);
@@ -1240,20 +1349,59 @@ impl Desktop {
             && self.cursor_y >= bell_y.saturating_sub(5)
             && self.cursor_y < bell_y + 38;
         if bell_hover || self.notification_open {
-            framebuffer.fill_rect(
+            framebuffer.fill_rounded_rect(
                 bell_x.saturating_sub(5),
                 bell_y.saturating_sub(5),
                 38,
                 38,
+                12,
                 0x34465f,
             );
         }
-        framebuffer.fill_rect(bell_x + 10, bell_y + 5, 10, 3, 0xbecbe0);
-        framebuffer.fill_rect(bell_x + 7, bell_y + 8, 16, 15, 0xbecbe0);
-        framebuffer.fill_rect(bell_x + 10, bell_y + 23, 10, 3, 0xbecbe0);
-        framebuffer.fill_rect(bell_x + 12, bell_y + 27, 6, 3, 0xbecbe0);
+        let bell_color = 0xbecbe0;
+        framebuffer.draw_line(
+            (bell_x + 7) as f32,
+            (bell_y + 23) as f32,
+            (bell_x + 10) as f32,
+            (bell_y + 13) as f32,
+            2.2,
+            bell_color,
+        );
+        framebuffer.draw_line(
+            (bell_x + 10) as f32,
+            (bell_y + 13) as f32,
+            (bell_x + 15) as f32,
+            (bell_y + 9) as f32,
+            2.2,
+            bell_color,
+        );
+        framebuffer.draw_line(
+            (bell_x + 15) as f32,
+            (bell_y + 9) as f32,
+            (bell_x + 20) as f32,
+            (bell_y + 13) as f32,
+            2.2,
+            bell_color,
+        );
+        framebuffer.draw_line(
+            (bell_x + 20) as f32,
+            (bell_y + 13) as f32,
+            (bell_x + 23) as f32,
+            (bell_y + 23) as f32,
+            2.2,
+            bell_color,
+        );
+        framebuffer.draw_line(
+            (bell_x + 7) as f32,
+            (bell_y + 23) as f32,
+            (bell_x + 23) as f32,
+            (bell_y + 23) as f32,
+            2.2,
+            bell_color,
+        );
+        framebuffer.fill_rounded_rect(bell_x + 11, bell_y + 25, 8, 4, 2, bell_color);
         if self.notifications.unread_count() > 0 {
-            framebuffer.fill_rect(bell_x + 23, bell_y + 3, 7, 7, 0xd95d68);
+            framebuffer.fill_rounded_rect(bell_x + 23, bell_y + 3, 7, 7, 4, 0xd95d68);
         }
     }
 
@@ -1265,9 +1413,16 @@ impl Desktop {
             .height
             .saturating_sub(TASKBAR_HEIGHT + panel_height + 12);
 
-        framebuffer.fill_rect(x + 6, y + 7, panel_width, panel_height, 0x070a10);
-        framebuffer.fill_rect(x, y, panel_width, panel_height, 0x202a38);
-        framebuffer.fill_rect(x, y, panel_width, 2, 0x6687bd);
+        framebuffer.fill_rounded_rect(
+            x + 6,
+            y + 7,
+            panel_width,
+            panel_height,
+            16,
+            0x070a10,
+        );
+        framebuffer.fill_rounded_rect(x, y, panel_width, panel_height, 16, 0x202a38);
+        framebuffer.fill_rounded_rect(x + 1, y + 1, panel_width - 2, 3, 2, 0x6687bd);
         framebuffer.draw_text(x + 18, y + 14, "BILDIRIMLER", 0xf0f4fa, 2);
         framebuffer.draw_text(
             x + panel_width.saturating_sub(82),
@@ -1393,15 +1548,22 @@ impl Desktop {
 
     fn draw_start_menu(&self, framebuffer: &mut Framebuffer) {
         let (menu_x, menu_y, menu_width, menu_height) = self.start_menu_geometry();
-        framebuffer.fill_rect(menu_x + 6, menu_y + 7, menu_width, menu_height, 0x070a10);
-        framebuffer.fill_rect(menu_x, menu_y, menu_width, menu_height, 0x202a38);
-        framebuffer.fill_rect(menu_x, menu_y, menu_width, 2, 0x6687bd);
-        framebuffer.fill_rect(
+        framebuffer.fill_rounded_rect(
+            menu_x + 6,
+            menu_y + 7,
+            menu_width,
+            menu_height,
+            16,
+            0x070a10,
+        );
+        framebuffer.fill_rounded_rect(menu_x, menu_y, menu_width, menu_height, 16, 0x202a38);
+        framebuffer.fill_rounded_rect(
             menu_x + 1,
-            menu_y + 2,
+            menu_y + 1,
             menu_width - 2,
-            menu_height - 3,
-            0x202a38,
+            3,
+            2,
+            0x6687bd,
         );
         framebuffer.draw_text(menu_x + 20, menu_y + 14, "YVANO OS", 0xf4f7fc, 2);
         framebuffer.draw_text(menu_x + 20, menu_y + 42, "UYGULAMALAR", 0x9fb5d7, 1);
@@ -1425,9 +1587,9 @@ impl Desktop {
         } else {
             132
         };
-        framebuffer.fill_rect(x + 4, y + 5, 204, height, 0x070a10);
-        framebuffer.fill_rect(x, y, 204, height, 0x202a38);
-        framebuffer.fill_rect(x, y, 204, 2, 0x6687bd);
+        framebuffer.fill_rounded_rect(x + 4, y + 5, 204, height, 12, 0x070a10);
+        framebuffer.fill_rounded_rect(x, y, 204, height, 12, 0x202a38);
+        framebuffer.fill_rounded_rect(x + 1, y + 1, 202, 3, 2, 0x6687bd);
         let heading = match self.context_menu_kind {
             1 => "ALT PANEL",
             2 => "PENCERE",
@@ -1478,10 +1640,11 @@ impl Desktop {
         let y = window.y;
         let w = window.width;
         let h = window.height;
-        framebuffer.fill_rect(x + 7, y + 8, w, h, 0x050911);
-        framebuffer.fill_rect(x, y, w, h, 0x1b2737);
-        framebuffer.fill_rect(x, y, w, WINDOW_HEADER, 0x253449);
-        framebuffer.fill_rect(x, y, w, 2, 0x6687bd);
+        framebuffer.fill_rounded_rect(x + 7, y + 8, w, h, 14, 0x050911);
+        framebuffer.fill_rounded_rect(x, y, w, h, 14, 0x1b2737);
+        framebuffer.fill_rounded_rect(x, y, w, WINDOW_HEADER + 6, 14, 0x253449);
+        framebuffer.fill_rect(x + 14, y + 30, w.saturating_sub(28), 12, 0x253449);
+        framebuffer.fill_rect(x + 14, y + 1, w.saturating_sub(28), 1, 0x6687bd);
         framebuffer.draw_text(x + 18, y + 16, window_title(window.app), 0xf0f4fa, 2);
 
         let minimize_x = x + w.saturating_sub(102);
@@ -1588,13 +1751,18 @@ impl Desktop {
             }
         }
 
-        framebuffer.fill_rect(
-            x + w.saturating_sub(18),
-            y + h.saturating_sub(18),
-            12,
-            12,
-            0x7595f5,
-        );
+        let grip_x = x + w.saturating_sub(18);
+        let grip_y = y + h.saturating_sub(18);
+        for offset in [4.0_f32, 8.0, 12.0] {
+            framebuffer.draw_line(
+                (grip_x + offset) as f32,
+                (grip_y + 12) as f32,
+                (grip_x + 12) as f32,
+                (grip_y + offset) as f32,
+                1.4,
+                0x7595f5,
+            );
+        }
     }
 
     fn draw_cursor(&self, framebuffer: &mut Framebuffer) {

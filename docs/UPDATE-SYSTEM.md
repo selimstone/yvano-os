@@ -65,3 +65,15 @@ Manifest, Settings entegrasyonu için makine tarafından okunabilir sürüm bilg
 - `changelog.features`, `changelog.fixes`, `changelog.security`: ayrı kategorilerde sürüm notları.
 
 Bu alanlar kullanıcı arayüzünde gösterilebilir; ancak `critical` alanı imza/attestation doğrulamasını veya açık işlem onayını atlatmaz.
+
+
+## CI doğrulama kapsamı
+
+Windows Update Tooling workflow'u:
+- UEFI bootloader ve kernel derlemesini yapar.
+- PowerShell script'lerinin sözdizimini doğrular.
+- 0.3.2 ZIP paketini üretip manifest, dosya boyutları ve SHA-256 değerlerini karşılaştırır.
+- Sanal FAT32 USB üzerinde güncelleme, ikinci dosya yazımı sırasında zorlanmış hata ve otomatik geri dönüş, yedek bozulma kontrolü, eski sürüme manuel geri yükleme, güvenlik kopyasından tekrar ileri sürüme dönme ve `YVANO.VERSION` bulunmayan eski medya senaryosunu test eder.
+
+Sanal USB testi, gerçek bir USB kontrolcüsü veya firmware üzerinde çalışmaz. GitHub CLI ve attestation doğrulama komutları testte taklit edilir; bu CI adımı gerçek bir GitHub Release'in imzasını doğruladığı anlamına gelmez. Fiziksel USB ve gerçek Release attestation testleri ayrıca yapılmalıdır.
+

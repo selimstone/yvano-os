@@ -70,11 +70,12 @@ Bir kilometre taşı ancak çıkış kriteri test edilip belgelendiğinde tamaml
 - [x] Windows host-side FAT32 YVANO USB güncelleyicisi
 - [x] Secure Boot USB'sinde shim/MokManager koruması ve yerel MOK ile EFI yeniden imzalama
 - [x] Paket/manifest/payload hash doğrulama test aracı ve CI workflow'u
-- [ ] GitHub Actions üzerinde update-tooling workflow'unun başarılı çalışması
+- [x] Sanal FAT32 USB üzerinde otomatik güncelleme, kısmi yazma hatasında otomatik geri dönüş, bozuk yedek reddi ve iki yönlü manuel geri yükleme testi
+- [x] GitHub Actions üzerinde update-tooling workflow'unun başarılı çalışması (Windows UEFI build + paket/manifest/hash + PowerShell + sanal USB testi)
 - [ ] Ayrı USB'de standart UEFI güncelleme ve geri yükleme testi
 - [ ] Ayrı USB'de Secure Boot güncelleme ve fiziksel boot testi
 - [ ] Kernel ağ, USB Mass Storage, block-device ve kalıcı FAT32 desteği
 - [ ] Kernel içi güncelleme servisi ve Ayarlar UI'sı
 - [ ] Boot-success doğrulamalı A/B veya atomik rollback
 
-M8'in tamamlanan maddeleri Windows host üzerinden paketleme ve USB medyası güncelleme kapsamındadır. Kernel içi otomatik güncelleme veya fiziksel USB doğrulaması tamamlandı anlamına gelmez.
+M8'in tamamlanan maddeleri Windows host üzerinden paketleme ve USB medyası güncelleme kapsamındadır. Sanal USB CI testi gerçek disk donanımını, firmware uyumluluğunu veya fiziksel Secure Boot açılışını doğrulamaz. CI testinde GitHub Release/attestation çağrıları taklit edilir; gerçek Release attestation doğrulaması ancak imzalı bir Release yayımlandığında ayrıca sınanabilir. Kernel içi otomatik güncelleme veya fiziksel USB doğrulaması tamamlandı anlamına gelmez.

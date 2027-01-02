@@ -1,8 +1,8 @@
 //! Fixed-capacity RAM filesystem used by the early File Manager.
 //!
-//! The filesystem is intentionally volatile until a block-device driver and
-//! persistent filesystem backend are available. It supports directories,
-//! UTF-8 names, bounded file contents, listing and common CRUD operations.
+//! The filesystem operates in RAM and can be snapshotted to the dedicated
+//! YVANO DATA record store. Without that volume, changes remain volatile.
+//! It supports directories, UTF-8 names, bounded file contents and CRUD.
 
 const MAX_ENTRIES: usize = 48;
 const NAME_CAPACITY: usize = 32;
@@ -78,23 +78,49 @@ impl RamFs {
     pub(super) fn serialize(&self, output: &mut [u8]) -> Option<usize> {
         const MAGIC: &[u8; 8] = b"YVFS0001";
         let mut cursor = 0usize;
+
         fn put(output: &mut [u8], cursor: &mut usize, bytes: &[u8]) -> Option<()> {
             let end = cursor.checked_add(bytes.len())?;
             output.get_mut(*cursor..end)?.copy_from_slice(bytes);
             *cursor = end;
             Some(())
         }
+
         put(output, &mut cursor, MAGIC)?;
-        put(output, &mut cursor, &[self.next_folder_number, self.next_copy_number])?;
-        put(output, &mut cursor, &(MAX_ENTRIES as u8).to_le_bytes())?;
+        put(
+            output,
+            &mut cursor,
+            &[self.next_folder_number, self.next_copy_number],
+        )?;
+        let entry_count = self.entries.iter().filter(|entry| entry.used).count() as u8;
+        put(output, &mut cursor, &[entry_count])?;
+
         for (index, entry) in self.entries.iter().enumerate() {
-            if !entry.used { continue; }
-            put(output, &mut cursor, &[index as u8, entry.parent, entry.trashed_parent,
-                if entry.kind == EntryKind::Directory { 0 } else { 1 },
-                entry.name_len])?;
+            if !entry.used {
+                continue;
+            }
+            put(
+                output,
+                &mut cursor,
+                &[
+                    index as u8,
+                    entry.parent,
+                    entry.trashed_parent,
+                    if entry.kind == EntryKind::Directory { 0 } else { 1 },
+                    entry.name_len,
+                ],
+            )?;
             put(output, &mut cursor, &entry.content_len.to_le_bytes())?;
-            put(output, &mut cursor, &entry.name[..usize::from(entry.name_len)])?;
-            put(output, &mut cursor, &entry.content[..usize::from(entry.content_len)])?;
+            put(
+                output,
+                &mut cursor,
+                &entry.name[..usize::from(entry.name_len)],
+            )?;
+            put(
+                output,
+                &mut cursor,
+                &entry.content[..usize::from(entry.content_len)],
+            )?;
         }
         Some(cursor)
     }
@@ -105,6 +131,7 @@ impl RamFs {
         if input.len() < 11 || &input[..8] != MAGIC || input[10] as usize > MAX_ENTRIES {
             return false;
         }
+
         let mut cursor = 8usize;
         let next_folder_number = input[cursor];
         let next_copy_number = input[cursor + 1];
@@ -112,8 +139,11 @@ impl RamFs {
         let count = input[cursor] as usize;
         cursor += 1;
         let mut restored = [Entry::EMPTY; MAX_ENTRIES];
+
         for _ in 0..count {
-            let Some(header) = input.get(cursor..cursor + 7) else { return false; };
+            let Some(header) = input.get(cursor..cursor + 7) else {
+                return false;
+            };
             cursor += 7;
             let index = header[0] as usize;
             let parent = header[1];
@@ -125,19 +155,35 @@ impl RamFs {
             };
             let name_len = header[4] as usize;
             let content_len = u16::from_le_bytes([header[5], header[6]]) as usize;
-            if index >= MAX_ENTRIES || restored[index].used
-                || name_len == 0 || name_len > NAME_CAPACITY
+
+            if index >= MAX_ENTRIES
+                || restored[index].used
+                || name_len == 0
+                || name_len > NAME_CAPACITY
                 || content_len > CONTENT_CAPACITY
                 || (kind == EntryKind::Directory && content_len != 0)
-            { return false; }
-            let Some(name_data) = input.get(cursor..cursor + name_len) else { return false; };
-            cursor += name_len;
-            let Some(content_data) = input.get(cursor..cursor + content_len) else { return false; };
-            cursor += content_len;
-            let Ok(name) = core::str::from_utf8(name_data) else { return false; };
-            if !valid_name(name) || (kind == EntryKind::File && core::str::from_utf8(content_data).is_err()) {
+            {
                 return false;
             }
+
+            let Some(name_data) = input.get(cursor..cursor + name_len) else {
+                return false;
+            };
+            cursor += name_len;
+            let Some(content_data) = input.get(cursor..cursor + content_len) else {
+                return false;
+            };
+            cursor += content_len;
+
+            let Ok(name) = core::str::from_utf8(name_data) else {
+                return false;
+            };
+            if !valid_name(name)
+                || (kind == EntryKind::File && core::str::from_utf8(content_data).is_err())
+            {
+                return false;
+            }
+
             let (name_buffer, _) = name_bytes(name);
             let mut content = [0u8; CONTENT_CAPACITY];
             content[..content_len].copy_from_slice(content_data);
@@ -152,22 +198,52 @@ impl RamFs {
                 content_len: content_len as u16,
             };
         }
-        if cursor != input.len() || !restored[0].used
-            || restored[0].kind != EntryKind::Directory || restored[0].parent != 0
-        { return false; }
+
+        if cursor != input.len()
+            || !restored[0].used
+            || restored[0].kind != EntryKind::Directory
+            || restored[0].parent != 0
+        {
+            return false;
+        }
+
         for (index, entry) in restored.iter().enumerate() {
-            if !entry.used || index == 0 { continue; }
+            if !entry.used || index == 0 {
+                continue;
+            }
             let parent = entry.parent as usize;
-            if parent >= MAX_ENTRIES || !restored[parent].used
-                || restored[parent].kind != EntryKind::Directory || parent == index
-            { return false; }
+            if parent >= MAX_ENTRIES
+                || !restored[parent].used
+                || restored[parent].kind != EntryKind::Directory
+                || parent == index
+            {
+                return false;
+            }
             if entry.trashed_parent != 0 {
                 let original = entry.trashed_parent as usize;
-                if original >= MAX_ENTRIES || !restored[original].used
+                if original >= MAX_ENTRIES
+                    || !restored[original].used
                     || restored[original].kind != EntryKind::Directory
-                { return false; }
+                {
+                    return false;
+                }
+            }
+
+            let mut ancestor = parent;
+            let mut depth = 0usize;
+            while ancestor != 0 {
+                if depth >= MAX_ENTRIES {
+                    return false;
+                }
+                let next = restored[ancestor].parent as usize;
+                if next >= MAX_ENTRIES || !restored[next].used {
+                    return false;
+                }
+                ancestor = next;
+                depth += 1;
             }
         }
+
         self.entries = restored;
         self.next_folder_number = next_folder_number.max(1);
         self.next_copy_number = next_copy_number.max(1);

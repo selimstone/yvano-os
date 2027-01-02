@@ -8,21 +8,21 @@
 
 <p align="center">
   <a href="https://github.com/selimstone/yvano-os/actions/workflows/ci.yml">
-    <img alt="MVP 0.3.5 CI" src="https://github.com/selimstone/yvano-os/actions/workflows/ci.yml/badge.svg?branch=mvp%2F0.3.5">
+    <img alt="MVP 0.3.6 CI" src="https://github.com/selimstone/yvano-os/actions/workflows/ci.yml/badge.svg?branch=mvp%2F0.3.6">
   </a>
   <a href="https://github.com/selimstone/yvano-os/actions/workflows/update-tooling.yml">
-    <img alt="Update Tooling" src="https://github.com/selimstone/yvano-os/actions/workflows/update-tooling.yml/badge.svg?branch=mvp%2F0.3.5">
+    <img alt="Update Tooling" src="https://github.com/selimstone/yvano-os/actions/workflows/update-tooling.yml/badge.svg?branch=mvp%2F0.3.6">
   </a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024%20Edition-orange?logo=rust">
   <img alt="Target" src="https://img.shields.io/badge/Target-x86__64--unknown--uefi-blue">
   <img alt="Kernel" src="https://img.shields.io/badge/Kernel-no__std-6478d0">
-  <img alt="Version" src="https://img.shields.io/badge/MVP-0.3.5-6478d0">
+  <img alt="Version" src="https://img.shields.io/badge/MVP-0.3.6-6478d0">
   <img alt="License" src="https://img.shields.io/badge/License-MIT-green">
 </p>
 
 YVANO OS; bootloader, kernel, grafik katmanı, girdi yolu ve temel masaüstü deneyimini Rust ile bir araya getiren bağımsız bir işletim sistemi araştırma projesidir. UEFI üzerinden başlar, GOP framebuffer üzerinde kendi masaüstünü çizer ve temel kullanıcı etkileşimlerini firmware servislerinden bağımsız çalışan bir kernel içinde işler.
 
-Bu README, projenin **MVP 0.3.5 geliştirme dalını** belgelemektedir.
+Bu README, projenin **MVP 0.3.6 geliştirme dalını** belgelemektedir.
 
 > **Proje durumu:** YVANO OS deneysel bir MVP prototipidir. Günlük kullanım için tamamlanmış bir işletim sistemi değildir; genel donanım uyumluluğu, kalıcı kullanıcı dosya sistemi, USB HID, modern depolama sürücüleri ve GPU hızlandırması henüz sağlanmamıştır. Bu dal, main dalına birleştirilmiş kararlı bir sürüm veya resmî GitHub Release olarak değerlendirilmemelidir.
 
@@ -30,7 +30,7 @@ Bu README, projenin **MVP 0.3.5 geliştirme dalını** belgelemektedir.
 
 ## İçindekiler
 
-- [MVP 0.3.5](#mvp-035)
+- [MVP 0.3.6](#mvp-035)
 - [Öne çıkan özellikler](#öne-çıkan-özellikler)
 - [Masaüstü deneyimi](#masaüstü-deneyimi)
 - [Grafik ve imleç mimarisi](#grafik-ve-imleç-mimarisi)
@@ -43,13 +43,13 @@ Bu README, projenin **MVP 0.3.5 geliştirme dalını** belgelemektedir.
 - [Sürüm geçmişi](#sürüm-geçmişi)
 - [Katkı ve lisans](#katkı-ve-lisans)
 
-## MVP 0.3.5
+## MVP 0.3.6
 
-MVP 0.3.5'in odağı masaüstü etkileşimlerinin daha kararlı çizilmesi, YVANO'ya ait bir imleç seti, kullanıcı tarafından seçilebilen duvar kâğıtları ve UEFI güç işlemlerinin iyileştirilmesidir.
+MVP 0.3.6'in odağı masaüstü etkileşimlerinin daha kararlı çizilmesi, YVANO'ya ait bir imleç seti, kullanıcı tarafından seçilebilen duvar kâğıtları ve UEFI güç işlemlerinin iyileştirilmesidir.
 
 ### Bu dalda öne çıkan değişiklikler
 
-| Alan | MVP 0.3.5 kapsamı |
+| Alan | MVP 0.3.6 kapsamı |
 |---|---|
 | İmleç çizimi | `kernel/assets/cursors/w11-light` içindeki W11 Cursor Light Free `.cur` varlıkları (Jepri Creations, atıf dosyasına bakın) |
 | Yeniden çizim | Eski ve yeni imleç konumları ile değişen UI bölgelerini damage-region sistemi üzerinden yenileme |
@@ -60,6 +60,19 @@ MVP 0.3.5'in odağı masaüstü etkileşimlerinin daha kararlı çizilmesi, YVAN
 | QEMU girdisi | Emüle PS/2 klavye/fare olaylarıyla masaüstü etkileşim ve framebuffer regresyon senaryoları |
 
 Bu değişiklikler, masaüstü çiziminin ve etkileşimlerin kapsamını genişletir; tek başına gerçek donanım uyumluluğu veya her firmware üzerinde güç işlemlerinin başarı garantisi anlamına gelmez.
+
+## MVP 0.3.6 — Dosya iş akışı güncellemesi
+
+MVP 0.3.6, 0.3.5 masaüstü tasarımını koruyarak RAMFS dosya iş akışını geliştirir:
+
+- Dosya ve klasörler doğrudan silinmek yerine **Çöp Kutusu** alanına taşınabilir.
+- Çöp Kutusu'ndaki öğeler özgün klasörlerine geri yüklenebilir veya kalıcı olarak silinebilir.
+- Yerleşik TXT önizlemesi, en fazla 256 baytlık RAMFS içeriğini düzenleyip kaydedebilir; Enter yeni satır ekler.
+- Terminalde `write <dosya> <metin...>` birden fazla kelimeyi korur; `trash`, `restore` ve `empty-trash` komutları bulunur.
+- RAMFS kapasitesi 32'den 48 girdiye çıkarılmıştır. Dosyalar hâlâ geçici bellektedir ve yeniden başlatmada kaybolur.
+- Dosya Yöneticisi, TXT, klasör, Çöp Kutusu, Terminal, ağ, Wi-Fi ve pil durumları için 96×96 RGBA ikon varlıkları eklendi. Donanım ikonları yalnızca Sistem Bilgisi ekranında sürücü/sensör eksikliğini açıklamak için kullanılır; aktif bağlantı veya pil verisi iddia etmez.
+
+**Donanım kapsamı:** Bu sürüm Wi-Fi sürücüsü, ACPI/EC pil telemetrisi, CPU kullanım ölçümü, kullanıcı hesabı/parola servisi, bilgisayardan profil fotoğrafı seçmek için USB dosya erişimi veya kalıcı kullanıcı profili sağlamaz. QEMU e1000 Ethernet yolu Wi-Fi değildir. Sistem bunları kullanılabilir gibi göstermez.
 
 ## Öne çıkan özellikler
 
@@ -119,7 +132,7 @@ YVANO masaüstü, koyu grafit ve mavi tonlarına dayalı bir arayüz kullanır. 
 
 Grafik katmanı, UEFI Graphics Output Protocol tarafından sağlanan framebuffer adresi ve mod bilgisiyle çalışır. GOP bilgileri Boot Services kapanmadan önce alınır; sonrasında kernel doğrudan framebuffer belleğine CPU yazımları yapar.
 
-MVP 0.3.5'te çizim ve pointer yenilemesi şu prensiplerle düzenlenmiştir:
+MVP 0.3.6'te çizim ve pointer yenilemesi şu prensiplerle düzenlenmiştir:
 
 1. **Damage region:** Değişen alanlar dikdörtgen bölgeler olarak işaretlenir. İmlecin eski ve yeni sınırları da bu sürece katılır.
 2. **Katmanlı yeniden oluşturma:** Hasarlı alan, arka plan ve ilgili masaüstü/pencere katmanları üzerinden yeniden çizilir.
@@ -205,10 +218,10 @@ rustup target add x86_64-unknown-uefi
 rustup component add rustfmt clippy
 ~~~
 
-### MVP 0.3.5 dalını klonlama
+### MVP 0.3.6 dalını klonlama
 
 ~~~powershell
-git clone --branch mvp/0.3.5 --single-branch https://github.com/selimstone/yvano-os.git
+git clone --branch mvp/0.3.6 --single-branch https://github.com/selimstone/yvano-os.git
 Set-Location yvano-os
 ~~~
 
@@ -278,7 +291,7 @@ CI tanımları test senaryolarının kapsamını gösterir; her yeni commit'in b
 
 **Doğrulama sınırı:** QEMU/OVMF testleri emüle firmware, framebuffer ve PS/2 aygıt davranışını kapsar. Gerçek dizüstü bilgisayarda USB HID, touchpad, Wi-Fi, NVMe, fiziksel USB önyüklemesi, monitör davranışı veya donanım güç yönetimini kanıtlamaz. Yeniden başlatma ve NVRAM kalıcılığı gerçek donanım üzerinde ayrıca doğrulanmalıdır.
 
-Ayrıntılı kapsam: [Test Rehberi](docs/TESTING.md), [Grafik Katmanı](docs/GRAPHICS.md), [Etkileşimli Masaüstü](docs/INTERACTIVE-DESKTOP.md) ve [MVP 0.3.5 Durum Raporu](docs/MVP-0.3.5-STATUS.md).
+Ayrıntılı kapsam: [Test Rehberi](docs/TESTING.md), [Grafik Katmanı](docs/GRAPHICS.md), [Etkileşimli Masaüstü](docs/INTERACTIVE-DESKTOP.md) ve [MVP 0.3.6 Durum Raporu](docs/MVP-0.3.6-STATUS.md).
 
 ## Bilinen sınırlar
 
@@ -322,9 +335,9 @@ yvano-os/
 | **0.3.1** | Dirty-region çizim iyileştirmeleri, hover/pencere redraw düzenlemeleri ve UEFI güç menüsü |
 | **0.3.2** | Platform-core ağ/depolama algoritmaları, QEMU e1000 ve ATA PIO temeli, A/B boot-control ve Windows USB update araçları |
 | **0.3.4** | 3.1 koyu masaüstü tasarımı, merkez dock, yenilenmiş Başlat menüsü ve pencere kontrolleri |
-| **0.3.5** | Özgün imleç çizimleri, damage-aware pointer/UI yenilemesi, UEFI NVRAM'de saklanan dört duvar kâğıdı ve x86 cold-reset fallback'i |
+| **0.3.6** | Özgün imleç çizimleri, damage-aware pointer/UI yenilemesi, UEFI NVRAM'de saklanan dört duvar kâğıdı ve x86 cold-reset fallback'i |
 
-Bu tablo geliştirme dallarındaki önemli kilometre taşlarını özetler. MVP 0.3.5, **mvp/0.3.5** dalında geliştirilir; **main** dalına birleştirilmiş veya bağımsız bir GitHub Release olarak yayımlanmış olduğu anlamına gelmez.
+Bu tablo geliştirme dallarındaki önemli kilometre taşlarını özetler. MVP 0.3.6, **mvp/0.3.6** dalında geliştirilir; **main** dalına birleştirilmiş veya bağımsız bir GitHub Release olarak yayımlanmış olduğu anlamına gelmez.
 
 ## Katkı ve lisans
 

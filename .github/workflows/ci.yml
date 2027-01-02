@@ -247,7 +247,7 @@ jobs:
           grep -F "YVANO OS" build/qemu-serial.log
           grep -F "Minimal Operating System" build/qemu-serial.log
           grep -F "Kernel successfully started." build/qemu-serial.log
-          grep -F "MVP Version 0.3.5" build/qemu-serial.log
+          grep -F "MVP Version 0.3.6" build/qemu-serial.log
           grep -F "GDT/IDT initialization: PASS" build/qemu-serial.log
           grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
@@ -402,21 +402,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.5-qemu-desktop-screenshots
+          name: yvano-os-0.3.6-qemu-desktop-screenshots
           path: build/screenshots/
           if-no-files-found: ignore
 
       - name: Upload Secure Boot media template
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.5-secure-boot-template
+          name: yvano-os-0.3.6-secure-boot-template
           path: build/secure-boot/
           if-no-files-found: error
 
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.5-uefi-media
+          name: yvano-os-0.3.6-uefi-media
           path: build/esp/
           if-no-files-found: error
 
@@ -487,6 +487,6 @@ jobs:
       - name: Upload Windows UEFI media
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.5-windows-uefi-media
+          name: yvano-os-0.3.6-windows-uefi-media
           path: build/esp/
           if-no-files-found: error

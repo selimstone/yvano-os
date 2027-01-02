@@ -675,13 +675,33 @@ def main() -> int:
         left_click(qmp)
         wait_for_log_count(log_path, "RAM filesystem mutation: PASS", 7)
 
-        # Open the renamed file and verify its preview surface.
+        # Open the renamed TXT file, edit multiple lines, and save it.
         right_click_at(file_x + 220, file_row_y)
         move_to(file_x + 300, file_row_y + 48)
         left_click(qmp)
         qmp.screendump(screenshot_dir / "10-file-preview.png")
+        move_to(file_x + 190, file_y + 72)
+        left_click(qmp)
+        press_key(qmp, "x")
+        press_key(qmp, "ret")
+        press_key(qmp, "y")
+        move_to(file_x + 190, file_y + 72)
+        left_click(qmp)
+        wait_for_log_count(log_path, "RAM filesystem mutation: PASS", 8)
+        qmp.screendump(screenshot_dir / "15-file-editor-saved.png")
+
+        # Move to the trash, then restore the same entry to its original folder.
         move_to(file_x + 760, file_y + 72)
         left_click(qmp)
+        move_to(file_x + 64, file_y + 249)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager directory navigation: PASS", 3)
+        trash_row_y = file_y + 130 + 14
+        right_click_at(file_x + 220, trash_row_y)
+        move_to(file_x + 300, trash_row_y + 76)
+        left_click(qmp)
+        wait_for_log_count(log_path, "RAM filesystem mutation: PASS", 9)
+        qmp.screendump(screenshot_dir / "16-trash-restore.png")
 
         # Close File Manager before capturing the standalone system windows.
         move_to(file_x + 27, file_y + 21)
@@ -776,12 +796,15 @@ def main() -> int:
             "mkdir testdir",
             "cd testdir",
             "touch note",
-            "write note hello",
+            "write note hello from yvano",
             "cat note",
             "ls",
             "pwd",
             "cd ..",
             "rm testdir",
+            "trash",
+            "restore CopKutusu/testdir",
+            "empty-trash",
         ]
         for command in terminal_commands[:5]:
             run_terminal_command(command)
@@ -791,7 +814,7 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "14-terminal-ramfs.png")
         for command in terminal_commands[5:]:
             run_terminal_command(command)
-        wait_for_log_count(log_path, "Terminal command execution: PASS", 10)
+        wait_for_log_count(log_path, "Terminal command execution: PASS", 13)
 
         # Resize from the bottom-right grip using a real emulated mouse drag.
         resize_start = (moved_x + window_width - 10, moved_y + window_height - 10)

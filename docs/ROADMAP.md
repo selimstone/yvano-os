@@ -147,3 +147,24 @@ MVP 0.3.2 sonunda host-side updater kullanılabilir ve QEMU içindeki temel ağ/
 - [x] 1280×720 ve 1024×768 QEMU test senaryolarını çalıştırma
 
 Bu kilometre taşı emüle PS/2/QEMU framebuffer yolunu doğrular. Fiziksel monitör, USB HID, GPU compositor veya gerçek donanım ekran zamanlaması doğrulaması değildir.
+
+
+## M13 — MVP 0.3.6 dosya iş akışı
+
+- [x] RAMFS kapasitesini 48 girişe çıkarma
+- [x] Dahili Çöp Kutusu ve özgün üst klasörü koruyan taşıma
+- [x] Çöp Kutusu öğesini ad çakışması kontrolüyle geri yükleme
+- [x] Çöp Kutusu'nu kalıcı boşaltma
+- [x] Dosya Yöneticisi'nde Çöp Kutusu gezinmesi ve bağlam menüsü
+- [x] RAMFS TXT dosyasını çok satırlı düzenleme/kaydetme (256 bayt sınırı)
+- [x] Terminal'de çok kelimeli `write`, `trash`, `restore`, `empty-trash`
+- [x] QEMU QMP entegrasyon kapsamını yeni dosya işlemleriyle genişletme
+- [ ] Wi-Fi sürücüsü ve gerçek kablosuz ağ bağlantısı
+- [ ] ACPI/EC pil ve şarj telemetrisi
+- [ ] CPUID cihaz modeli ve scheduler/timer tabanlı CPU kullanım ölçümü
+- [ ] Güvenilir RAM telemetrisini masaüstü göstergesine bağlama
+- [ ] Kalıcı kullanıcı hesabı, parola ve profil deposu
+- [ ] USB HID / dosya seçimi ve bilgisayardan profil resmi yükleme
+- [ ] Kalıcı File Manager depolaması, uzun dosya adları ve genişletilmiş dosya sistemi
+
+Bu kilometre taşında yalnızca [x] olarak işaretlenen dosya/terminal çalışmaları uygulanmıştır. Diğer maddeler sürücü veya kernel altyapısı gerektirir; görsel placeholder olarak işaretlenmemiştir.

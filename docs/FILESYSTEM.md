@@ -1,6 +1,6 @@
 # YVANO OS — Dosya Sistemi Durumu
 
-> **Kapsam:** Güncel main, MVP 0.3.4 masaüstünü 0.1.0–0.3.2 çekirdek ve platform temeli üzerinde taşır. Bu belge, ilgili teknik alanın uygulama durumunu ve sınırlarını açıklar.
+> **Kapsam:** mvp/0.3.6 dalı, MVP 0.3.5 masaüstünü 0.1.0–0.3.2 çekirdek ve platform temeli üzerinde taşır. Bu belge, ilgili teknik alanın uygulama durumunu ve sınırlarını açıklar.
 
 ## MVP 0.3.0: RAM dosya sistemi
 
@@ -11,11 +11,13 @@ Dosya Yöneticisi, çekirdek içinde sabit kapasiteli ve geçici bir RAM dosya s
 | Kök dizin ve alt klasörler | Mevcut |
 | Dosya/klasör listeleme | Mevcut |
 | Dosya önizleme | Mevcut |
+| TXT düzenleme | 256 bayta kadar çok satırlı düzenleme ve kaydetme |
 | Yeni klasör oluşturma | Mevcut |
 | Yeni dosya oluşturma | Mevcut |
 | Yeniden adlandırma | Mevcut |
-| Dosya silme | Mevcut |
-| Klasör silme (alt içerikle) | Mevcut |
+| Dosya/klasör silme | Çöp Kutusu'na taşıma; içerik hemen yok edilmez |
+| Geri yükleme | Özgün üst klasöre; ad çakışması kontrolüyle |
+| Kalıcı silme | Çöp Kutusu'ndan tek öğe veya boşaltma işlemi |
 | Dosya kopyalama | Mevcut |
 | Klasör kopyalama (özyinelemeli) | Mevcut |
 | Kalıcı ATA block-device | Sınırlı: legacy primary IDE LBA28 PIO |
@@ -23,7 +25,7 @@ Dosya Yöneticisi, çekirdek içinde sabit kapasiteli ve geçici bir RAM dosya s
 | FAT32 | 512-byte sector ve root 8.3 file read/create ile sınırlı |
 | Yeniden başlatma sonrası kalıcı File Manager verisi | Henüz yok |
 
-RAMFS sınırları: 32 toplam giriş, giriş başına en fazla 32 UTF-8 baytı dosya/klasör adı ve dosya başına 256 bayt içerik. RAMFS verileri yeniden başlatmada kaybolur.
+RAMFS sınırları: 48 toplam giriş, giriş başına en fazla 32 UTF-8 baytı dosya/klasör adı ve dosya başına 256 bayt içerik. Çöp Kutusu aynı giriş havuzunda bir klasör ve öğeler olarak yer kaplar. Silinen öğeler üst klasör kimliğini RAM'de saklar; ad çakışması varsa geri yükleme reddedilir. RAMFS verileri ve Çöp Kutusu durumu yeniden başlatmada kaybolur.
 
 ## Kalıcı depolama temeli
 

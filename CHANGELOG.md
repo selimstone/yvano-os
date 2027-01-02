@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.6] — RAMFS dosya iş akışı ve metin düzenleme
+
+- RAMFS kapasitesi 48 girdiye çıkarıldı; Home görünümünde dahili Çöp Kutusu klasörü normal kullanıcı öğeleri arasında listelenmez.
+- Dosya/klasör silme işlemi geri alınabilir Çöp Kutusu taşımasına dönüştürüldü. Özgün üst klasör korunur; geri yükleme ad çakışmasını kontrol eder; Çöp Kutusu kalıcı olarak boşaltılabilir.
+- Dosya Yöneticisi Çöp Kutusu gezinmesi ve bağlam menüsündeki geri yükle/kalıcı sil eylemleri eklendi.
+- TXT önizlemesi çok satırlı düzenleme ve kaydetme akışına dönüştürüldü (RAMFS sınırı: 256 bayt).
+- Terminal `write` komutu çok kelimeli metin kabul eder; `trash`, `restore` ve `empty-trash` komutları eklendi.
+- Dosya Yöneticisi, TXT, klasör, Çöp Kutusu, Terminal, ağ, Wi-Fi ve pil için özgün 96×96 RGBA ikon seti eklendi; desteklenmeyen donanım ikonları yalnızca açıkça kullanılamıyor durumunu gösterir.
+- QEMU QMP test akışı TXT düzenleme/kaydetme, Çöp Kutusu gezinme/geri yükleme ve yeni terminal komutlarını kapsayacak şekilde genişletildi.
+- Cargo workspace sürümü, EFI SBAT/seri tanılama işaretleri ve CI artifact isimleri 0.3.6 ile hizalandı.
+
+**Uygulanmayan kapsam:** Gerçek Wi-Fi, pil/şarj telemetrisi, CPU kullanım yüzdesi, oturum/kullanıcı hesabı ve profil resmi yükleme; bu dalda ilgili Wi-Fi/ACPI/EC, scheduler/timer, kalıcı kimlik deposu ve USB dosya seçimi altyapısı olmadığı için tamamlanmış olarak sunulmaz. Fiziksel laptop donanım testi yapılmamıştır.
+
 > **Kapsam:** Bu belge main dalındaki MVP 0.3.4 ile birlikte gelen geliştirme/işletim yönergeleri için güncel tutulur.
 
 ## [0.3.5] — imleç, dock ve çizim düzeltmeleri

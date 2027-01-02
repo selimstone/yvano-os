@@ -35,7 +35,7 @@ use yvano_platform_core::power::{PowerAction, ResetRequest, invoke_reset};
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
 #[unsafe(link_section = ".sbat")]
-static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.5,https://github.com/selimstone/yvano-os\n";
+static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.6,https://github.com/selimstone/yvano-os\n";
 
 // The network receive loop uses nested guards to keep each protocol boundary
 // explicit; collapsing them obscures the ordered Ethernet/IP/UDP validation.
@@ -185,8 +185,8 @@ fn main() -> Status {
     serial_write(b"YVANO OS\r\n");
     serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");
-    serial_write(b"MVP Version 0.3.5\r\n");
-    serial_write(b"YVANO OS MVP 0.3.5 desktop\r\n");
+    serial_write(b"MVP Version 0.3.6\r\n");
+    serial_write(b"YVANO OS MVP 0.3.6 desktop\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
     serial_write(b"Conventional memory regions: ");
     serial_write_u64(frame_allocator.region_count() as u64);

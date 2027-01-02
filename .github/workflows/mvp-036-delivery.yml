@@ -1,0 +1,42 @@
+name: MVP 0.3.6 delivery
+
+on:
+  push:
+    branches: ["mvp/0.3.6"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package source ZIP and Git patch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create and verify delivery files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          BASE_SHA="3b33fd0a1f9761b14c68542b8aaa71e3a00e07f2"
+          git archive --format=zip --prefix=yvano-os-0.3.6/ HEAD -o dist/yvano-os-0.3.6.zip
+          git diff --binary "$BASE_SHA" HEAD > dist/yvano-os-0.3.6.patch
+          base="$BASE_SHA"
+          git worktree add /tmp/yvano-patch-verify "$base"
+          git -C /tmp/yvano-patch-verify apply --check "$GITHUB_WORKSPACE/dist/yvano-os-0.3.6.patch"
+          git -C /tmp/yvano-patch-verify apply "$GITHUB_WORKSPACE/dist/yvano-os-0.3.6.patch"
+          git -C /tmp/yvano-patch-verify diff --binary "$base" -- . > /tmp/applied.patch
+          cmp dist/yvano-os-0.3.6.patch /tmp/applied.patch
+          unzip -t dist/yvano-os-0.3.6.zip
+          sha256sum dist/yvano-os-0.3.6.zip dist/yvano-os-0.3.6.patch > dist/SHA256SUMS
+
+      - name: Upload MVP 0.3.6 delivery package
+        uses: actions/upload-artifact@v4
+        with:
+          name: yvano-os-0.3.6-delivery
+          path: dist/
+          if-no-files-found: error

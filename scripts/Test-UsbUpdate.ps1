@@ -83,7 +83,7 @@ function Move-Item {
     )
     if ($global:YvanoUsbTestState.InjectMoveFailure) {
         $global:YvanoUsbTestState.MoveCallCount++
-        if ($script:moveCallCount -eq 2) {
+        if ($global:YvanoUsbTestState.MoveCallCount -eq 2) {
             throw "Injected test failure after the first EFI file was replaced."
         }
     }
@@ -144,8 +144,8 @@ try {
 
     # Force the second staged rename to fail. The first replacement must be
     # restored from the already verified backup before the script exits.
-    $script:injectMoveFailure = $true
-    $script:moveCallCount = 0
+    $global:YvanoUsbTestState.InjectMoveFailure = $true
+    $global:YvanoUsbTestState.MoveCallCount = 0
     $rollbackObserved = $false
     try {
         & $updater -DriveLetter $driveLetter -CurrentVersion "0.3.0" -TargetVersion "0.3.2"
@@ -157,7 +157,7 @@ try {
         }
         else { throw }
     }
-    finally { $script:injectMoveFailure = $false }
+    finally { $global:YvanoUsbTestState.InjectMoveFailure = $false }
 
     if (-not $rollbackObserved) { throw "Updater did not report successful automatic rollback." }
     $versionAfterFailure = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()

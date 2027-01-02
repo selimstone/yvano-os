@@ -113,6 +113,10 @@ try {
             if (Test-Path -LiteralPath $destination -PathType Leaf) {
                 $safetyFile = Join-Path $safetyDirectory $name
                 Copy-Item -LiteralPath $destination -Destination $safetyFile -Force
+                if ((Get-Item -LiteralPath $safetyFile).Length -ne (Get-Item -LiteralPath $destination).Length -or
+                    (Get-Sha256 -Path $safetyFile) -ne (Get-Sha256 -Path $destination)) {
+                    throw "Geri yükleme öncesi güvenlik kopyası doğrulanamadı: $name"
+                }
                 $safetyEntries += [ordered]@{
                     name = $name
                     existed = $true

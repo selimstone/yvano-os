@@ -248,9 +248,7 @@ impl Framebuffer {
 
                         // SAFETY: Supersample offsets stay within the
                         // checked render dimensions and backbuffer byte length.
-                        let pixel = unsafe {
-                            self.base.add(source_offset).cast::<u32>().read()
-                        };
+                        let pixel = unsafe { self.base.add(source_offset).cast::<u32>().read() };
                         first_sum += pixel & 0xff;
                         green_sum += (pixel >> 8) & 0xff;
                         third_sum += (pixel >> 16) & 0xff;
@@ -321,14 +319,7 @@ impl Framebuffer {
         );
     }
 
-    fn fill_rect_render(
-        &mut self,
-        x: usize,
-        y: usize,
-        width: usize,
-        height: usize,
-        color: u32,
-    ) {
+    fn fill_rect_render(&mut self, x: usize, y: usize, width: usize, height: usize, color: u32) {
         let mut x_start = x.min(self.render_width);
         let mut y_start = y.min(self.render_height);
         let mut x_end = x.saturating_add(width).min(self.render_width);
@@ -644,14 +635,7 @@ impl Framebuffer {
         }
     }
 
-    pub(super) fn draw_text(
-        &mut self,
-        x: usize,
-        y: usize,
-        text: &str,
-        color: u32,
-        scale: usize,
-    ) {
+    pub(super) fn draw_text(&mut self, x: usize, y: usize, text: &str, color: u32, scale: usize) {
         let base_size_index = usize::from(scale >= 2);
         let size_index = base_size_index + if self.render_scale > 1 { 2 } else { 0 };
         let ascent = font::ascent(size_index) as isize;

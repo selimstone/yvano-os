@@ -36,12 +36,12 @@ $oldKernel = [byte[]](128..255)
 
 $null = New-PSDrive -Name $driveLetter -PSProvider FileSystem -Root $usbRoot -Scope Script
 
-function global:Get-Partition {
+function Get-Partition {
     [CmdletBinding()]
     param([string]$DriveLetter)
     [pscustomobject]@{ DiskNumber = 777 }
 }
-function global:Get-Disk {
+function Get-Disk {
     [CmdletBinding()]
     param([int]$Number)
     [pscustomobject]@{
@@ -53,7 +53,7 @@ function global:Get-Disk {
         Size = 8GB
     }
 }
-function global:Get-Volume {
+function Get-Volume {
     [CmdletBinding()]
     param([string]$DriveLetter)
     [pscustomobject]@{
@@ -62,7 +62,7 @@ function global:Get-Volume {
         SizeRemaining = 4GB
     }
 }
-function global:Read-Host {
+function Read-Host {
     [CmdletBinding()]
     param([string]$Prompt)
     if ($Prompt -like "*YVANO-UPDATE*") { return "YVANO-UPDATE $driveLetter" }

@@ -1,7 +1,7 @@
-//! Read-only FAT32 volume access layered over a bounded block device.
+//! Bounded FAT32 volume access layered over a block device.
 //!
 //! The first implementation supports 512-byte logical sectors and root
-//! directory short (8.3) filenames. It supports bounded root-file creation but
+//! directory short (8.3) filenames. It supports bounded root-file creation and overwrite but
 //! does not provide journaling, power-loss atomicity, subdirectories or LFN.
 
 use crate::storage::{
@@ -14,6 +14,7 @@ pub struct Fat32Volume<D> {
     device: D,
     volume_start_lba: u64,
     geometry: Fat32Geometry,
+    volume_label: [u8; 11],
 }
 
 impl<D: BlockDevice> Fat32Volume<D> {
@@ -32,16 +33,24 @@ impl<D: BlockDevice> Fat32Volume<D> {
         if volume_end > device_geometry.block_count {
             return Err(StorageError::OutOfRange);
         }
+        let mut volume_label = [b' '; 11];
+        volume_label.copy_from_slice(&boot_sector[71..82]);
         Ok(Self {
             device,
             volume_start_lba,
             geometry,
+            volume_label,
         })
     }
 
     /// Return parsed filesystem geometry.
     pub const fn geometry(&self) -> Fat32Geometry {
         self.geometry
+    }
+
+    /// Return the FAT32 volume-label bytes from the boot sector.
+    pub const fn volume_label(&self) -> [u8; 11] {
+        self.volume_label
     }
 
     /// Return the mounted volume's first logical block.
@@ -240,6 +249,169 @@ impl<D: BlockDevice> Fat32Volume<D> {
         }
     }
 
+    /// Return the byte length of a root-directory file with an uppercase 8.3 name.
+    pub fn root_file_size(&mut self, short_name: &[u8; 11]) -> Result<Option<u32>, StorageError> {
+        let mut cluster = self.geometry.root_cluster;
+        let mut visited = 0u32;
+        loop {
+            visited = visited
+                .checked_add(1)
+                .ok_or(StorageError::ArithmeticOverflow)?;
+            if visited > self.geometry.cluster_count {
+                return Err(StorageError::InvalidFat32Cluster);
+            }
+            let first_lba = fat32_cluster_lba(self.volume_start_lba, self.geometry, cluster)?;
+            for sector_index in 0..self.geometry.sectors_per_cluster as u32 {
+                let lba = first_lba
+                    .checked_add(sector_index as u64)
+                    .ok_or(StorageError::ArithmeticOverflow)?;
+                let relative_lba = u32::try_from(
+                    lba.checked_sub(self.volume_start_lba)
+                        .ok_or(StorageError::OutOfRange)?,
+                )
+                .map_err(|_| StorageError::OutOfRange)?;
+                let mut sector = [0u8; DEFAULT_SECTOR_SIZE];
+                self.read_sector(relative_lba, &mut sector)?;
+                let (entries, _) = sector.as_chunks::<32>();
+                for entry in entries {
+                    if entry[0] == 0x00 {
+                        return Ok(None);
+                    }
+                    if entry[0] == 0xe5 || entry[11] == 0x0f || entry[11] & 0x08 != 0 {
+                        continue;
+                    }
+                    if &entry[..11] == short_name {
+                        if entry[11] & 0x10 != 0 {
+                            return Err(StorageError::UnsupportedDirectoryEntry);
+                        }
+                        return Ok(Some(u32::from_le_bytes([
+                            entry[28], entry[29], entry[30], entry[31],
+                        ])));
+                    }
+                }
+            }
+            cluster = match self.read_fat_entry(cluster)? {
+                Fat32ClusterLink::Next(next) => next,
+                Fat32ClusterLink::EndOfChain => return Ok(None),
+                _ => return Err(StorageError::InvalidFat32Cluster),
+            };
+        }
+    }
+
+    /// Overwrite an existing root file without changing its allocation or size.
+    ///
+    /// The input length must exactly match the directory entry's file size. This
+    /// avoids reallocation and keeps the operation bounded.
+    pub fn write_root_file(
+        &mut self,
+        short_name: &[u8; 11],
+        contents: &[u8],
+    ) -> Result<(), StorageError> {
+        let file_size = self
+            .root_file_size(short_name)?
+            .ok_or(StorageError::DirectoryEntryNotFound)? as usize;
+        if contents.len() != file_size {
+            return Err(StorageError::BufferLengthMismatch);
+        }
+        if file_size == 0 {
+            return Ok(());
+        }
+
+        let mut remaining = file_size;
+        let mut input_offset = 0usize;
+        let mut cluster = self.find_root_file_cluster(short_name)?;
+        let mut visited = 0u32;
+
+        while remaining > 0 {
+            visited = visited
+                .checked_add(1)
+                .ok_or(StorageError::ArithmeticOverflow)?;
+            if visited > self.geometry.cluster_count {
+                return Err(StorageError::InvalidFat32Cluster);
+            }
+            let first_lba = fat32_cluster_lba(self.volume_start_lba, self.geometry, cluster)?;
+            for sector_index in 0..self.geometry.sectors_per_cluster as u32 {
+                if remaining == 0 {
+                    break;
+                }
+                let lba = first_lba
+                    .checked_add(sector_index as u64)
+                    .ok_or(StorageError::ArithmeticOverflow)?;
+                let relative_lba = u32::try_from(
+                    lba.checked_sub(self.volume_start_lba)
+                        .ok_or(StorageError::OutOfRange)?,
+                )
+                .map_err(|_| StorageError::OutOfRange)?;
+                let mut sector = [0u8; DEFAULT_SECTOR_SIZE];
+                let count = remaining.min(DEFAULT_SECTOR_SIZE);
+                sector[..count].copy_from_slice(&contents[input_offset..input_offset + count]);
+                self.write_sector(relative_lba, &sector)?;
+                input_offset += count;
+                remaining -= count;
+            }
+            if remaining > 0 {
+                cluster = match self.read_fat_entry(cluster)? {
+                    Fat32ClusterLink::Next(next) => next,
+                    Fat32ClusterLink::EndOfChain => {
+                        return Err(StorageError::Fat32ChainEndedEarly);
+                    }
+                    _ => return Err(StorageError::InvalidFat32Cluster),
+                };
+            }
+        }
+        Ok(())
+    }
+
+    fn find_root_file_cluster(&mut self, short_name: &[u8; 11]) -> Result<u32, StorageError> {
+        let mut cluster = self.geometry.root_cluster;
+        let mut visited = 0u32;
+        loop {
+            visited = visited
+                .checked_add(1)
+                .ok_or(StorageError::ArithmeticOverflow)?;
+            if visited > self.geometry.cluster_count {
+                return Err(StorageError::InvalidFat32Cluster);
+            }
+            let first_lba = fat32_cluster_lba(self.volume_start_lba, self.geometry, cluster)?;
+            for sector_index in 0..self.geometry.sectors_per_cluster as u32 {
+                let lba = first_lba
+                    .checked_add(sector_index as u64)
+                    .ok_or(StorageError::ArithmeticOverflow)?;
+                let relative_lba = u32::try_from(
+                    lba.checked_sub(self.volume_start_lba)
+                        .ok_or(StorageError::OutOfRange)?,
+                )
+                .map_err(|_| StorageError::OutOfRange)?;
+                let mut sector = [0u8; DEFAULT_SECTOR_SIZE];
+                self.read_sector(relative_lba, &mut sector)?;
+                let (entries, _) = sector.as_chunks::<32>();
+                for entry in entries {
+                    if entry[0] == 0x00 {
+                        return Err(StorageError::DirectoryEntryNotFound);
+                    }
+                    if entry[0] == 0xe5 || entry[11] == 0x0f || entry[11] & 0x08 != 0 {
+                        continue;
+                    }
+                    if &entry[..11] == short_name {
+                        if entry[11] & 0x10 != 0 {
+                            return Err(StorageError::UnsupportedDirectoryEntry);
+                        }
+                        let high = u16::from_le_bytes([entry[20], entry[21]]) as u32;
+                        let low = u16::from_le_bytes([entry[26], entry[27]]) as u32;
+                        return Ok((high << 16) | low);
+                    }
+                }
+            }
+            cluster = match self.read_fat_entry(cluster)? {
+                Fat32ClusterLink::Next(next) => next,
+                Fat32ClusterLink::EndOfChain => {
+                    return Err(StorageError::DirectoryEntryNotFound);
+                }
+                _ => return Err(StorageError::InvalidFat32Cluster),
+            };
+        }
+    }
+
     /// Write one logical sector relative to the mounted volume.
     pub fn write_sector(
         &mut self,
@@ -379,11 +551,47 @@ impl<D: BlockDevice> Fat32Volume<D> {
             cluster = match self.read_fat_entry(cluster)? {
                 Fat32ClusterLink::Next(next) => next,
                 Fat32ClusterLink::EndOfChain => {
-                    return deleted_slot.ok_or(StorageError::DirectoryFull);
+                    if let Some(location) = deleted_slot {
+                        return Ok(location);
+                    }
+                    return self.append_root_directory_cluster(cluster);
                 }
                 _ => return Err(StorageError::InvalidFat32Cluster),
             };
         }
+    }
+
+    fn append_root_directory_cluster(
+        &mut self,
+        last_cluster: u32,
+    ) -> Result<(u32, usize), StorageError> {
+        let new_cluster = self.find_free_cluster(2)?.ok_or(StorageError::NoSpace)?;
+
+        // Prepare the new directory cluster completely before linking it into
+        // the root chain. An interrupted zero-fill can leak a cluster, but the
+        // existing root directory remains reachable.
+        self.write_fat_entry(new_cluster, 0x0fff_ffff)?;
+        let first_lba = fat32_cluster_lba(self.volume_start_lba, self.geometry, new_cluster)?;
+        for sector_index in 0..self.geometry.sectors_per_cluster as u32 {
+            let lba = first_lba
+                .checked_add(sector_index as u64)
+                .ok_or(StorageError::ArithmeticOverflow)?;
+            let relative_lba = u32::try_from(
+                lba.checked_sub(self.volume_start_lba)
+                    .ok_or(StorageError::OutOfRange)?,
+            )
+            .map_err(|_| StorageError::OutOfRange)?;
+            self.write_sector(relative_lba, &[0; DEFAULT_SECTOR_SIZE])?;
+        }
+        self.write_fat_entry(last_cluster, new_cluster)?;
+
+        let relative_lba = u32::try_from(
+            first_lba
+                .checked_sub(self.volume_start_lba)
+                .ok_or(StorageError::OutOfRange)?,
+        )
+        .map_err(|_| StorageError::OutOfRange)?;
+        Ok((relative_lba, 0))
     }
 
     /// Create a new file in the FAT32 root directory using an uppercase 8.3 name.

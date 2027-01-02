@@ -6,12 +6,16 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod account;
+pub mod acpi;
 pub mod arp;
 pub mod dhcp;
 pub mod dns;
 pub mod fat32;
+pub mod hardware;
 pub mod manifest;
 pub mod network;
+pub mod persistence;
 pub mod power;
 pub mod sha256;
 pub mod storage;

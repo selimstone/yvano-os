@@ -1,57 +1,60 @@
 # YVANO OS Sürüm Paketleme ve GitHub Release Rehberi
 
-> **Kapsam:** Bu belge, MVP 0.3.2'de geliştirilen host-side update altyapısını main / MVP 0.3.4 içindeki güncel durumuyla açıklar.
+Bu belge, tag tabanlı release sürecini ve kullanıcıya sunulan dosyaların kapsamını açıklar. Sürüm numarası `Cargo.toml` içindeki `[workspace.package].version` alanından okunur; kernel SBAT sürüm bilgisi, README, CHANGELOG ve durum belgeleri aynı sürümle uyumlu olmalıdır.
 
-## Sürüm kaynakları
+## Release dosyaları
 
-Sürüm numarası Cargo.toml dosyasındaki [workspace.package] version alanından okunur. UEFI bootloader ve kernel içindeki SBAT metadata sürümü de aynı sürüme göre güncellenmelidir. README, CHANGELOG ve ilgili durum belgeleri gerçek tamamlanma durumunu yansıtmalıdır.
+Release workflow başarıyla tamamlandığında üç dosya yayımlar:
+
+- `yvano-os-vX.Y.Z-uefi-update.zip`: Windows host tarafındaki USB güncelleyicisinin kullandığı yalnızca güncelleme payload'ı (bootloader EFI, kernel EFI ve `YVANO.VERSION`). Tam kurulum medyası değildir.
+- `manifest.json`: paket boyutu, SHA-256 değerleri, payload metadata'sı, sürüm/uyumluluk bilgisi ve changelog alanları.
+- `yvano-os-vX.Y.Z-uefi-boot-media.zip`: `EFI/BOOT` ve `EFI/YVANO/A` dizinlerini içeren, önceden FAT32 biçimlendirilmiş UEFI USB'nin köküne çıkarılabilen boot-media ağacı.
+
+**Bu workflow ISO üretmez ve USB'yi biçimlendirmez.** Boot-media ZIP içindeki EFI imajları normal build çıktısıdır; Secure Boot imzalı kurulum imajı olarak sunulmaz. Secure Boot kullanımı için ayrı imzalama/MOK hazırlığı ve gerçek cihaz doğrulaması gerekir. Medya yalnızca uyumlu x86-64 UEFI ortamında denenmelidir.
+
+## Release koşulları
+
+`.github/workflows/release.yml` yalnızca `v*` tag push olayında çalışır. Workflow:
+
+1. Tag'in `vMAJOR.MINOR.PATCH` biçimini doğrular.
+2. Tag commit'inin `main` dalı geçmişinde olmasını zorunlu tutar; yalnızca geliştirme dalında kalan bir commit yayımlanamaz.
+3. Tag sürümü ile Cargo workspace sürümünü karşılaştırır.
+4. `scripts/build.ps1` ile UEFI boot medya ağacını üretir.
+5. `New-UpdatePackage.ps1` ve `Test-UpdatePackage.ps1` ile update ZIP/manifest üretip hash ve içerik doğrulaması yapar.
+6. Aynı build'in `build/esp` klasörünü boot-media ZIP'e paketler; gerekli EFI yollarını ve sürüm işaretçisini kontrol eder.
+7. CHANGELOG içinden ilgili sürüm bölümünü Release açıklaması olarak alır.
+8. Update ZIP, boot-media ZIP ve manifest için GitHub artifact attestation üretir.
+9. Üç dosyayı GitHub Release asset'i olarak yayımlar.
 
 ## Yerel paket doğrulaması
 
 Windows PowerShell'de depo kökünden:
 
-    .\scripts\build.ps1
-    .\scripts\New-UpdatePackage.ps1 -Version 0.3.4 -MinimumSupportedVersion 0.3.0
-    .\scripts\Test-UpdatePackage.ps1 -Version 0.3.4
+```powershell
+.\scripts\build.ps1
+.\scripts\New-UpdatePackage.ps1 -Version 0.3.6 -OutputDirectory "dist" -MinimumSupportedVersion "0.3.0"
+.\scripts\Test-UpdatePackage.ps1 -Version 0.3.6 -PackageDirectory "dist"
+Compress-Archive -Path ".\build\esp\*" -DestinationPath ".\dist\yvano-os-v0.3.6-uefi-boot-media.zip" -CompressionLevel Optimal
+```
 
-İlk komut UEFI imajlarını build klasörüne kopyalar ve EFI/BOOT/YVANO.VERSION üretir. İkinci komut sadece dolu ve mevcut iki EFI artifact'ını paketler; dosya boyutları ve SHA-256 değerleriyle manifest üretir. Üçüncü komut ZIP girişlerini, sürümü, manifest değerlerini ve payload hash'lerini yeniden okuyarak doğrular.
-
-Paket:
-- yvano-os-vX.Y.Z-uefi-update.zip
-- manifest.json
-
-ZIP yalnızca payload/yvano-bootloader.efi, payload/yvano-kernel.efi ve payload/YVANO.VERSION içerir. Secure Boot shim'i veya özel anahtar içermez.
-
-## Release workflow
-
-.github/workflows/release.yml yalnızca v* tag push olayında çalışır. Workflow:
-1. Tag'in vMAJOR.MINOR.PATCH biçimini kontrol eder.
-2. Tag commit'inin main dalı geçmişinde olduğunu kontrol eder. Geliştirme dalındaki bir commit doğrudan yayımlanamaz.
-3. Tag sürümünün Cargo workspace sürümüyle eşleşmesini denetler.
-4. x86_64-unknown-uefi için release bootloader ve kernel derler.
-5. ZIP ve manifest üretir.
-6. actions/attest@v4 ile ZIP ve manifest için GitHub artifact attestation üretir.
-7. İki dosyayı ilgili GitHub Release asset'i olarak yayımlar.
-
-0.3.1, 0.3.2 ve 0.3.4 değişiklikleri main dalına entegre edilmiştir. Workspace sürümü şu anda 0.3.4'tür; yeni bir Release hazırlamak için v0.3.4 etiketi main üzerindeki sürümle eşleşmelidir. Etiket henüz yayımlanmamışsa Release asset'lerinin var olduğu varsayılmamalıdır. Bu belge yayın akışını açıklar; CI'de paket üretimi ve yerel doğrulama, gerçek bir GitHub Release'in yayımlandığı anlamına gelmez.
+Boot-media ZIP'in kökünde `EFI/BOOT/BOOTX64.EFI`, `EFI/BOOT/YVANO.EFI`, `EFI/BOOT/YVANO.VERSION` ve `EFI/YVANO/A/YVANO.EFI` bulunmalıdır. ZIP'i yeni ve ayrı bir FAT32 USB'nin kök dizinine çıkarın; mevcut EFI bölümünü, Windows diskini veya firmware anahtarlarını değiştirmeyin. Otomatik format/partition adımı bulunmaz.
 
 ## Yeni sürüm yayımlama kontrol listesi
 
-- [ ] Cargo workspace sürümünü yeni semver değerine yükselt.
-- [ ] Bootloader ve kernel SBAT version string değerlerini güncelle.
-- [ ] CHANGELOG ve README durumunu güncelle.
-- [ ] Minimum desteklenen sürümü bilinçli olarak seç.
-- [ ] Build, package ve Test-UpdatePackage komutlarını çalıştır.
-- [ ] PowerShell ve Rust CI testlerini geçir.
-- [ ] Secure Boot USB şablonunu ve fiziksel test planını sürümle eşleştir.
-- [ ] Değişiklikler main'e birleştirildikten sonra aynı commit'e vX.Y.Z tag'i koy.
-- [ ] Release workflow'un başarılı olduğunu kontrol et.
-- [ ] Release manifest ve ZIP asset'lerinin oluştuğunu doğrula.
-- [ ] Windows USB updater üzerinde önce -WhatIf, sonra kontrollü test USB'sinde gerçek güncelleme yap.
-- [ ] Gerçek USB ve fiziksel donanım testi yapılmadıysa release notlarında bu sınırı açıkça belirt.
+- [ ] Cargo workspace ve SBAT sürüm işaretlerini güncelle.
+- [ ] README, CHANGELOG ve durum/kurulum belgelerini gerçek kapsamla eşleştir.
+- [ ] Minimum desteklenen sürümü bilinçli olarak belirle.
+- [ ] Host testleri, Clippy, UEFI build, Secure Boot shim ve QEMU/OVMF testlerini geçir.
+- [ ] Windows PowerShell build, package/manifest/hash, sanal FAT32 update/recovery testlerini geçir.
+- [ ] Release dosyalarının ISO mu, update payload'ı mı, UEFI boot-media ZIP'i mi olduğunu açıklamada açıkça belirt.
+- [ ] Değişiklikleri `main` dalına birleştir.
+- [ ] Aynı `main` commit'ine `vX.Y.Z` etiketi koy.
+- [ ] Release workflow'un başarılı olduğunu; üç asset'in ve attestations'ın oluştuğunu doğrula.
+- [ ] Update ZIP için `gh attestation verify` doğrulamasını beklenen repository/workflow ile yap.
+- [ ] Fiziksel USB/laptop ve Secure Boot testi yapılmadıysa release notlarında bunu açıkça belirt.
 
-## Yayın güvenliği
+## Güvenlik ve doğrulama sınırları
 
-Release workflow yalnızca tagged source'un main üzerinde bulunmasını kabul eder. Workflow tarafından üretilen manifest ve ZIP GitHub artifact attestation ile ilişkilendirilir. Kullanıcı tarafında gh attestation verify, beklenen repository ve imzalayan workflow adıyla çalıştırılır. USB updater bunu dosya yazma işleminden önce uygular.
+Release workflow tag'in main üzerinde olmasını ve sürüm eşleşmesini zorunlu kılar. Artifact attestation, indirilen dosyanın beklenen GitHub repository/workflow tarafından üretildiğini doğrulamaya yardımcı olur; tek başına donanım uyumluluğu, kodun hatasızlığı veya Secure Boot imzası anlamına gelmez. Windows USB updater update ZIP ve manifest'i doğruladıktan sonra mevcut YVANO EFI dosyalarını yedekler ve değiştirir; bu bir kurulum aracı değildir.
 
-Paket manifestine `critical`, `compatibility` ve kategorili `changelog` alanları eklenmiştir. Varsayılan olarak 0.3.4 kritik olmayan güncelleme olarak işaretlenir. Güvenlik açısından kritik bir sürüm hazırlarken `-Critical $true` parametresi kullanılabilir. Sürüm notlarını değiştirmek için `-Features`, `-Fixes` ve `-SecurityNotes` dizi parametreleri verilir. Bu alanlar Release asset'ine konan manifestte yer alır; GitHub Release açıklaması için ayrıca insan tarafından okunabilir not hazırlanmalıdır.
+File Manager snapshot kalıcılığı yalnızca ayrılmış FAT32 `YVANO DATA` hacmi ve legacy primary IDE LBA28 PIO yolunda çalışır. AHCI, NVMe, USB Mass Storage, Wi-Fi, pil telemetrisi, USB HID ve fiziksel laptop desteği Release tarafından vaat edilmez. Hesap kaydı API'si ilk açılış/login UI'sına bağlanmış tam bir hesap sistemi değildir.

@@ -20,6 +20,12 @@ const ICON_FILES: &[u8] = include_bytes!("../assets/icons/files.rgba");
 const ICON_SYSTEM: &[u8] = include_bytes!("../assets/icons/system.rgba");
 const ICON_SETTINGS: &[u8] = include_bytes!("../assets/icons/settings.rgba");
 const ICON_TERMINAL: &[u8] = include_bytes!("../assets/icons/terminal.rgba");
+const ICON_FOLDER: &[u8] = include_bytes!("../assets/icons/folder.rgba");
+const ICON_TRASH: &[u8] = include_bytes!("../assets/icons/trash.rgba");
+const ICON_TEXT: &[u8] = include_bytes!("../assets/icons/text.rgba");
+const ICON_NETWORK: &[u8] = include_bytes!("../assets/icons/network.rgba");
+const ICON_WIFI: &[u8] = include_bytes!("../assets/icons/wifi.rgba");
+const ICON_BATTERY: &[u8] = include_bytes!("../assets/icons/battery.rgba");
 const ICON_START: &[u8] = include_bytes!("../assets/icons/start.rgba");
 const ICON_START_ACTIVE: &[u8] = include_bytes!("../assets/icons/start_active.rgba");
 const MAX_WINDOWS: usize = 4;
@@ -256,7 +262,8 @@ pub(super) struct Desktop {
     selected_entry: Option<usize>,
     file_preview: Option<usize>,
     file_name_editing: bool,
-    file_name_buffer: [u8; 32],
+    file_content_editing: bool,
+    file_name_buffer: [u8; 256],
     file_name_len: usize,
     editing_entry: Option<usize>,
     file_operations: u64,
@@ -270,7 +277,7 @@ impl Desktop {
     pub(super) fn new(width: usize, height: usize, wallpaper: Wallpaper) -> Self {
         let mut terminal_output = [0; 256];
         let initial_terminal_output =
-            b"YVANO OS 0.3.5\nhelp lists the supported RAM shell commands.";
+            b"YVANO OS 0.3.6\nhelp lists the supported RAM shell commands.";
         terminal_output[..initial_terminal_output.len()].copy_from_slice(initial_terminal_output);
         Self {
             width,
@@ -315,7 +322,8 @@ impl Desktop {
             selected_entry: None,
             file_preview: None,
             file_name_editing: false,
-            file_name_buffer: [0; 32],
+            file_content_editing: false,
+            file_name_buffer: [0; 256],
             file_name_len: 0,
             editing_entry: None,
             file_operations: 0,
@@ -323,6 +331,21 @@ impl Desktop {
             wallpaper,
             wallpaper_save_status: SaveStatus::Ready,
             wallpaper_save_pending: false,
+        }
+    }
+
+    pub(super) fn export_persistent_files(&self, output: &mut [u8]) -> Option<usize> {
+        self.ramfs.serialize(output)
+    }
+
+    pub(super) fn restore_persistent_files(&mut self, input: &[u8]) -> bool {
+        if self.ramfs.deserialize(input) {
+            self.current_directory = 0;
+            self.selected_entry = None;
+            self.file_preview = None;
+            true
+        } else {
+            false
         }
     }
 
@@ -1651,7 +1674,21 @@ impl Desktop {
         framebuffer.fill_rounded_rect(x + 20, button_y, 116, 30, 8, theme::ACCENT_DARK);
         framebuffer.draw_text(x + 32, button_y + 10, "Yeni klasor", theme::TEXT_PRIMARY, 1);
         framebuffer.fill_rounded_rect(x + 144, button_y, 104, 30, 8, theme::ACCENT_DARK);
-        framebuffer.draw_text(x + 155, button_y + 10, "Yeni dosya", theme::TEXT_PRIMARY, 1);
+        framebuffer.draw_text(
+            x + 155,
+            button_y + 10,
+            if self.file_preview.is_some() {
+                if self.file_content_editing {
+                    "Kaydet"
+                } else {
+                    "Duzenle"
+                }
+            } else {
+                "Yeni dosya"
+            },
+            theme::TEXT_PRIMARY,
+            1,
+        );
         framebuffer.fill_rounded_rect(width + x - 108, button_y, 88, 30, 8, theme::SURFACE_HOVER);
         framebuffer.draw_text(
             width + x - 91,
@@ -1661,7 +1698,7 @@ impl Desktop {
             1,
         );
 
-        if self.file_name_editing {
+        if self.file_name_editing && !self.file_content_editing {
             framebuffer.fill_rounded_rect(
                 x + 264,
                 button_y,
@@ -1690,16 +1727,46 @@ impl Desktop {
                 10,
                 theme::SURFACE_INSET,
             );
-            if let Some(content) = self.ramfs.content(entry) {
-                framebuffer.draw_text(x + 30, y + 148, content, theme::TEXT_PRIMARY, 1);
+            if self.file_content_editing {
+                framebuffer.draw_text(x + 22, y + 110, "METIN DUZENLEYICI", theme::ACCENT, 1);
+                let content = core::str::from_utf8(&self.file_name_buffer[..self.file_name_len])
+                    .unwrap_or("");
+                for (line_number, line) in content.split('\n').take(10).enumerate() {
+                    framebuffer.draw_text(
+                        x + 30,
+                        y + 148 + line_number * 18,
+                        line,
+                        theme::TEXT_PRIMARY,
+                        1,
+                    );
+                }
+                framebuffer.draw_text(
+                    x + 22,
+                    y + height.saturating_sub(38),
+                    "Enter: yeni satir | Kaydet: ust dugme | Esc: iptal",
+                    theme::TEXT_SECONDARY,
+                    1,
+                );
+            } else {
+                if let Some(content) = self.ramfs.content(entry) {
+                    for (line_number, line) in content.split('\n').take(10).enumerate() {
+                        framebuffer.draw_text(
+                            x + 30,
+                            y + 148 + line_number * 18,
+                            line,
+                            theme::TEXT_PRIMARY,
+                            1,
+                        );
+                    }
+                }
+                framebuffer.draw_text(
+                    x + 22,
+                    y + height.saturating_sub(38),
+                    "Duzenlemek icin Duzenle secin",
+                    theme::TEXT_SECONDARY,
+                    1,
+                );
             }
-            framebuffer.draw_text(
-                x + 22,
-                y + height.saturating_sub(38),
-                "Listeye donmek icin Yukari",
-                theme::TEXT_SECONDARY,
-                1,
-            );
         } else {
             framebuffer.draw_text(x + 264, button_y + 10, "Home  /", theme::TEXT_MUTED, 1);
             if self.current_directory != 0
@@ -1729,6 +1796,11 @@ impl Desktop {
                     "Projeler",
                     self.root_directory_named("Projeler").unwrap_or(usize::MAX),
                 ),
+                (
+                    "C",
+                    "Çöp Kutusu",
+                    self.root_directory_named("copkutusu").unwrap_or(usize::MAX),
+                ),
             ];
             for (row, (icon, label, entry)) in places.iter().enumerate() {
                 let row_y = y + 126 + row * 36;
@@ -1746,19 +1818,23 @@ impl Desktop {
                 {
                     framebuffer.fill_rounded_rect(x + 24, row_y, 120, 30, 7, theme::SURFACE_HOVER);
                 }
-                framebuffer.fill_rounded_rect(
-                    x + 32,
-                    row_y + 7,
-                    16,
-                    16,
-                    5,
-                    if row == 0 {
-                        theme::ACCENT_DARK
-                    } else {
-                        theme::SURFACE_INSET
-                    },
-                );
-                framebuffer.draw_text(x + 37, row_y + 11, icon, theme::ACCENT, 1);
+                if row == 3 {
+                    framebuffer.draw_bitmap(x + 29, row_y + 3, 24, ICON_TRASH, ICON_SOURCE, 256);
+                } else {
+                    framebuffer.fill_rounded_rect(
+                        x + 32,
+                        row_y + 7,
+                        16,
+                        16,
+                        5,
+                        if row == 0 {
+                            theme::ACCENT_DARK
+                        } else {
+                            theme::SURFACE_INSET
+                        },
+                    );
+                    framebuffer.draw_text(x + 37, row_y + 11, icon, theme::ACCENT, 1);
+                }
                 framebuffer.draw_text(
                     x + 55,
                     row_y + 10,
@@ -1823,28 +1899,20 @@ impl Desktop {
                 }
 
                 let is_directory = self.ramfs.kind(entry) == Some(EntryKind::Directory);
-                let icon_color = if is_directory {
-                    theme::WARNING
+                let name = self.ramfs.name(entry).unwrap_or("");
+                let icon = if is_directory {
+                    if name == "copkutusu" {
+                        ICON_TRASH
+                    } else {
+                        ICON_FOLDER
+                    }
+                } else if name.ends_with(".txt") || name.ends_with(".TXT") {
+                    ICON_TEXT
                 } else {
-                    theme::ACCENT
+                    ICON_FILES
                 };
-                framebuffer.fill_rounded_rect(x + 170, row_y + 7, 18, 14, 4, icon_color);
-                if is_directory {
-                    framebuffer.fill_rounded_rect(x + 172, row_y + 4, 9, 5, 2, theme::WARNING);
-                } else {
-                    framebuffer.fill_rounded_rect(
-                        x + 174,
-                        row_y + 10,
-                        10,
-                        2,
-                        1,
-                        theme::SURFACE_HOVER,
-                    );
-                }
-
-                if let Some(name) = self.ramfs.name(entry) {
-                    framebuffer.draw_text(x + 198, row_y + 9, name, theme::TEXT_PRIMARY, 1);
-                }
+                framebuffer.draw_bitmap(x + 166, row_y + 1, 26, icon, ICON_SOURCE, 256);
+                framebuffer.draw_text(x + 198, row_y + 9, name, theme::TEXT_PRIMARY, 1);
                 framebuffer.draw_text(
                     x + width.saturating_sub(150),
                     row_y + 9,
@@ -2006,9 +2074,19 @@ impl Desktop {
                 ["Ö", "-", "B", "X"],
                 4,
             ),
+            3 if self
+                .context_menu_file
+                .is_some_and(|entry| self.entry_is_in_trash(entry)) =>
+            {
+                (
+                    ["Aç", "Geri yükle", "Yeniden adlandır", "Kalıcı sil"],
+                    ["A", "G", "R", "X"],
+                    4,
+                )
+            }
             3 => (
-                ["Aç", "Kopyala", "Yeniden adlandır", "Sil"],
-                ["A", "K", "R", "S"],
+                ["Aç", "Kopyala", "Yeniden adlandır", "Çöp kutusuna taşı"],
+                ["A", "K", "R", "Ç"],
                 4,
             ),
             _ => (
@@ -2231,7 +2309,7 @@ impl Desktop {
 
         match window.app {
             App::SystemInfo => {
-                framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.3.4", theme::TEXT_PRIMARY, 2);
+                framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.3.6", theme::TEXT_PRIMARY, 2);
                 if h >= 340 {
                     framebuffer.draw_text(x + 22, y + 108, "ÇEKİRDEK", theme::TEXT_MUTED, 2);
                     framebuffer.draw_text(
@@ -2265,6 +2343,46 @@ impl Desktop {
                         theme::WARNING,
                         2,
                     );
+                    if h >= 390 {
+                        framebuffer.draw_bitmap(x + 22, y + 348, 20, ICON_WIFI, ICON_SOURCE, 256);
+                        framebuffer.draw_text(
+                            x + 50,
+                            y + 354,
+                            "WI-FI: SURUCU YOK",
+                            theme::WARNING,
+                            1,
+                        );
+                        framebuffer.draw_bitmap(
+                            x + 230,
+                            y + 348,
+                            20,
+                            ICON_BATTERY,
+                            ICON_SOURCE,
+                            256,
+                        );
+                        framebuffer.draw_text(
+                            x + 256,
+                            y + 354,
+                            "PIL: SENSOR YOK",
+                            theme::WARNING,
+                            1,
+                        );
+                        framebuffer.draw_bitmap(
+                            x + 22,
+                            y + 376,
+                            20,
+                            ICON_NETWORK,
+                            ICON_SOURCE,
+                            256,
+                        );
+                        framebuffer.draw_text(
+                            x + 50,
+                            y + 382,
+                            "ETHERNET: E1000 SURUCU YOLU",
+                            theme::TEXT_SECONDARY,
+                            1,
+                        );
+                    }
                 } else {
                     framebuffer.draw_text(
                         x + 22,
@@ -3003,6 +3121,7 @@ impl Desktop {
                     self.context_menu_open = false;
                     if self.file_name_editing {
                         self.file_name_editing = false;
+                        self.file_content_editing = false;
                         self.editing_entry = None;
                         self.file_name_buffer.fill(0);
                         self.file_name_len = 0;
@@ -3062,7 +3181,14 @@ impl Desktop {
                         return true;
                     }
                     if !extended && scancode == 0x1C {
-                        self.commit_file_rename();
+                        if self.file_content_editing {
+                            if self.file_name_len < self.file_name_buffer.len() {
+                                self.file_name_buffer[self.file_name_len] = b'\x0a';
+                                self.file_name_len += 1;
+                            }
+                        } else {
+                            self.commit_file_rename();
+                        }
                         return true;
                     }
                     if let Some(character) = character
@@ -3071,7 +3197,12 @@ impl Desktop {
                         let mut encoded = [0u8; 4];
                         let bytes = character.encode_utf8(&mut encoded).as_bytes();
                         let end = self.file_name_len + bytes.len();
-                        if end <= self.file_name_buffer.len() {
+                        let capacity = if self.file_content_editing {
+                            self.file_name_buffer.len()
+                        } else {
+                            32
+                        };
+                        if end <= capacity {
                             self.file_name_buffer[self.file_name_len..end].copy_from_slice(bytes);
                             self.file_name_len = end;
                         }
@@ -3296,7 +3427,14 @@ impl Desktop {
                                     }
                                 }
                                 1 => {
-                                    if let Some(copy) = self.ramfs.copy_entry(entry) {
+                                    if self.entry_is_in_trash(entry)
+                                        && let Some(trash) = self.root_directory_named("copkutusu")
+                                        && self.ramfs.restore_from_trash(entry, trash)
+                                    {
+                                        self.selected_entry = Some(entry);
+                                        self.file_operations =
+                                            self.file_operations.saturating_add(1);
+                                    } else if let Some(copy) = self.ramfs.copy_entry(entry) {
                                         self.selected_entry = Some(copy);
                                         self.file_operations =
                                             self.file_operations.saturating_add(1);
@@ -3309,7 +3447,16 @@ impl Desktop {
                                     self.file_name_editing = true;
                                 }
                                 3 => {
-                                    if self.ramfs.delete(entry) {
+                                    let changed = if self.entry_is_in_trash(entry) {
+                                        self.ramfs.delete(entry)
+                                    } else if let Some(trash) =
+                                        self.root_directory_named("copkutusu")
+                                    {
+                                        self.ramfs.move_to_trash(entry, trash)
+                                    } else {
+                                        false
+                                    };
+                                    if changed {
                                         self.file_operations =
                                             self.file_operations.saturating_add(1);
                                     }
@@ -3567,7 +3714,20 @@ impl Desktop {
 
     fn handle_file_manager_click(&mut self, local_x: usize, local_y: usize, window_width: usize) {
         if self.file_name_editing {
-            if (window_width.saturating_sub(126)..window_width.saturating_sub(20))
+            if self.file_content_editing {
+                if (144..248).contains(&local_x) && (57..88).contains(&local_y) {
+                    self.commit_file_content();
+                } else if (window_width.saturating_sub(108)..window_width.saturating_sub(20))
+                    .contains(&local_x)
+                    && (57..88).contains(&local_y)
+                {
+                    self.file_name_editing = false;
+                    self.file_content_editing = false;
+                    self.editing_entry = None;
+                    self.file_name_buffer.fill(0);
+                    self.file_name_len = 0;
+                }
+            } else if (window_width.saturating_sub(126)..window_width.saturating_sub(20))
                 .contains(&local_x)
                 && (57..88).contains(&local_y)
             {
@@ -3577,11 +3737,24 @@ impl Desktop {
         }
 
         if let Some(entry) = self.file_preview {
+            if (144..248).contains(&local_x) && (57..88).contains(&local_y) {
+                if let Some(content) = self.ramfs.content(entry) {
+                    self.file_name_buffer.fill(0);
+                    self.file_name_len = content.len().min(self.file_name_buffer.len());
+                    self.file_name_buffer[..self.file_name_len]
+                        .copy_from_slice(&content.as_bytes()[..self.file_name_len]);
+                    self.editing_entry = Some(entry);
+                    self.file_name_editing = true;
+                    self.file_content_editing = true;
+                }
+                return;
+            }
             if (window_width.saturating_sub(108)..window_width.saturating_sub(20))
                 .contains(&local_x)
                 && (57..88).contains(&local_y)
             {
                 self.file_preview = None;
+                self.file_content_editing = false;
                 if let Some(parent) = self.ramfs.parent(entry) {
                     self.current_directory = parent;
                 }
@@ -3613,15 +3786,17 @@ impl Desktop {
             return;
         }
 
-        if (24..144).contains(&local_x) && (126..234).contains(&local_y) {
+        if (24..144).contains(&local_x) && (126..270).contains(&local_y) {
             let place = local_y.saturating_sub(126) / 36;
             self.current_directory = match place {
                 0 => 0,
                 1 => self.root_directory_named("Belgeler").unwrap_or(0),
                 2 => self.root_directory_named("Projeler").unwrap_or(0),
+                3 => self.root_directory_named("copkutusu").unwrap_or(0),
                 _ => self.current_directory,
             };
             self.file_preview = None;
+            self.file_content_editing = false;
             self.selected_entry = None;
             return;
         }
@@ -3635,15 +3810,23 @@ impl Desktop {
                     self.selected_entry = None;
                 } else {
                     self.file_preview = Some(entry);
+                    self.file_content_editing = false;
                 }
             }
         }
     }
 
     fn root_directory_named(&self, name: &str) -> Option<usize> {
-        (0..self.ramfs.child_count(0))
-            .filter_map(|row| self.ramfs.child_at(0, row))
-            .find(|entry| self.ramfs.name(*entry) == Some(name))
+        self.ramfs.find_child(0, name).or_else(|| {
+            (0..self.ramfs.child_count(0))
+                .filter_map(|row| self.ramfs.child_at(0, row))
+                .find(|entry| self.ramfs.name(*entry) == Some(name))
+        })
+    }
+
+    fn entry_is_in_trash(&self, entry: usize) -> bool {
+        self.root_directory_named("copkutusu")
+            .is_some_and(|trash| self.ramfs.parent(entry) == Some(trash))
     }
 
     fn commit_file_rename(&mut self) {
@@ -3656,6 +3839,22 @@ impl Desktop {
         }
 
         self.file_name_editing = false;
+        self.file_content_editing = false;
+        self.editing_entry = None;
+        self.file_name_buffer.fill(0);
+        self.file_name_len = 0;
+    }
+
+    fn commit_file_content(&mut self) {
+        if let Some(entry) = self.editing_entry
+            && let Ok(content) = core::str::from_utf8(&self.file_name_buffer[..self.file_name_len])
+            && self.ramfs.write_file(entry, content)
+        {
+            self.selected_entry = Some(entry);
+            self.file_operations = self.file_operations.saturating_add(1);
+        }
+        self.file_name_editing = false;
+        self.file_content_editing = false;
         self.editing_entry = None;
         self.file_name_buffer.fill(0);
         self.file_name_len = 0;
@@ -3725,6 +3924,9 @@ impl Desktop {
                     "mv"
                 }
                 value if value.eq_ignore_ascii_case("rm") => "rm",
+                value if value.eq_ignore_ascii_case("trash") => "trash",
+                value if value.eq_ignore_ascii_case("restore") => "restore",
+                value if value.eq_ignore_ascii_case("empty-trash") => "empty-trash",
                 value => value,
             };
             match operation {
@@ -3734,6 +3936,11 @@ impl Desktop {
                         &mut output,
                         &mut output_len,
                         "mkdir  touch  write  cp  mv  rm",
+                    );
+                    append_terminal_line(
+                        &mut output,
+                        &mut output_len,
+                        "trash  restore  empty-trash",
                     );
                     append_terminal_line(&mut output, &mut output_len, "clear  about  status");
                     append_terminal_line(
@@ -3746,12 +3953,12 @@ impl Desktop {
                 "about" => append_terminal_line(
                     &mut output,
                     &mut output_len,
-                    "YVANO OS 0.3.4 | Rust x86_64 UEFI kernel",
+                    "YVANO OS 0.3.6 | Rust x86_64 UEFI kernel",
                 ),
                 "status" => append_terminal_line(
                     &mut output,
                     &mut output_len,
-                    "UEFI GOP + polled PS/2 | RAM-only filesystem | no process execution",
+                    "UEFI GOP + PS/2 | volatile RAMFS + reversible trash | no process execution",
                 ),
                 "pwd" => {
                     if self.terminal_directory == 0 {
@@ -3882,7 +4089,10 @@ impl Desktop {
                     }
                 }
                 "write" => {
-                    if let (Some(path), Some(content)) = (words.next(), words.next())
+                    let arguments = command
+                        .split_once(' ')
+                        .map(|(_, remainder)| remainder.trim_start());
+                    if let Some((path, content)) = arguments.and_then(|value| value.split_once(' '))
                         && let Some(index) = self.resolve_terminal_path(path)
                         && self.ramfs.write_file(index, content)
                     {
@@ -3892,7 +4102,7 @@ impl Desktop {
                         append_terminal_line(
                             &mut output,
                             &mut output_len,
-                            "Usage: write <file> <single-word-content> (max 256 bytes).",
+                            "Usage: write <file> <text...> (max 256 bytes).",
                         );
                     }
                 }
@@ -3929,16 +4139,55 @@ impl Desktop {
                 "rm" => {
                     if let Some(path) = words.next()
                         && let Some(index) = self.resolve_terminal_path(path)
-                        && self.ramfs.delete(index)
+                        && let Some(trash) = self.root_directory_named("copkutusu")
+                        && self.ramfs.move_to_trash(index, trash)
                     {
                         mutated_filesystem = true;
-                        append_terminal_line(&mut output, &mut output_len, "Entry removed.");
+                        append_terminal_line(&mut output, &mut output_len, "Moved to trash.");
                     } else {
                         append_terminal_line(
                             &mut output,
                             &mut output_len,
-                            "rm: entry unavailable.",
+                            "rm: entry unavailable or name already exists in trash.",
                         );
+                    }
+                }
+                "trash" => {
+                    if let Some(trash) = self.root_directory_named("copkutusu") {
+                        let count = self.ramfs.child_count(trash);
+                        if count == 0 {
+                            append_terminal_line(&mut output, &mut output_len, "Trash is empty.");
+                        }
+                        for ordinal in 0..count {
+                            if let Some(entry) = self.ramfs.child_at(trash, ordinal)
+                                && let Some(name) = self.ramfs.name(entry)
+                            {
+                                append_terminal_line(&mut output, &mut output_len, name);
+                            }
+                        }
+                    }
+                }
+                "restore" => {
+                    if let Some(path) = words.next()
+                        && let Some(index) = self.resolve_terminal_path(path)
+                        && let Some(trash) = self.root_directory_named("copkutusu")
+                        && self.ramfs.restore_from_trash(index, trash)
+                    {
+                        mutated_filesystem = true;
+                        append_terminal_line(&mut output, &mut output_len, "Entry restored.");
+                    } else {
+                        append_terminal_line(
+                            &mut output,
+                            &mut output_len,
+                            "Usage: restore <trash-path>.",
+                        );
+                    }
+                }
+                "empty-trash" => {
+                    if let Some(trash) = self.root_directory_named("copkutusu") {
+                        let removed = self.ramfs.empty_trash(trash);
+                        mutated_filesystem = removed > 0;
+                        append_terminal_line(&mut output, &mut output_len, "Trash emptied.");
                     }
                 }
                 _ => append_terminal_line(

@@ -1,10 +1,10 @@
 //! Fixed-capacity RAM filesystem used by the early File Manager.
 //!
-//! The filesystem is intentionally volatile until a block-device driver and
-//! persistent filesystem backend are available. It supports directories,
-//! UTF-8 names, bounded file contents, listing and common CRUD operations.
+//! The filesystem operates in RAM and can be snapshotted to the dedicated
+//! YVANO DATA record store. Without that volume, changes remain volatile.
+//! It supports directories, UTF-8 names, bounded file contents and CRUD.
 
-const MAX_ENTRIES: usize = 32;
+const MAX_ENTRIES: usize = 48;
 const NAME_CAPACITY: usize = 32;
 const CONTENT_CAPACITY: usize = 256;
 
@@ -18,6 +18,7 @@ pub(super) enum EntryKind {
 struct Entry {
     used: bool,
     parent: u8,
+    trashed_parent: u8,
     kind: EntryKind,
     name: [u8; NAME_CAPACITY],
     name_len: u8,
@@ -29,6 +30,7 @@ impl Entry {
     const EMPTY: Self = Self {
         used: false,
         parent: 0,
+        trashed_parent: 0,
         kind: EntryKind::File,
         name: [0; NAME_CAPACITY],
         name_len: 0,
@@ -53,6 +55,7 @@ impl RamFs {
         fs.entries[0] = Entry {
             used: true,
             parent: 0,
+            trashed_parent: 0,
             kind: EntryKind::Directory,
             name: name_bytes("Home").0,
             name_len: name_bytes("Home").1,
@@ -61,6 +64,7 @@ impl RamFs {
         };
         let _ = fs.create_directory(0, "Belgeler");
         let _ = fs.create_directory(0, "Projeler");
+        let _ = fs.create_directory(0, "copkutusu");
         let _ = fs.create_file(
             0,
             "README.txt",
@@ -70,19 +74,206 @@ impl RamFs {
         fs
     }
 
+    /// Encode the complete filesystem into a bounded persistent record.
+    pub(super) fn serialize(&self, output: &mut [u8]) -> Option<usize> {
+        const MAGIC: &[u8; 8] = b"YVFS0001";
+        let mut cursor = 0usize;
+
+        fn put(output: &mut [u8], cursor: &mut usize, bytes: &[u8]) -> Option<()> {
+            let end = cursor.checked_add(bytes.len())?;
+            output.get_mut(*cursor..end)?.copy_from_slice(bytes);
+            *cursor = end;
+            Some(())
+        }
+
+        put(output, &mut cursor, MAGIC)?;
+        put(
+            output,
+            &mut cursor,
+            &[self.next_folder_number, self.next_copy_number],
+        )?;
+        let entry_count = self.entries.iter().filter(|entry| entry.used).count() as u8;
+        put(output, &mut cursor, &[entry_count])?;
+
+        for (index, entry) in self.entries.iter().enumerate() {
+            if !entry.used {
+                continue;
+            }
+            put(
+                output,
+                &mut cursor,
+                &[
+                    index as u8,
+                    entry.parent,
+                    entry.trashed_parent,
+                    if entry.kind == EntryKind::Directory {
+                        0
+                    } else {
+                        1
+                    },
+                    entry.name_len,
+                ],
+            )?;
+            put(output, &mut cursor, &entry.content_len.to_le_bytes())?;
+            put(
+                output,
+                &mut cursor,
+                &entry.name[..usize::from(entry.name_len)],
+            )?;
+            put(
+                output,
+                &mut cursor,
+                &entry.content[..usize::from(entry.content_len)],
+            )?;
+        }
+        Some(cursor)
+    }
+
+    /// Restore a filesystem snapshot only after validating every entry and parent.
+    pub(super) fn deserialize(&mut self, input: &[u8]) -> bool {
+        const MAGIC: &[u8; 8] = b"YVFS0001";
+        if input.len() < 11 || &input[..8] != MAGIC || input[10] as usize > MAX_ENTRIES {
+            return false;
+        }
+
+        let mut cursor = 8usize;
+        let next_folder_number = input[cursor];
+        let next_copy_number = input[cursor + 1];
+        cursor += 2;
+        let count = input[cursor] as usize;
+        cursor += 1;
+        let mut restored = [Entry::EMPTY; MAX_ENTRIES];
+
+        for _ in 0..count {
+            let Some(header) = input.get(cursor..cursor + 7) else {
+                return false;
+            };
+            cursor += 7;
+            let index = header[0] as usize;
+            let parent = header[1];
+            let trashed_parent = header[2];
+            let kind = match header[3] {
+                0 => EntryKind::Directory,
+                1 => EntryKind::File,
+                _ => return false,
+            };
+            let name_len = header[4] as usize;
+            let content_len = u16::from_le_bytes([header[5], header[6]]) as usize;
+
+            if index >= MAX_ENTRIES
+                || restored[index].used
+                || name_len == 0
+                || name_len > NAME_CAPACITY
+                || content_len > CONTENT_CAPACITY
+                || (kind == EntryKind::Directory && content_len != 0)
+            {
+                return false;
+            }
+
+            let Some(name_data) = input.get(cursor..cursor + name_len) else {
+                return false;
+            };
+            cursor += name_len;
+            let Some(content_data) = input.get(cursor..cursor + content_len) else {
+                return false;
+            };
+            cursor += content_len;
+
+            let Ok(name) = core::str::from_utf8(name_data) else {
+                return false;
+            };
+            if !valid_name(name)
+                || (kind == EntryKind::File && core::str::from_utf8(content_data).is_err())
+            {
+                return false;
+            }
+
+            let (name_buffer, _) = name_bytes(name);
+            let mut content = [0u8; CONTENT_CAPACITY];
+            content[..content_len].copy_from_slice(content_data);
+            restored[index] = Entry {
+                used: true,
+                parent,
+                trashed_parent,
+                kind,
+                name: name_buffer,
+                name_len: name_len as u8,
+                content,
+                content_len: content_len as u16,
+            };
+        }
+
+        if cursor != input.len()
+            || !restored[0].used
+            || restored[0].kind != EntryKind::Directory
+            || restored[0].parent != 0
+        {
+            return false;
+        }
+
+        for (index, entry) in restored.iter().enumerate() {
+            if !entry.used || index == 0 {
+                continue;
+            }
+            let parent = entry.parent as usize;
+            if parent >= MAX_ENTRIES
+                || !restored[parent].used
+                || restored[parent].kind != EntryKind::Directory
+                || parent == index
+            {
+                return false;
+            }
+            if entry.trashed_parent != 0 {
+                let original = entry.trashed_parent as usize;
+                if original >= MAX_ENTRIES
+                    || !restored[original].used
+                    || restored[original].kind != EntryKind::Directory
+                {
+                    return false;
+                }
+            }
+
+            let mut ancestor = parent;
+            let mut depth = 0usize;
+            while ancestor != 0 {
+                if depth >= MAX_ENTRIES {
+                    return false;
+                }
+                let next = restored[ancestor].parent as usize;
+                if next >= MAX_ENTRIES || !restored[next].used {
+                    return false;
+                }
+                ancestor = next;
+                depth += 1;
+            }
+        }
+
+        self.entries = restored;
+        self.next_folder_number = next_folder_number.max(1);
+        self.next_copy_number = next_copy_number.max(1);
+        true
+    }
+
     pub(super) fn child_count(&self, parent: usize) -> usize {
         self.entries
             .iter()
             .enumerate()
             .skip(1)
-            .filter(|(_, entry)| entry.used && usize::from(entry.parent) == parent)
+            .filter(|(index, entry)| {
+                entry.used
+                    && usize::from(entry.parent) == parent
+                    && !(parent == 0 && self.name(*index) == Some("copkutusu"))
+            })
             .count()
     }
 
     pub(super) fn child_at(&self, parent: usize, ordinal: usize) -> Option<usize> {
         let mut seen = 0usize;
         for (index, entry) in self.entries.iter().enumerate().skip(1) {
-            if entry.used && usize::from(entry.parent) == parent {
+            if entry.used
+                && usize::from(entry.parent) == parent
+                && !(parent == 0 && self.name(index) == Some("copkutusu"))
+            {
                 if seen == ordinal {
                     return Some(index);
                 }
@@ -166,6 +357,7 @@ impl RamFs {
         self.entries[index] = Entry {
             used: true,
             parent: parent as u8,
+            trashed_parent: 0,
             kind,
             name: name_bytes,
             name_len,
@@ -226,8 +418,89 @@ impl RamFs {
         true
     }
 
+    /// Move an entry into the dedicated trash directory without destroying it.
+    /// The original parent is retained so restoration returns it to its location.
+    pub(super) fn move_to_trash(&mut self, index: usize, trash: usize) -> bool {
+        if index == 0
+            || index == trash
+            || index >= MAX_ENTRIES
+            || !self.entries[index].used
+            || !self.is_directory(trash)
+            || self.parent(index) == Some(trash)
+        {
+            return false;
+        }
+
+        // Do not move a directory that contains the trash directory; that
+        // would create a parent cycle and make path traversal unsafe.
+        let mut ancestor = Some(trash);
+        while let Some(current) = ancestor {
+            if current == index {
+                return false;
+            }
+            ancestor = self.parent(current);
+        }
+
+        let parent = usize::from(self.entries[index].parent);
+        let Some(name) = self.name(index) else {
+            return false;
+        };
+        if self.find_child(trash, name).is_some() {
+            return false;
+        }
+
+        self.entries[index].trashed_parent = parent as u8;
+        self.entries[index].parent = trash as u8;
+        true
+    }
+
+    /// Restore a trashed entry to its original parent when that location remains valid.
+    pub(super) fn restore_from_trash(&mut self, index: usize, trash: usize) -> bool {
+        if index == 0
+            || index >= MAX_ENTRIES
+            || !self.entries[index].used
+            || usize::from(self.entries[index].parent) != trash
+        {
+            return false;
+        }
+
+        let parent = usize::from(self.entries[index].trashed_parent);
+        if !self.is_directory(parent) {
+            return false;
+        }
+        let Some(name) = self.name(index) else {
+            return false;
+        };
+        if self.find_child_except(parent, name, index).is_some() {
+            return false;
+        }
+
+        self.entries[index].parent = parent as u8;
+        self.entries[index].trashed_parent = 0;
+        true
+    }
+
+    /// Permanently remove every direct trash child and its descendants.
+    pub(super) fn empty_trash(&mut self, trash: usize) -> usize {
+        if !self.is_directory(trash) {
+            return 0;
+        }
+        let mut removed = 0usize;
+        while let Some(entry) = self.child_at(trash, 0) {
+            if self.delete(entry) {
+                removed = removed.saturating_add(1);
+            } else {
+                break;
+            }
+        }
+        removed
+    }
+
     pub(super) fn delete(&mut self, index: usize) -> bool {
         if index == 0 || index >= MAX_ENTRIES || !self.entries[index].used {
+            return false;
+        }
+        if self.entries[index].parent == 0 && self.name(index) == Some("copkutusu") {
             return false;
         }
         for child in 1..MAX_ENTRIES {

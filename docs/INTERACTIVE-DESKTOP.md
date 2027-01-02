@@ -1,8 +1,8 @@
 # YVANO OS — Etkileşimli masaüstü durumu
 
-> **Kapsam:** `mvp/0.3.5` dalı, masaüstü çizimini küçük hasar bölgeleriyle birleştirir, duvar kâğıdı seçimi ekler ve imleç yenilemesini iyileştirir. Main dalı bu dal birleştirilene kadar değişmez.
+> **Kapsam:** `mvp/0.3.6` dalı, masaüstü çizimini küçük hasar bölgeleriyle birleştirir, duvar kâğıdı seçimi ekler ve imleç yenilemesini iyileştirir. Main dalı bu dal birleştirilene kadar değişmez.
 
-## MVP 0.3.5 koyu masaüstü ve imleç katmanı
+## MVP 0.3.6 koyu masaüstü ve imleç katmanı
 
 - Ortak renk belirteçleri `kernel/src/theme.rs` içindedir. Masaüstü, pencere, başlat menüsü, dock, dosya yöneticisi, terminal ve bildirim yüzeyleri 3.1 sürümündeki koyu grafit/mavi paleti paylaşır.
 - Duvar kâğıdı, grafit-mavi, kuzey ışıkları, gün batımı ve çam ormanı seçeneklerinden oluşur. Prosedürel gradyan ve katmanlı dağ sırtı çözünürlük oranlarına göre çizilir; seçilen seçenek UEFI NVRAM'de saklanır.
@@ -35,3 +35,13 @@
 ```
 
 CI QEMU QMP ile dock/menü aramasını, dosya işlemlerini, Terminal RAMFS komutlarını, pencere düğmelerini ve sürükleme/boyutlandırmayı sınar; gerçek framebuffer ekran görüntülerini saklar. Hareketin ara karelerinde özgün imlecin cyan/beyaz piksel imzası aranır. Açık Start menüsünde aynı uygulama kartının içinde tekrarlanan hareketin save-under fast path kullandığı seri tanı işaretiyle doğrulanır. Durağan cursor, dock hover/çıkış, Start menüsü, File Manager ve pencere sürükleme sonrası ekran çiftleri RGB piksel bazında karşılaştırılır (RTC yazı alanı zaman değişebildiği için maskelenir). Aynı senaryo 1280×720 ve 1024×768 çözünürlüklerde çalışır; kapatma ve cold-reset istekleri de QEMU seri kaydında doğrulanır. Bunlar fiziksel donanım güç işlemi, monitör tearing ölçümü veya kalıcı depolama testi değildir.
+
+
+## MVP 0.3.6 dosya ve terminal etkileşimleri
+
+- Dosya Yöneticisi sol gezinme listesinde Çöp Kutusu bulunur; Home listesindeki dahili klasör normal öğe olarak yinelenmez.
+- Normal öğe bağlam menüsündeki silme eylemi onu Çöp Kutusu'na taşır. Çöp Kutusu içindeki menü geri yükleme ve kalıcı silme eylemleri sunar.
+- TXT dosyası açıldığında **Düzenle** düğmesi editör kipini başlatır. Klavye metni 256 baytlık RAMFS sınırı içinde saklanır; Enter yeni satır, Kaydet içeriği RAMFS'e yazar, Escape değişiklikleri iptal eder.
+- Terminal `write dosya metin...` biçiminde boşluklu içerik saklar; `trash`, `restore` ve `empty-trash` komutları RAMFS üzerinde çalışır.
+- Tüm dosyalar geçici RAM'dedir; yeniden başlatmada kaybolur. Bu dalda gerçek Wi-Fi, pil/şarj veya CPU yüzdesi göstergesi eklenmemiştir.
+- 96×96 RGBA ikon seti uygulama simgelerini, klasör/TXT/Çöp Kutusu dosya öğelerini ve Sistem Bilgisi'ndeki destek durumu simgelerini aynı grafit/cam ve mavi vurgu konseptine taşır. Wi-Fi ve pil simgeleri canlı telemetri olarak sunulmaz; sürücü/sensör yok uyarısı yanında kullanılır.

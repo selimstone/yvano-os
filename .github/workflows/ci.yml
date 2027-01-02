@@ -130,7 +130,7 @@ jobs:
       - name: Install QEMU and OVMF
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 ovmf
+          sudo apt-get install -y qemu-system-x86 ovmf dosfstools
 
       - name: Boot signed YVANO through Microsoft shim with Secure Boot enabled
         shell: bash
@@ -211,6 +211,8 @@ jobs:
           test -f "$VARS_SOURCE"
           cp "$VARS_SOURCE" build/OVMF_VARS.fd
           dd if=/dev/zero of=build/test-disk.img bs=1M count=64 status=none
+          mkfs.fat -F 32 -n "YVANO DATA" build/test-disk.img
+          echo "Prepared disposable FAT32 YVANO DATA test volume."
 
           set +e
           timeout 20s qemu-system-x86_64 \
@@ -247,7 +249,7 @@ jobs:
           grep -F "YVANO OS" build/qemu-serial.log
           grep -F "Minimal Operating System" build/qemu-serial.log
           grep -F "Kernel successfully started." build/qemu-serial.log
-          grep -F "MVP Version 0.3.5" build/qemu-serial.log
+          grep -F "MVP Version 0.3.6" build/qemu-serial.log
           grep -F "GDT/IDT initialization: PASS" build/qemu-serial.log
           grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
@@ -266,6 +268,43 @@ jobs:
           grep -F "DejaVu Sans Mono atlas: READY" build/qemu-serial.log
           grep -F "YVANO cursor set: READY" build/qemu-serial.log
           grep -F "RTC time source: READY" build/qemu-serial.log
+          grep -F "YVANO DATA FAT32 volume: READY" build/qemu-serial.log
+          grep -F "YVANO persistent boot counter: 1 (read-back verified)" build/qemu-serial.log
+
+          # Reboot with the same disposable FAT32 disk and verify that the
+          # journal record survives a real guest restart.
+          set +e
+          timeout 20s qemu-system-x86_64 \
+            -machine pc \
+            -accel tcg \
+            -smp 1 \
+            -m 512M \
+            -rtc base=localtime \
+            -vga none \
+            -device VGA,edid=on,xres=1280,yres=720 \
+            -drive if=pflash,format=raw,readonly=on,file="$CODE" \
+            -drive if=pflash,format=raw,file=build/OVMF_VARS.fd \
+            -device qemu-xhci,id=xhci \
+            -netdev user,id=net0 \
+            -device e1000,netdev=net0 \
+            -drive file=build/test-disk.img,format=raw,if=ide,index=0 \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
+            -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
+            -display none \
+            -serial stdio \
+            -monitor none \
+            -no-reboot \
+            > build/qemu-persistence-reboot.log 2>&1
+          reboot_status=$?
+          set -e
+          if [ "$reboot_status" -ne 124 ]; then
+            cat build/qemu-persistence-reboot.log
+            echo "QEMU persistence reboot exited unexpectedly (status $reboot_status)"
+            exit 1
+          fi
+          cat build/qemu-persistence-reboot.log
+          grep -F "YVANO DATA FAT32 volume: READY" build/qemu-persistence-reboot.log
+          grep -F "YVANO persistent boot counter: 2 (read-back verified)" build/qemu-persistence-reboot.log
 
       - name: Boot YVANO in QEMU with 1024 MB RAM
         shell: bash
@@ -310,6 +349,12 @@ jobs:
           grep -F "Kernel successfully started." build/qemu-1024-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-1024-serial.log
           grep -F "A/B boot health confirmation: PASS" build/qemu-1024-serial.log
+          grep -F "Hardware Core PCI discovery: PASS" build/qemu-1024-serial.log
+          grep -F "ACPI RSDP: READY" build/qemu-1024-serial.log
+          grep -F "ACPI MCFG: READY" build/qemu-1024-serial.log
+          grep -F "PCI discovery transport: pcie-ecam" build/qemu-1024-serial.log
+          grep -F "driver-candidate=Intel 82540EM / e1000" build/qemu-1024-serial.log
+          grep -F "e1000 Ethernet controller: READY" build/qemu-1024-serial.log
 
           grep -F "Framebuffer resolution: 1280x720" build/qemu-1024-serial.log
 
@@ -402,21 +447,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.5-qemu-desktop-screenshots
+          name: yvano-os-0.3.6-qemu-desktop-screenshots
           path: build/screenshots/
           if-no-files-found: ignore
 
       - name: Upload Secure Boot media template
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.5-secure-boot-template
+          name: yvano-os-0.3.6-secure-boot-template
           path: build/secure-boot/
           if-no-files-found: error
 
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.5-uefi-media
+          name: yvano-os-0.3.6-uefi-media
           path: build/esp/
           if-no-files-found: error
 
@@ -487,6 +532,6 @@ jobs:
       - name: Upload Windows UEFI media
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.5-windows-uefi-media
+          name: yvano-os-0.3.6-windows-uefi-media
           path: build/esp/
           if-no-files-found: error

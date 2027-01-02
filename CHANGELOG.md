@@ -1,6 +1,20 @@
 # Changelog
 
-> **Kapsam:** Bu belge main dalındaki MVP 0.3.4 ile birlikte gelen geliştirme/işletim yönergeleri için güncel tutulur.
+## [0.3.6] — masaüstü dosya iş akışı ve sınırlı kalıcılık
+
+- RAMFS kapasitesi 48 girdiye çıkarıldı; dosya ve klasörler Çöp Kutusu'na taşınabilir, özgün konumlarına geri alınabilir veya kalıcı silinebilir.
+- TXT editörü en fazla 256 baytlık içerikte çok satırlı düzenleme/kaydetme sunar. Terminal `write`, `trash`, `restore` ve `empty-trash` komutlarını destekler.
+- Yalnızca FAT32 volume label değeri tam olarak `YVANO DATA` olan ayrılmış hacim, legacy primary IDE LBA28 PIO üzerinden kalıcı kayıt deposu olarak kabul edilir. Dosya Yöneticisi snapshot'ları slot 1'e yazılır ve açılışta doğrulanarak geri yüklenir; slot 0 açılış sayacını tutar.
+- Kalıcı kayıt deposu 16 slot, her slotta iki bankalı 32 KiB dosya, generation ve CRC-32 doğrulaması kullanır. FAT32 metadata işlemlerinin güç kesintisinde tamamen atomik olduğu iddia edilmez.
+- `AccountRecord` platform-core veri modeli; sınırlı kullanıcı adı, opsiyonel PBKDF2-HMAC-SHA256 parola doğrulayıcısı ve en fazla 8 KiB avatar içeriğini destekler. Tuz platform entropy kaynağından sağlanmalıdır; hesap oluşturma/login UI'sı, oturum yönetimi ve profil resmi seçimi henüz entegre değildir.
+- Password digest karşılaştırması sabit uzunlukta doğrulama yapacak şekilde düzeltildi; kayıt kodu için host testleri eklendi.
+- QEMU testleri masaüstü etkileşimi, iki çözünürlük, Secure Boot shim zinciri ve ayrı FAT32 veri diskinde kalıcılık senaryolarını kapsayacak şekilde genişletildi.
+- Update Tooling, ZIP/manifest/payload hash kontrollerini ve sanal FAT32 USB güncelleme/geri alma senaryosunu doğrular.
+- Hardware Core, UEFI ACPI yapılandırma tablosundan RSDP/RSDT/XSDT/SDT/MCFG/MADT tablolarını sınırlı uzunluk ve checksum doğrulamasıyla keşfeder. MCFG tanımlıysa PCIe ECAM, aksi durumda PCI Configuration Mechanism #1 kullanılır; 128 işlevlik envanter bilinmeyen PCI kimliklerini korur ve yalnızca tam allowlist eşleşmelerine sürücü adayı verir. ACPI AML yorumlanmaz; MADT yalnızca metadata olarak tutulur, APIC başlatılmaz.
+
+**Sınırlar:** Gerçek Wi-Fi, pil/şarj telemetrisi, CPU kullanım yüzdesi, USB HID/USB depolama, AHCI/NVMe, genel disk yöneticisi, ilk açılış/login ekranı ve profil fotoğrafı yükleme yoktur. Kalıcı dosya snapshot'ı yalnızca açıkça ayrılmış `YVANO DATA` FAT32 hacminde ve desteklenen legacy IDE yolunda çalışır. Fiziksel laptop/USB testi yapılmamıştır.
+
+> **Yayımlama:** GitHub Release oluşturma, yalnızca `vX.Y.Z` etiketi `main` üzerinde ve Cargo workspace sürümüyle aynı olduğunda çalışır. Release iş akışı UEFI update ZIP'i, manifest'i ve FAT32 USB'ye çıkarılabilen UEFI boot-media ZIP'ini üretir; ISO üretmez.
 
 ## [0.3.5] — imleç, dock ve çizim düzeltmeleri
 

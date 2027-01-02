@@ -12,6 +12,7 @@ mod dock;
 mod e1000;
 mod font;
 mod graphics;
+mod hardware;
 mod input;
 mod interrupts;
 mod memory;
@@ -31,11 +32,15 @@ use uefi::{
     proto::console::gop::{GraphicsOutput, PixelFormat},
     runtime::{self, ResetType},
 };
+use yvano_platform_core::persistence::{
+    BANK_FILE_SIZE, MAX_RECORD_SIZE, PersistenceError, PersistentStore,
+};
 use yvano_platform_core::power::{PowerAction, ResetRequest, invoke_reset};
+use yvano_platform_core::storage::BlockDevice;
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
 #[unsafe(link_section = ".sbat")]
-static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.5,https://github.com/selimstone/yvano-os\n";
+static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.6,https://github.com/selimstone/yvano-os\n";
 
 // The network receive loop uses nested guards to keep each protocol boundary
 // explicit; collapsing them obscures the ordered Ethernet/IP/UDP validation.
@@ -43,6 +48,10 @@ static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.c
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
+
+    // UEFI configuration tables and ACPI physical tables are inspected before
+    // ExitBootServices; only validated metadata survives into kernel discovery.
+    let firmware_inventory = hardware::discover_firmware();
 
     // Measure the TSC against the firmware timer for dock animation pacing.
     let cycles_per_ms = calibrate_tsc();
@@ -74,35 +83,118 @@ fn main() -> Status {
         b"Platform core self-check: FAIL\r\n"
     });
 
-    let pci_inventory = pci::PciInventory::scan();
-    serial_write(b"PCI functions discovered: ");
-    serial_write_u64(pci_inventory.len as u64);
+    serial_write(b"Hardware Core PCI discovery: starting...\r\n");
+    let (hardware_inventory, pci_report) = hardware::discover(&firmware_inventory);
+    serial_write(b"Hardware Core PCI discovery: PASS\r\n");
+    if let Some(revision) = firmware_inventory.rsdp_revision {
+        serial_write(b"ACPI RSDP: READY revision ");
+        serial_write_u64(revision as u64);
+        serial_write(b"\r\n");
+    } else {
+        serial_write(b"ACPI RSDP: not found or invalid\r\n");
+    }
+    if let Some(signature) = firmware_inventory.root_signature {
+        serial_write(b"ACPI root table: ");
+        serial_write(&signature);
+        serial_write(b" entries=");
+        serial_write_u64(firmware_inventory.root_table_entries as u64);
+        serial_write(b"\r\n");
+    }
+    if firmware_inventory.mcfg.is_empty() {
+        serial_write(b"ACPI MCFG: unavailable; PCI legacy fallback permitted\r\n");
+    } else {
+        serial_write(b"ACPI MCFG: READY regions=");
+        serial_write_u64(firmware_inventory.mcfg.len() as u64);
+        serial_write(b"\r\n");
+    }
+    if let Some(madt) = firmware_inventory.madt {
+        serial_write(b"ACPI MADT: READY local-apic=");
+        serial_write_u64(madt.local_apic_count as u64);
+        serial_write(b" io-apic=");
+        serial_write_u64(madt.io_apic_count as u64);
+        serial_write(b" x2apic=");
+        serial_write_u64(madt.x2apic_count as u64);
+        serial_write(b"\r\n");
+    }
+    if firmware_inventory.table_errors != 0 {
+        serial_write(b"ACPI tables skipped after validation errors: ");
+        serial_write_u64(firmware_inventory.table_errors as u64);
+        serial_write(b"\r\n");
+    }
+    serial_write(b"PCI discovery transport: ");
+    serial_write(pci_report.transport.name().as_bytes());
+    serial_write(b"\r\nPCI ECAM regions: ");
+    serial_write_u64(pci_report.ecam_regions as u64);
+    serial_write(b"\r\nPCI buses scanned: ");
+    serial_write_u64(pci_report.buses_scanned as u64);
+    serial_write(b"\r\nPCI config access errors: ");
+    serial_write_u64(pci_report.access_errors as u64);
+    serial_write(b"\r\nPCI functions discovered: ");
+    serial_write_u64(hardware_inventory.len() as u64);
     serial_write(b"\r\nPCI network controllers: ");
-    serial_write_u64(pci_inventory.network_controller_count() as u64);
+    serial_write_u64(hardware_inventory.network_controller_count() as u64);
     serial_write(b"\r\nPCI mass-storage controllers: ");
-    serial_write_u64(pci_inventory.mass_storage_controller_count() as u64);
+    serial_write_u64(hardware_inventory.mass_storage_controller_count() as u64);
     serial_write(b"\r\nPCI USB host controllers: ");
-    serial_write_u64(pci_inventory.usb_host_controller_count() as u64);
-    serial_write(if pci_inventory.truncated {
+    serial_write_u64(hardware_inventory.usb_host_controller_count() as u64);
+    serial_write(b"\r\nPCI unknown class codes retained: ");
+    serial_write_u64(hardware_inventory.unknown_class_count() as u64);
+    serial_write(if hardware_inventory.is_truncated() {
         b"\r\nPCI inventory truncated at fixed capacity.\r\n"
     } else {
         b"\r\nPCI inventory complete.\r\n"
     });
 
-    // Probe the legacy-compatible primary IDE master. This is read-only:
-    // startup never writes to an attached system disk.
+    // Emit every retained PCI identity. Unmatched devices remain visible and
+    // are never passed to a device-specific initializer.
+    for index in 0..hardware_inventory.len() {
+        let Some(device) = hardware_inventory.device(index) else {
+            continue;
+        };
+        serial_write(b"PCI segment=");
+        serial_write_u64(device.pci.segment_group as u64);
+        serial_write(b" ");
+        serial_write_u64(device.pci.bus as u64);
+        serial_write(b":");
+        serial_write_u64(device.pci.device as u64);
+        serial_write(b".");
+        serial_write_u64(device.pci.function as u64);
+        serial_write(b" VID:DID=");
+        serial_write_hex_u16(device.pci.vendor_id);
+        serial_write(b":");
+        serial_write_hex_u16(device.pci.device_id);
+        serial_write(b" class=");
+        serial_write_hex_u8(device.pci.class_code);
+        serial_write(b"/");
+        serial_write_hex_u8(device.pci.subclass);
+        serial_write(b"/");
+        serial_write_hex_u8(device.pci.programming_interface);
+        serial_write(b" category=");
+        serial_write(device.category.name().as_bytes());
+        match device.driver_candidate {
+            Some(driver) => {
+                serial_write(b" driver-candidate=");
+                serial_write(driver.name().as_bytes());
+            }
+            None => serial_write(b" driver-candidate=none; device retained"),
+        }
+        serial_write(b"\r\n");
+    }
+
+    // Probe the legacy-compatible primary IDE master. Disk writes are only
+    // enabled after finding a FAT32 volume explicitly labelled "YVANO DATA".
     let mut ata_sector_zero = [0u8; 512];
-    let ata_storage_ready = match unsafe { ata::AtaPio::probe(ata::AtaDrive::Master) } {
+    let ata_block_count = match unsafe { ata::AtaPio::probe(ata::AtaDrive::Master) } {
         Ok(mut device) => {
             match yvano_platform_core::storage::read_exact(&mut device, 0, 1, &mut ata_sector_zero)
             {
                 Ok(()) => {
                     serial_write(b"ATA primary master sector read: PASS\r\n");
-                    true
+                    Some(device.geometry().block_count)
                 }
                 Err(_) => {
                     serial_write(b"ATA primary master read: FAILED\r\n");
-                    false
+                    None
                 }
             }
         }
@@ -117,35 +209,113 @@ fn main() -> Status {
                 _ => b"OTHER STORAGE ERROR",
             });
             serial_write(b"\r\n");
-            false
+            None
         }
     };
-    let _ = ata_storage_ready;
 
-    let mut network_device = None;
-    for device in pci_inventory.devices[..pci_inventory.len]
-        .iter()
-        .flatten()
-        .copied()
-    {
-        if device.vendor_id == 0x8086 && device.device_id == 0x100e {
-            // SAFETY: PCI discovery found the QEMU/Intel 82540EM function and
-            // no other kernel driver currently owns this device.
-            match unsafe { e1000::E1000::initialize(device) } {
-                Ok(interface) => {
-                    serial_write(b"e1000 Ethernet controller: READY\r\n");
-                    network_device = Some(interface);
-                }
-                Err(message) => {
-                    serial_write(b"e1000 Ethernet initialization failed: ");
-                    serial_write(message.as_bytes());
-                    serial_write(b"\r\n");
+    // Try a superfloppy first, then FAT32 MBR primary partitions. Protective
+    // GPT, AHCI and NVMe disks are deliberately not written by this driver.
+    let mut persistent_store = if let Some(block_count) = ata_block_count {
+        let mut volume_starts = [0u64; 5];
+        let mut volume_count = 1usize;
+        if let Ok(mbr) = yvano_platform_core::storage::parse_mbr(&ata_sector_zero, block_count) {
+            for partition in mbr.entries[..mbr.len].iter().flatten() {
+                if matches!(partition.partition_type, 0x0b | 0x0c)
+                    && volume_count < volume_starts.len()
+                {
+                    volume_starts[volume_count] = partition.first_lba as u64;
+                    volume_count += 1;
                 }
             }
-            break;
         }
+
+        let mut mounted = None;
+        for volume_start in volume_starts[..volume_count].iter().copied() {
+            let Ok(device) = (unsafe { ata::AtaPio::probe(ata::AtaDrive::Master) }) else {
+                break;
+            };
+            match PersistentStore::mount(device, volume_start) {
+                Ok(store) => {
+                    serial_write(b"YVANO DATA FAT32 volume: READY\r\n");
+                    mounted = Some(store);
+                    break;
+                }
+                Err(PersistenceError::WrongVolumeLabel) => {}
+                Err(_) => {
+                    serial_write(b"YVANO data volume candidate rejected; left unchanged.\r\n");
+                }
+            }
+        }
+
+        if let Some(mut store) = mounted {
+            let mut previous_record = [0u8; 16];
+            let mut scratch = [0u8; BANK_FILE_SIZE];
+            match store.load_latest(0, &mut previous_record, &mut scratch) {
+                Ok(previous) => {
+                    const BOOT_COUNTER_MAGIC: &[u8; 8] = b"YVBOOT01";
+                    let previous_count = match previous {
+                        Some((_, 16)) if &previous_record[..8] == BOOT_COUNTER_MAGIC => {
+                            let mut bytes = [0u8; 8];
+                            bytes.copy_from_slice(&previous_record[8..16]);
+                            u64::from_le_bytes(bytes)
+                        }
+                        _ => 0,
+                    };
+                    let next_count = previous_count.saturating_add(1);
+                    let mut record = [0u8; 16];
+                    record[..8].copy_from_slice(BOOT_COUNTER_MAGIC);
+                    record[8..16].copy_from_slice(&next_count.to_le_bytes());
+                    match store.save(0, &record, &mut scratch) {
+                        Ok(_) => {
+                            serial_write(b"YVANO persistent boot counter: ");
+                            serial_write_u64(next_count);
+                            serial_write(b" (read-back verified)\r\n");
+                        }
+                        Err(error) => {
+                            serial_write(b"YVANO persistent record write: FAILED (");
+                            serial_write_persistence_error(error);
+                            serial_write(b")\r\n");
+                        }
+                    }
+                }
+                Err(_) => {
+                    serial_write(b"YVANO persistent record read: FAILED\r\n");
+                }
+            }
+            Some(store)
+        } else {
+            serial_write(b"YVANO DATA volume not provisioned; disk left unchanged.\r\n");
+            None
+        }
+    } else {
+        None
+    };
+
+    let mut network_device = None;
+    for index in 0..hardware_inventory.len() {
+        let Some(device) = hardware_inventory.device(index) else {
+            continue;
+        };
+        if device.driver_candidate != Some(yvano_platform_core::hardware::DriverId::Intel82540Em) {
+            continue;
+        }
+
+        // SAFETY: the explicit PCI allowlist matched this exact 82540EM
+        // function, and no other kernel driver currently owns this device.
+        match unsafe { e1000::E1000::initialize(device.pci) } {
+            Ok(interface) => {
+                serial_write(b"e1000 Ethernet controller: READY\r\n");
+                network_device = Some(interface);
+            }
+            Err(message) => {
+                serial_write(b"e1000 Ethernet initialization failed: ");
+                serial_write(message.as_bytes());
+                serial_write(b"\r\n");
+            }
+        }
+        break;
     }
-    if network_device.is_none() && pci_inventory.network_controller_count() == 0 {
+    if network_device.is_none() && hardware_inventory.network_controller_count() == 0 {
         serial_write(b"No PCI network controller detected.\r\n");
     }
 
@@ -185,8 +355,8 @@ fn main() -> Status {
     serial_write(b"YVANO OS\r\n");
     serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");
-    serial_write(b"MVP Version 0.3.5\r\n");
-    serial_write(b"YVANO OS MVP 0.3.5 desktop\r\n");
+    serial_write(b"MVP Version 0.3.6\r\n");
+    serial_write(b"YVANO OS MVP 0.3.6 desktop\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
     serial_write(b"Conventional memory regions: ");
     serial_write_u64(frame_allocator.region_count() as u64);
@@ -252,6 +422,26 @@ fn main() -> Status {
             }
         };
         let mut desktop = Desktop::new(width, height, selected_wallpaper);
+        let mut persistent_fs_buffer = [0u8; MAX_RECORD_SIZE];
+        let mut persistent_scratch = [0u8; BANK_FILE_SIZE];
+        if let Some(store) = persistent_store.as_mut() {
+            match store.load_latest(1, &mut persistent_fs_buffer, &mut persistent_scratch) {
+                Ok(Some((_, length)))
+                    if desktop.restore_persistent_files(&persistent_fs_buffer[..length]) =>
+                {
+                    serial_write(b"YVANO File Manager state restored: PASS\r\n");
+                }
+                Ok(Some(_)) => {
+                    serial_write(b"YVANO File Manager state rejected; defaults loaded.\r\n")
+                }
+                Ok(None) => serial_write(b"YVANO File Manager has no saved state yet.\r\n"),
+                Err(error) => {
+                    serial_write(b"YVANO File Manager state read failed (");
+                    serial_write_persistence_error(error);
+                    serial_write(b").\r\n");
+                }
+            }
+        }
         let mut events = EventQueue::new();
         let initial_time = rtc::read();
         desktop.update_clock(initial_time);
@@ -274,7 +464,7 @@ fn main() -> Status {
             b"A/B boot control variable unavailable or invalid.\r\n"
         });
 
-        let mut clock_poll_counter = 0u32;
+        let mut last_clock_poll = tsc();
         let mut mouse_motion_reported = false;
         let mut interaction_redraw_reported = false;
         let mut focused_click_reported = false;
@@ -455,9 +645,12 @@ fn main() -> Status {
             let mut window_drag_moved = false;
             let mut window_drag_completed = false;
 
-            clock_poll_counter = clock_poll_counter.wrapping_add(1);
-            if clock_poll_counter >= 10_000_000 {
-                clock_poll_counter = 0;
+            // Poll the RTC on elapsed time, not loop iterations. Desktop
+            // input/render workloads vary significantly between hardware and
+            // software-emulated QEMU, so an iteration count can starve time.
+            let clock_now = tsc();
+            if clock_now.wrapping_sub(last_clock_poll) >= cycles_per_ms.saturating_mul(250) {
+                last_clock_poll = clock_now;
                 let previous_second = desktop.clock_second();
                 desktop.update_clock(rtc::read());
                 clock_second_changed = previous_second != desktop.clock_second();
@@ -484,6 +677,29 @@ fn main() -> Status {
                     }
                     _ => {
                         let _ = desktop.handle_event(event);
+                    }
+                }
+            }
+
+            let input_snapshot = desktop.snapshot();
+            if input_snapshot.file_operations > before.file_operations {
+                if let Some(store) = persistent_store.as_mut() {
+                    if let Some(length) = desktop.export_persistent_files(&mut persistent_fs_buffer)
+                    {
+                        match store.save(
+                            1,
+                            &persistent_fs_buffer[..length],
+                            &mut persistent_scratch,
+                        ) {
+                            Ok(_) => serial_write(b"YVANO File Manager state saved: PASS\r\n"),
+                            Err(error) => {
+                                serial_write(b"YVANO File Manager state save failed (");
+                                serial_write_persistence_error(error);
+                                serial_write(b").\r\n");
+                            }
+                        }
+                    } else {
+                        serial_write(b"YVANO File Manager state exceeds storage capacity.\r\n");
                     }
                 }
             }
@@ -790,6 +1006,23 @@ fn serial_write_ipv4(address: [u8; 4]) {
     }
 }
 
+fn serial_write_hex_u8(value: u8) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let bytes = [HEX[(value >> 4) as usize], HEX[(value & 0x0f) as usize]];
+    serial_write(&bytes);
+}
+
+fn serial_write_hex_u16(value: u16) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let bytes = [
+        HEX[((value >> 12) & 0x0f) as usize],
+        HEX[((value >> 8) & 0x0f) as usize],
+        HEX[((value >> 4) & 0x0f) as usize],
+        HEX[(value & 0x0f) as usize],
+    ];
+    serial_write(&bytes);
+}
+
 fn serial_write_u64(mut value: u64) {
     let mut buffer = [0u8; 20];
     let mut index = buffer.len();
@@ -816,6 +1049,41 @@ fn serial_initialize() {
         port_write(0x3FA, 0xC7);
         port_write(0x3FC, 0x0B);
     }
+}
+
+fn serial_write_persistence_error(error: PersistenceError) {
+    use yvano_platform_core::storage::StorageError;
+    let message = match error {
+        PersistenceError::Storage(StorageError::InvalidGeometry) => b"invalid-geometry" as &[u8],
+        PersistenceError::Storage(StorageError::BufferLengthMismatch) => b"buffer-length-mismatch",
+        PersistenceError::Storage(StorageError::OutOfRange) => b"out-of-range",
+        PersistenceError::Storage(StorageError::DeviceNotReady) => b"device-not-ready",
+        PersistenceError::Storage(StorageError::DeviceIo) => b"device-io",
+        PersistenceError::Storage(StorageError::InvalidFat32Cluster) => b"invalid-fat32-cluster",
+        PersistenceError::Storage(StorageError::OutputBufferTooSmall) => b"output-buffer-too-small",
+        PersistenceError::Storage(StorageError::Fat32ChainEndedEarly) => b"fat32-chain-ended-early",
+        PersistenceError::Storage(StorageError::DirectoryEntryNotFound) => {
+            b"directory-entry-not-found"
+        }
+        PersistenceError::Storage(StorageError::DuplicateFileName) => b"duplicate-file-name",
+        PersistenceError::Storage(StorageError::NoSpace) => b"no-space",
+        PersistenceError::Storage(StorageError::DirectoryFull) => b"directory-full",
+        PersistenceError::Storage(StorageError::InvalidShortFileName) => b"invalid-short-file-name",
+        PersistenceError::Storage(StorageError::UnsupportedFat32Geometry) => {
+            b"unsupported-fat32-geometry"
+        }
+        PersistenceError::Storage(StorageError::InvalidFat32BootSector) => {
+            b"invalid-fat32-boot-sector"
+        }
+        PersistenceError::Storage(_) => b"storage-other",
+        PersistenceError::WrongVolumeLabel => b"wrong-volume-label",
+        PersistenceError::ScratchBufferTooSmall => b"scratch-buffer-too-small",
+        PersistenceError::OutputBufferTooSmall => b"output-buffer-too-small",
+        PersistenceError::RecordTooLarge => b"record-too-large",
+        PersistenceError::GenerationExhausted => b"generation-exhausted",
+        PersistenceError::InvalidSlot => b"invalid-slot",
+    };
+    serial_write(message);
 }
 
 fn serial_write(bytes: &[u8]) {

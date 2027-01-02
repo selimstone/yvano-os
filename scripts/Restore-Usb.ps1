@@ -239,7 +239,7 @@ try {
             $name = [string]$entry.name
             try {
                 $safetyFile = Join-Path $safetyDirectory $name
-                $destination = Join-Path $EfiBootDirectory $name
+                $destination = Get-UsbTargetPath -Name $name
                 if ($entry.existed) {
                     if (-not (Test-Path -LiteralPath $safetyFile -PathType Leaf) -or (Get-Sha256 -Path $safetyFile) -ne [string]$entry.sha256) {
                         throw "Güvenlik kopyası geçersiz: $name"

@@ -14,7 +14,7 @@ mod notifications;
 mod ramfs;
 mod rtc;
 
-use desktop::Desktop;
+use desktop::{Desktop, PowerAction};
 use graphics::{Framebuffer, PixelOrder};
 use input::{EventQueue, InputEvent, Ps2Controller};
 use uefi::{
@@ -170,6 +170,26 @@ fn main() -> Status {
                         let _ = desktop.handle_event(event);
                     }
                 }
+            }
+
+            if let Some(action) = desktop.take_power_action() {
+                let (reset_type, message) = match action {
+                    PowerAction::Shutdown => (
+                        uefi::runtime::ResetType::SHUTDOWN,
+                        b"Power action requested: shutdown\r\n" as &[u8],
+                    ),
+                    PowerAction::Reboot => (
+                        uefi::runtime::ResetType::WARM,
+                        b"Power action requested: reboot\r\n" as &[u8],
+                    ),
+                };
+                serial_write(message);
+                // UEFI Runtime ResetSystem maps shutdown to the platform's
+                // ACPI S5/G2 power state and reboot to a warm platform reset.
+                // The firmware may decline runtime resets after ExitBootServices.
+                uefi::runtime::reset(reset_type, Status::SUCCESS, None);
+                serial_write(b"UEFI ResetSystem returned; requested power action unavailable.\r\n");
+                desktop.report_power_action_unavailable();
             }
 
             let after = desktop.snapshot();

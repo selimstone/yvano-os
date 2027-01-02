@@ -155,6 +155,12 @@ impl DesktopSnapshot {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum PowerAction {
+    Shutdown,
+    Reboot,
+}
+
 pub(super) struct Desktop {
     width: usize,
     height: usize,
@@ -176,6 +182,7 @@ pub(super) struct Desktop {
     terminal_len: usize,
     terminal_output: &'static str,
     terminal_commands: u64,
+    power_action: Option<PowerAction>,
     clock: Option<crate::rtc::RtcTime>,
     notifications: NotificationCenter,
     notification_open: bool,
@@ -214,6 +221,7 @@ impl Desktop {
             terminal_len: 0,
             terminal_output: "Komutlar için yardim yazın.",
             terminal_commands: 0,
+            power_action: None,
             clock: None,
             notifications: {
                 let mut center = NotificationCenter::new();
@@ -232,6 +240,18 @@ impl Desktop {
             file_operations: 0,
             turkish_input_chars: 0,
         }
+    }
+
+    pub(super) fn take_power_action(&mut self) -> Option<PowerAction> {
+        self.power_action.take()
+    }
+
+    pub(super) fn report_power_action_unavailable(&mut self) {
+        self.terminal_output = "Firmware guc istegini tamamlayamadi";
+        self.terminal_commands = self.terminal_commands.saturating_add(1);
+        self.notifications.push("Firmware guc islemini desteklemiyor");
+        self.notifications.mark_all_read();
+        self.notification_open = true;
     }
 
     pub(super) fn update_clock(&mut self, time: Option<crate::rtc::RtcTime>) -> bool {
@@ -1317,8 +1337,10 @@ impl Desktop {
         self.draw_menu_item(framebuffer, menu_x, menu_y + 118, App::SystemInfo);
         self.draw_menu_item(framebuffer, menu_x, menu_y + 166, App::Settings);
         self.draw_menu_item(framebuffer, menu_x, menu_y + 214, App::Terminal);
-        framebuffer.fill_rect(menu_x + 16, menu_y + 266, menu_width - 32, 1, 0x46556a);
-        framebuffer.draw_text(menu_x + 20, menu_y + 272, "OTURUM  •  YVANO", 0xaab8cc, 1);
+        framebuffer.fill_rounded_rect(menu_x + 16, menu_y + 266, 136, 28, 7, 0x34465f);
+        framebuffer.fill_rounded_rect(menu_x + 160, menu_y + 266, 144, 28, 7, 0x3a5272);
+        framebuffer.draw_text(menu_x + 58, menu_y + 274, "KAPAT", 0xf0f4fa, 1);
+        framebuffer.draw_text(menu_x + 172, menu_y + 274, "YENIDEN BASLAT", 0xf0f4fa, 1);
     }
 
     fn draw_context_menu(&self, framebuffer: &mut Framebuffer) {
@@ -1959,6 +1981,15 @@ impl Desktop {
         if self.menu_open {
             let (menu_x, menu_y, menu_width, _menu_height) = self.start_menu_geometry();
             if (menu_x..menu_x + menu_width).contains(&x) {
+                if (menu_y + 266..menu_y + 296).contains(&y) {
+                    if (menu_x + 16..menu_x + 152).contains(&x) {
+                        self.power_action = Some(PowerAction::Shutdown);
+                    } else if (menu_x + 160..menu_x + 304).contains(&x) {
+                        self.power_action = Some(PowerAction::Reboot);
+                    }
+                    self.menu_open = false;
+                    return;
+                }
                 let app = if (menu_y + 70..menu_y + 118).contains(&y) {
                     Some(App::Files)
                 } else if (menu_y + 118..menu_y + 166).contains(&y) {
@@ -2212,12 +2243,13 @@ impl Desktop {
     }
 
     fn execute_terminal_command(&mut self) {
-        let command =
-            core::str::from_utf8(&self.terminal_buffer[..self.terminal_len]).unwrap_or("");
+        let command = core::str::from_utf8(&self.terminal_buffer[..self.terminal_len])
+            .unwrap_or("")
+            .trim();
         self.terminal_output = if command.eq_ignore_ascii_case("yardim")
             || command.eq_ignore_ascii_case("help")
         {
-            "yardim  temizle  hakkinda  durum"
+            "yardim  temizle  hakkinda  durum  poweroff  reboot"
         } else if command.eq_ignore_ascii_case("temizle") || command.eq_ignore_ascii_case("clear") {
             ""
         } else if command.eq_ignore_ascii_case("hakkinda") || command.eq_ignore_ascii_case("about")
@@ -2225,6 +2257,21 @@ impl Desktop {
             "YVANO 0.3.1 | Rust x86_64 UEFI cekirdegi"
         } else if command.eq_ignore_ascii_case("durum") || command.eq_ignore_ascii_case("status") {
             "GOP + PS2 | RAM dosya sistemi"
+        } else if command.eq_ignore_ascii_case("poweroff")
+            || command.eq_ignore_ascii_case("shutdown")
+            || command.eq_ignore_ascii_case("kapat")
+            || command.eq_ignore_ascii_case("sudo poweroff")
+            || command.eq_ignore_ascii_case("sudo shutdown")
+        {
+            self.power_action = Some(PowerAction::Shutdown);
+            "Kapatma istegi firmware'e gonderiliyor"
+        } else if command.eq_ignore_ascii_case("reboot")
+            || command.eq_ignore_ascii_case("restart")
+            || command.eq_ignore_ascii_case("yenidenbaslat")
+            || command.eq_ignore_ascii_case("sudo reboot")
+        {
+            self.power_action = Some(PowerAction::Reboot);
+            "Yeniden baslatma istegi firmware'e gonderiliyor"
         } else if command.is_empty() {
             ""
         } else {

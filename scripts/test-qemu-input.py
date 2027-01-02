@@ -155,6 +155,29 @@ def wait_for_log(log_path: Path, marker: str, timeout: float = 6.0) -> str:
     raise TimeoutError(f"Timed out waiting for serial marker: {marker}\n{latest[-3000:]}")
 
 
+def wait_for_qemu_shutdown(qmp: QmpClient, timeout: float = 5.0) -> None:
+    """Wait for the guest's UEFI shutdown to close its QMP connection."""
+    deadline = time.monotonic() + timeout
+    buffer = b""
+    qmp.sock.settimeout(0.25)
+    while time.monotonic() < deadline:
+        try:
+            chunk = qmp.sock.recv(4096)
+        except socket.timeout:
+            continue
+        if not chunk:
+            return
+        buffer += chunk
+        for line in buffer.splitlines():
+            try:
+                message = json.loads(line.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue
+            if message.get("event") == "SHUTDOWN":
+                return
+    raise TimeoutError(f"QEMU did not report guest shutdown: {buffer[-1000:]!r}")
+
+
 def wait_for_log_count(
     log_path: Path, marker: str, expected_count: int, timeout: float = 6.0
 ) -> str:
@@ -519,6 +542,18 @@ def main() -> int:
         wait_for_log_count(log_path, "Desktop window close action: PASS", 2)
 
         wait_for_log(log_path, "Interaction dirty-region redraw: PASS")
+
+        # Exercise the actual Start-menu shutdown control. UEFI ResetSystem
+        # must power off the isolated OVMF guest without touching host firmware.
+        move_to(84, dock_y)
+        left_click(qmp)
+        wait_for_log_count(log_path, "Desktop Start menu click: PASS", 4)
+        menu_y = height - (74 + 300 + 12)
+        move_to(58 + 80, menu_y + 280)
+        left_click(qmp)
+        wait_for_log(log_path, "Power action requested: shutdown")
+        wait_for_qemu_shutdown(qmp)
+        print("QEMU UEFI Runtime Shutdown from Start menu: PASS")
         print("QEMU taskbar hover transition sweep: PASS")
         print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
         return 0

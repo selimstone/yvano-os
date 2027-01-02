@@ -10,18 +10,31 @@ const GPT_ENTRY_MIN_SIZE: u32 = 128;
 /// Errors returned by storage parsers and block-device implementations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StorageError {
+    /// Block size or device capacity is unsupported.
     InvalidGeometry,
+    /// Buffer length does not match the exact block request.
     BufferLengthMismatch,
+    /// Requested logical blocks extend past the device.
     OutOfRange,
+    /// GPT signature is absent or invalid.
     InvalidGptSignature,
+    /// GPT header fields or bounds are invalid.
     InvalidGptHeader,
+    /// GPT header CRC does not match.
     InvalidGptHeaderCrc,
+    /// GPT partition-entry-array CRC does not match.
     InvalidGptEntryCrc,
+    /// GPT entry size is outside the supported bounds.
     UnsupportedGptEntrySize,
+    /// GPT contains more entries than the bounded table can store.
     TooManyPartitions,
+    /// A partition lies outside the usable GPT range.
     InvalidPartitionBounds,
+    /// FAT32 boot sector is missing or malformed.
     InvalidFat32BootSector,
+    /// FAT32 geometry is unsupported or describes another FAT variant.
     UnsupportedFat32Geometry,
+    /// Arithmetic overflow occurred while validating disk metadata.
     ArithmeticOverflow,
 }
 

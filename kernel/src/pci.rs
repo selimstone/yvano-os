@@ -94,9 +94,7 @@ impl PciInventory {
                     }
 
                     let class = unsafe { read_config_dword(bus, device, function, 0x08) };
-                    let function_header = unsafe {
-                        read_config_dword(bus, device, function, 0x0c)
-                    };
+                    let function_header = unsafe { read_config_dword(bus, device, function, 0x0c) };
                     let entry = PciDevice {
                         bus,
                         device,

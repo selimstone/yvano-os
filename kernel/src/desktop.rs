@@ -468,52 +468,56 @@ impl Desktop {
 
         let terminal_changed = before.terminal_len != after.terminal_len
             || before.terminal_commands != after.terminal_commands;
-        let file_manager_changed = before.file_operations != after.file_operations
+        let file_manager_content_changed = before.file_operations != after.file_operations
             || before.current_directory != after.current_directory
             || before.selected_entry != after.selected_entry
-            || before.file_preview != after.file_preview
-            || before.file_name_editing != after.file_name_editing
-            || before.file_name_len != after.file_name_len;
+            || before.file_preview != after.file_preview;
+        let file_name_mode_changed = before.file_name_editing != after.file_name_editing;
+        let file_name_text_changed = before.file_name_editing
+            && after.file_name_editing
+            && before.file_name_len != after.file_name_len;
 
-        if terminal_changed
-            && let Some(index) = self.active_window
-            && self.windows[index].open
-            && !self.windows[index].minimized
-            && self.windows[index].app == App::Terminal
-        {
-            let window = self.windows[index];
-            // Ordinary typing changes only the input row. Executing a command
-            // also changes the output row, so repaint only the console surface.
-            let console_changed = before.terminal_commands != after.terminal_commands;
-            Self::push_damage(
-                &mut damage,
-                DamageRect {
-                    x: window.x.saturating_add(18),
-                    y: window
-                        .y
-                        .saturating_add(if console_changed { 86 } else { 120 }),
-                    width: window.width.saturating_sub(36),
-                    height: if console_changed { 66 } else { 34 },
-                },
-            );
-        }
-
-        if file_manager_changed
+        if (file_manager_content_changed || file_name_mode_changed || file_name_text_changed)
             && let Some(index) = self.active_window
             && self.windows[index].open
             && !self.windows[index].minimized
             && self.windows[index].app == App::Files
         {
             let window = self.windows[index];
-            Self::push_damage(
-                &mut damage,
-                DamageRect {
-                    x: window.x,
-                    y: window.y,
-                    width: window.width.saturating_add(7),
-                    height: window.height.saturating_add(8),
-                },
-            );
+            if file_manager_content_changed {
+                // Directory/list/preview changes alter the full file surface.
+                Self::push_damage(
+                    &mut damage,
+                    DamageRect {
+                        x: window.x,
+                        y: window.y,
+                        width: window.width.saturating_add(7),
+                        height: window.height.saturating_add(8),
+                    },
+                );
+            } else if file_name_mode_changed {
+                // Entering or leaving rename mode changes the toolbar layout.
+                Self::push_damage(
+                    &mut damage,
+                    DamageRect {
+                        x: window.x.saturating_add(14),
+                        y: window.y.saturating_add(52),
+                        width: window.width.saturating_sub(28),
+                        height: 40,
+                    },
+                );
+            } else {
+                // Keystrokes while renaming repaint only the editable name box.
+                Self::push_damage(
+                    &mut damage,
+                    DamageRect {
+                        x: window.x.saturating_add(264),
+                        y: window.y.saturating_add(57),
+                        width: window.width.saturating_sub(390),
+                        height: 30,
+                    },
+                );
+            }
         }
 
         if taskbar_changed {
@@ -1132,10 +1136,14 @@ impl Desktop {
         framebuffer.fill_rect(tray_divider_x, bar_y + 15, 1, 44, 0x46556a);
 
         let wifi_x = self.width.saturating_sub(270);
-        framebuffer.fill_rect(wifi_x + 4, control_y + 16, 16, 3, 0xb8c7dc);
-        framebuffer.fill_rect(wifi_x + 7, control_y + 22, 10, 3, 0xb8c7dc);
-        framebuffer.fill_rect(wifi_x + 10, control_y + 28, 4, 3, 0xb8c7dc);
-        framebuffer.fill_rect(wifi_x + 11, control_y + 35, 3, 3, 0xb8c7dc);
+        // Wi-Fi is not implemented yet; keep the tray honest instead of
+        // rendering an apparently active signal indicator.
+        let unavailable_network = 0x69788d;
+        framebuffer.fill_rect(wifi_x + 4, control_y + 16, 16, 3, unavailable_network);
+        framebuffer.fill_rect(wifi_x + 7, control_y + 22, 10, 3, unavailable_network);
+        framebuffer.fill_rect(wifi_x + 10, control_y + 28, 4, 3, unavailable_network);
+        framebuffer.fill_rect(wifi_x + 11, control_y + 35, 3, 3, unavailable_network);
+        framebuffer.draw_text(wifi_x + 3, control_y + 39, "YOK", 0xd6ad80, 1);
 
         let volume_x = self.width.saturating_sub(232);
         framebuffer.fill_rect(volume_x + 4, control_y + 20, 5, 12, 0xb8c7dc);

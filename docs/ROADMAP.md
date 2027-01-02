@@ -45,6 +45,22 @@ Bir kilometre taşı ancak çıkış kriteri test edilip belgelendiğinde tamaml
 - [x] RAMFS üzerinde klasör/dosya oluşturma, kopyalama, rename, delete, preview
 - [ ] Fiziksel USB/dizüstü girdi testi
 
+## MVP 0.3.1 — masaüstü kararlılığı ve güvenli test
+
+- [x] Görev çubuğunda hover durumunu kontrol bazında dirty-region ile yeniden çizme
+- [x] Terminal yazımında giriş satırını sınırlı yeniden çizme
+- [x] Dosya adı yeniden adlandırma giriş alanını sınırlı yeniden çizme
+- [x] Üstteki opak pencere taşınırken eski/yeni birleşik alanı tek clipped scene pass ile çizme
+- [x] Başlat menüsü konumu ve özgün Y simgesi
+- [x] UEFI Runtime üzerinden sanal kapatma ve warm reboot
+- [x] QEMU etkileşim testinde terminal reboot ve dosya adı hızlı yazım senaryoları
+- [x] Fiziksel USB testini kapsam dışı bırakıp QEMU/OVMF güvenli test yönergesini öne çıkarma
+- [ ] Donanımsal compositor, double buffering ve vsync
+- [ ] Gerçek Wi-Fi: PCI keşfi, chipset sürücüsü, firmware yükleme ve ağ yığını
+- [ ] NTP, RTC düzeltme ve saat dilimi desteği
+- [ ] Çoklu çözünürlük/DPI font kalite doğrulaması
+- [ ] USB HID/I2C HID ve fiziksel Acer doğrulaması (yalnızca ileride ayrı güvenlik incelemesiyle)
+
 ## M6 — Kalıcı depolama
 - [ ] Block-device abstraction
 - [ ] GPT/MBR partition discovery

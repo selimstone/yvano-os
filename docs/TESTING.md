@@ -1,6 +1,6 @@
-# YVANO OS — Test
+# YVANO OS MVP 0.3.1 — Test
 
-## MVP 0.3.0 QEMU / OVMF doğrulaması
+## QEMU / OVMF doğrulaması
 
 Windows PowerShell'de depo kökünden:
 
@@ -42,6 +42,23 @@ QEMU QMP etkileşim testi, masaüstünün dirty-region çizim yolunu da doğrula
 - QEMU seri tanılamasında dirty-region çizim ve sürükleme hızlı yolunun işaretleri.
 
 Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU açılış testleri ise 512 MB ve 1024 MB yapılandırmalarını doğrular. Bu sanal testler gerçek monitörde tarama kaynaklı tearing/flicker ölçümü veya fiziksel dizüstü donanımı doğrulaması değildir.
+
+## MVP 0.3.1 regresyon senaryoları
+
+Güncel `mvp/0.3.1` dalında `scripts/test-qemu-input.py` aşağıdaki ilave senaryoları çalıştırır:
+
+- Görev çubuğundaki başlatıcı, arama, uygulama simgeleri, uygulama ızgarası ve bildirim alanına giriş/çıkış hover geçişleri.
+- Terminale hızlı tuş olayları gönderilmesi ve giriş satırının güncellenmesi.
+- Dosya yeniden adlandırma alanına hızlı tuş olayları gönderilmesi; yazım sırasında yalnızca dosya adı giriş alanının dirty-region alanı güncellenir.
+- Yavaş ve hızlı pencere sürükleme, dosya yöneticisi işlemleri, iki pencere arasında geçiş ve öndeki pencereye tekrar tıklama.
+- Başlat menüsünden UEFI warm reboot ve shutdown.
+- Terminalde `reboot` komutuyla ikinci bir uçtan uca UEFI warm reboot.
+
+Yerel QEMU çalıştırıcısı reboot işlemini engellemez. Bu nedenle terminal veya Başlat menüsü yeniden başlatma isteği verdiğinde sanal makine yeniden açılır. Sanal güç kapatma isteğinde QEMU konuğu kapanır.
+
+## Güvenlik sınırı
+
+Bu sürümde doğrulama yalnızca izole QEMU/OVMF konuğunda yapılmalıdır. Ana makinenin fiziksel diskleri QEMU'ya bağlanmaz. BIOS/UEFI Boot Order, Secure Boot, TPM, BitLocker, MOK/NVRAM veya Windows EFI bölümü değiştirilmez. Fiziksel USB açılış testi bu sürüm için kapsam dışıdır.
 
 ## Sürüm sınırları
 

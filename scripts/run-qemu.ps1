@@ -15,10 +15,18 @@ foreach ($Path in @($Qemu, $Code, $VarsSource, (Join-Path $Esp "EFI\BOOT\BOOTX64
     if (!(Test-Path $Path)) { throw "Required file not found: $Path. Run .\scripts\build.ps1 first." }
 }
 Copy-Item $VarsSource $Vars -Force
+$TestDisk = Join-Path $Root "build\test-disk.img"
+$DiskStream = [IO.File]::Create($TestDisk)
+try {
+    $DiskStream.SetLength(64MB)
+}
+finally {
+    $DiskStream.Dispose()
+}
 Write-Host "Starting YVANO OS in QEMU: $MemoryMB MB RAM, 1 vCPU, 1280x720 target." -ForegroundColor Cyan
-Write-Host "Only the repository build\esp directory is attached; no host disk is attached." -ForegroundColor Yellow
+Write-Host "Attached media: repository build\esp plus a disposable 64 MB IDE test disk. No host disk is attached." -ForegroundColor Yellow
 $QemuArgs = @(
-    "-machine", "q35",
+    "-machine", "pc",
     "-accel", "tcg",
     "-smp", "1",
     "-m", ($MemoryMB.ToString() + "M"),
@@ -32,6 +40,7 @@ $QemuArgs = @(
     "-device", "usb-storage,bus=xhci.0,drive=usbstick,bootindex=1",
     "-netdev", "user,id=net0",
     "-device", "e1000,netdev=net0",
+    "-drive", "file=build/test-disk.img,format=raw,if=ide,index=0",
     "-serial", "stdio",
     "-no-reboot"
 )

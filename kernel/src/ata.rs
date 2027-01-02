@@ -84,8 +84,7 @@ impl AtaPio {
         if identify[49] & (1 << 9) == 0 {
             return Err(StorageError::UnsupportedDevice);
         }
-        let block_count =
-            ((identify[61] as u64) << 16) | identify[60] as u64;
+        let block_count = ((identify[61] as u64) << 16) | identify[60] as u64;
         if block_count == 0 || block_count - 1 > MAX_LBA28 {
             return Err(StorageError::UnsupportedDevice);
         }
@@ -193,12 +192,7 @@ impl BlockDevice for AtaPio {
         Ok(())
     }
 
-    fn write_blocks(
-        &mut self,
-        lba: u64,
-        blocks: u32,
-        input: &[u8],
-    ) -> Result<(), StorageError> {
+    fn write_blocks(&mut self, lba: u64, blocks: u32, input: &[u8]) -> Result<(), StorageError> {
         let expected = 512usize
             .checked_mul(blocks as usize)
             .ok_or(StorageError::ArithmeticOverflow)?;

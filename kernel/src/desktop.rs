@@ -979,7 +979,7 @@ impl Desktop {
         }
 
         let search_x: usize = 130;
-        let search_width = 320usize.min(self.width.saturating_sub(340));
+        let search_width = 320usize.min((self.width / 2).saturating_sub(274));
         if (search_x..search_x.saturating_add(search_width)).contains(&x)
             && (control_y..control_y + 52).contains(&y)
         {
@@ -1076,7 +1076,7 @@ impl Desktop {
         framebuffer.fill_rect(launcher_x + 21, control_y + 28, 7, 8, 0xf4f7fc);
 
         let search_x = 130;
-        let search_width = 320usize.min(self.width.saturating_sub(340));
+        let search_width = 320usize.min((self.width / 2).saturating_sub(274));
         let search_hover = self.cursor_x >= search_x
             && self.cursor_x < search_x + search_width
             && self.cursor_y >= control_y

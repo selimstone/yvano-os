@@ -31,9 +31,7 @@ use uefi::{
     proto::console::gop::{GraphicsOutput, PixelFormat},
     runtime::{self, ResetType},
 };
-use yvano_platform_core::persistence::{
-    BANK_FILE_SIZE, PersistentStore, PersistenceError,
-};
+use yvano_platform_core::persistence::{BANK_FILE_SIZE, PersistenceError, PersistentStore};
 use yvano_platform_core::power::{PowerAction, ResetRequest, invoke_reset};
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
@@ -96,27 +94,27 @@ fn main() -> Status {
     // enabled after finding a FAT32 volume explicitly labelled "YVANO DATA".
     let mut ata_sector_zero = [0u8; 512];
     let ata_block_count = match unsafe { ata::AtaPio::probe(ata::AtaDrive::Master) } {
-        Ok(mut device) => match yvano_platform_core::storage::read_exact(
-            &mut device,
-            0,
-            1,
-            &mut ata_sector_zero,
-        ) {
-            Ok(()) => {
-                serial_write(b"ATA primary master sector read: PASS\r\n");
-                Some(device.geometry().block_count)
+        Ok(mut device) => {
+            match yvano_platform_core::storage::read_exact(&mut device, 0, 1, &mut ata_sector_zero)
+            {
+                Ok(()) => {
+                    serial_write(b"ATA primary master sector read: PASS\r\n");
+                    Some(device.geometry().block_count)
+                }
+                Err(_) => {
+                    serial_write(b"ATA primary master read: FAILED\r\n");
+                    None
+                }
             }
-            Err(_) => {
-                serial_write(b"ATA primary master read: FAILED\r\n");
-                None
-            }
-        },
+        }
         Err(error) => {
             serial_write(b"ATA primary master probe failed: ");
             serial_write(match error {
                 yvano_platform_core::storage::StorageError::DeviceNotReady => b"DEVICE NOT READY",
                 yvano_platform_core::storage::StorageError::DeviceIo => b"DEVICE I/O ERROR",
-                yvano_platform_core::storage::StorageError::UnsupportedDevice => b"UNSUPPORTED DEVICE",
+                yvano_platform_core::storage::StorageError::UnsupportedDevice => {
+                    b"UNSUPPORTED DEVICE"
+                },
                 _ => b"OTHER STORAGE ERROR",
             });
             serial_write(b"\r\n");

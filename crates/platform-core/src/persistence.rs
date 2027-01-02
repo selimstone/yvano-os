@@ -1,7 +1,7 @@
 //! Redundant, checksum-validated records on a dedicated FAT32 data volume.
 //!
 //! Only a FAT32 volume whose on-disk label is exactly "YVANO DATA" is accepted.
-//! Two preallocated root files are alternated so an interrupted update leaves
+//! Two fixed-size root files are alternated so an interrupted update leaves
 //! the previous valid generation available. This is not a general-purpose VFS.
 
 use crate::fat32::Fat32Volume;
@@ -162,7 +162,9 @@ impl<D: BlockDevice> PersistentStore<D> {
                 self.volume.write_root_file(target, bank)?;
             }
             Some(_) => {
-                return Err(PersistenceError::Storage(StorageError::BufferLengthMismatch));
+                return Err(PersistenceError::Storage(
+                    StorageError::BufferLengthMismatch,
+                ));
             }
             None => self.volume.create_root_file(target, bank)?,
         }
@@ -314,7 +316,10 @@ mod tests {
         let mut store = PersistentStore::mount(MemoryDisk::yvano_data_volume(), 0).unwrap();
         let mut scratch = [0u8; BANK_FILE_SIZE];
         assert_eq!(store.save(1, b"first profile", &mut scratch), Ok(1));
-        assert_eq!(store.save(1, b"updated profile and settings", &mut scratch), Ok(2));
+        assert_eq!(
+            store.save(1, b"updated profile and settings", &mut scratch),
+            Ok(2)
+        );
         assert_eq!(store.save(2, b"separate avatar data", &mut scratch), Ok(1));
         // Fill the first root-directory cluster and force FAT32 root-chain growth.
         for slot in 3..10 {

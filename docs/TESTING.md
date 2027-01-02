@@ -4,7 +4,7 @@
 
 ## MVP 0.3.6 kalite kontrolleri
 
-Bu dalın host tarafında 43 platform-core testi bulunur. Kernel UEFI hedefinde çalıştığından masaüstü etkileşimi ayrıca QEMU QMP ile doğrulanır.
+Bu dalın host tarafında platform-core birim testleri bulunur. Kernel UEFI hedefinde çalıştığından masaüstü etkileşimi ayrıca QEMU QMP ile doğrulanır.
 
 Depo kökünden:
 

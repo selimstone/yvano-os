@@ -22,7 +22,7 @@ Dosya Yöneticisi, çekirdek içinde sabit kapasiteli ve geçici bir RAM dosya s
 | Klasör kopyalama (özyinelemeli) | Mevcut |
 | Kalıcı ATA block-device | Sınırlı: legacy primary IDE LBA28 PIO |
 | GPT/MBR | Bounded header/entry/primary partition parser; genel volume manager henüz yok |
-| FAT32 | 512-byte sector ve root 8.3 file read/create ile sınırlı |
+| FAT32 | 512-byte sector, root 8.3 file read/create/overwrite ve root-directory cluster extension |
 | Yeniden başlatma sonrası kalıcı File Manager verisi | Henüz yok |
 
 RAMFS sınırları: 48 toplam giriş, giriş başına en fazla 32 UTF-8 baytı dosya/klasör adı ve dosya başına 256 bayt içerik. Çöp Kutusu aynı giriş havuzunda bir klasör ve öğeler olarak yer kaplar. Silinen öğeler üst klasör kimliğini RAM'de saklar; ad çakışması varsa geri yükleme reddedilir. RAMFS verileri ve Çöp Kutusu durumu yeniden başlatmada kaybolur.
@@ -32,10 +32,10 @@ RAMFS sınırları: 48 toplam giriş, giriş başına en fazla 32 UTF-8 baytı d
 1. BlockDevice sözleşmesi okuma/yazma isteklerinin sektör sayısı, buffer uzunluğu ve aygıt sınırlarını kontrol eder.
 2. ATA PIO sürücüsü legacy primary IDE master üzerinde LBA28/512-byte sektör okuma ve yazma uygular. QEMU CI ayrı 64 MB IDE diskinden sector 0 okur; gerçek dahili disk kullanılmaz.
 3. GPT header ve partition entry CRC/bounds parser'ı ile MBR primary partition parser'ı platform-core içindedir. Tam bir partition manager veya AHCI/NVMe sürücüsü değildir.
-4. FAT32 volume 512-byte sector, FAT cluster chain ve root directory 8.3 file okuma/yazmayı destekler. Yeni dosyada boş cluster ayrılır, iki FAT kopyası güncellenir ve directory entry son aşamada yazılır.
-5. FAT32 root-file create/read yolu ayrı sentetik host diskinde test edilir; bu test QEMU gerçek disk reboot persistence testi değildir.
+4. FAT32 volume 512-byte sector, FAT cluster chain ve root directory 8.3 file okuma/yazmayı destekler. Yeni dosyada boş cluster ayrılır, iki FAT kopyası güncellenir ve directory entry son aşamada yazılır. Mevcut sabit boyutlu root dosyaları da güncellenebilir; root directory cluster zinciri dolduğunda genişletilir.
+5. FAT32 dosya okuma/yazma ve persistent journal yolu sentetik host block-device testlerinde doğrulanır. Ayrıca CI, geçici QEMU FAT32 veri diskine kayıt yazar ve aynı sanal diski ikinci kez başlatarak kaydı yeniden okur.
 
-FAT32 uygulaması sınırlıdır: subdirectory, long filename (LFN), rename/delete, journal, power-loss atomicity ve full consistency recovery yoktur. Kısmi yazma veya elektrik kesintisinde tutarlı kalacağı garanti edilmez. QEMU diskindeki yazılan dosyanın reboot sonrası yeniden okunması henüz CI kriteri değildir.
+FAT32 uygulaması sınırlıdır: subdirectory, long filename (LFN), rename/delete, FAT journal ve full consistency recovery yoktur. İki bankalı kayıt günlüğü bir önceki sağlam kaydı korumayı hedefler; FAT metadata güncellemeleri güç kesilmesine karşı tam atomik değildir. QEMU reboot testi normal guest restart durumunu doğrular, güç kesintisini değil.
 
 ## Güvenlik sınırı
 

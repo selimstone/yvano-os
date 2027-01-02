@@ -249,12 +249,8 @@ impl<D: BlockDevice> Fat32Volume<D> {
         }
     }
 
-
     /// Return the byte length of a root-directory file with an uppercase 8.3 name.
-    pub fn root_file_size(
-        &mut self,
-        short_name: &[u8; 11],
-    ) -> Result<Option<u32>, StorageError> {
+    pub fn root_file_size(&mut self, short_name: &[u8; 11]) -> Result<Option<u32>, StorageError> {
         let mut cluster = self.geometry.root_cluster;
         let mut visited = 0u32;
         loop {

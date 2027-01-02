@@ -84,8 +84,10 @@ pub fn parse_manifest(input: &[u8]) -> Result<ParsedManifest<'_>, ManifestError>
     let critical = boolean(required(root, b"critical")?)?;
 
     let compatibility = Object::from_value(required(root, b"compatibility")?)?;
-    if parse_version(string(required(compatibility, b"minimum_supported_version")?)?)?
-        != minimum_supported_version
+    if parse_version(string(required(
+        compatibility,
+        b"minimum_supported_version",
+    )?)?)? != minimum_supported_version
         || string(required(compatibility, b"architecture")?)? != b"x86_64"
         || string(required(compatibility, b"firmware")?)? != b"UEFI"
         || number(required(compatibility, b"boot_protocol_version")?)? != 1
@@ -109,8 +111,7 @@ pub fn parse_manifest(input: &[u8]) -> Result<ParsedManifest<'_>, ManifestError>
     let security = Object::from_value(required(root, b"security")?)?;
     if string(required(security, b"provenance")?)? != b"github-artifact-attestation"
         || !boolean(required(security, b"attestation_required")?)?
-        || string(required(security, b"attestation_workflow")?)?
-            != b".github/workflows/release.yml"
+        || string(required(security, b"attestation_workflow")?)? != b".github/workflows/release.yml"
         || string(required(security, b"secure_boot_signing")?)?
             != b"target-usb-mok-private-key-required"
     {
@@ -155,7 +156,10 @@ impl<'a> Object<'a> {
         if value.first() != Some(&b'{') || value.last() != Some(&b'}') {
             return Err(ManifestError::InvalidField);
         }
-        Ok(Self { input: value, end: value.len() - 1 })
+        Ok(Self {
+            input: value,
+            end: value.len() - 1,
+        })
     }
 
     fn get(self, key: &[u8]) -> Result<Option<&'a [u8]>, ManifestError> {
@@ -266,7 +270,10 @@ fn skip_value(input: &[u8], cursor: &mut usize, depth: usize) -> Result<(), Mani
         Some(b'n') => literal(input, cursor, b"null")?,
         Some(b'-' | b'0'..=b'9') => {
             let start = *cursor;
-            while matches!(input.get(*cursor), Some(b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')) {
+            while matches!(
+                input.get(*cursor),
+                Some(b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')
+            ) {
                 *cursor += 1;
             }
             if start == *cursor {
@@ -320,7 +327,9 @@ fn expect(input: &[u8], cursor: &mut usize, expected: u8) -> Result<(), Manifest
 }
 
 fn literal(input: &[u8], cursor: &mut usize, expected: &[u8]) -> Result<(), ManifestError> {
-    let end = (*cursor).checked_add(expected.len()).ok_or(ManifestError::InvalidJson)?;
+    let end = (*cursor)
+        .checked_add(expected.len())
+        .ok_or(ManifestError::InvalidJson)?;
     if input.get(*cursor..end) != Some(expected) {
         return Err(ManifestError::InvalidJson);
     }
@@ -389,9 +398,7 @@ fn parse_version(value: &[u8]) -> Result<Version, ManifestError> {
 }
 
 fn tag_matches(tag: &str, version: Version) -> bool {
-    tag.strip_prefix('v')
-        .and_then(Version::parse)
-        == Some(version)
+    tag.strip_prefix('v').and_then(Version::parse) == Some(version)
 }
 
 fn parse_sha256(value: &[u8]) -> Result<[u8; 32], ManifestError> {
@@ -425,7 +432,8 @@ fn valid_package_file(file: &str, version: Version) -> bool {
 }
 
 fn valid_download_url(url: &str, tag: &str, file: &str) -> bool {
-    let Some(path) = url.strip_prefix("https://github.com/selimstone/yvano-os/releases/download/") else {
+    let Some(path) = url.strip_prefix("https://github.com/selimstone/yvano-os/releases/download/")
+    else {
         return false;
     };
     path.len() == tag.len() + 1 + file.len()
@@ -498,8 +506,14 @@ mod tests {
     fn rejects_insecure_package_download_url() {
         let mut changed = VALID.to_vec();
         let marker = b"https://github.com/selimstone/yvano-os/releases/download";
-        let start = changed.windows(marker.len()).position(|window| window == marker).unwrap();
+        let start = changed
+            .windows(marker.len())
+            .position(|window| window == marker)
+            .unwrap();
         changed[start..start + 5].copy_from_slice(b"http:");
-        assert_eq!(parse_manifest(&changed), Err(ManifestError::InvalidDownloadUrl));
+        assert_eq!(
+            parse_manifest(&changed),
+            Err(ManifestError::InvalidDownloadUrl)
+        );
     }
 }

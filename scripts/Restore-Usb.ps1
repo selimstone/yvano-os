@@ -204,7 +204,7 @@ try {
         if ($expectedNames -contains "YVANO-A.EFI") { $restoreOrder += "YVANO-A.EFI" }
         $restoreOrder += "YVANO.VERSION"
         foreach ($name in $restoreOrder) {
-            $destination = Join-Path $EfiBootDirectory $name
+            $destination = Get-UsbTargetPath -Name $name
             if ($fileMap[$name].existed) {
                 Move-Item -LiteralPath (Join-Path $stageDirectory $name) -Destination $destination -Force
                 if ((Get-Item -LiteralPath $destination).Length -ne [int64]$fileMap[$name].size_bytes -or
@@ -218,7 +218,9 @@ try {
         }
 
         if ($secureBoot) {
-            foreach ($name in @("grubx64.efi", "YVANO.EFI")) {
+            $signedRestoreNames = @("grubx64.efi", "YVANO.EFI")
+            if ($expectedNames -contains "YVANO-A.EFI") { $signedRestoreNames += "YVANO-A.EFI" }
+            foreach ($name in $signedRestoreNames) {
                 $signature = Get-AuthenticodeSignature -FilePath (Get-UsbTargetPath -Name $name)
                 if ($null -eq $signature.SignerCertificate -or
                     $signature.SignerCertificate.Thumbprint -ne $mok.Thumbprint -or

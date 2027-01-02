@@ -142,7 +142,7 @@ impl E1000 {
             pci::read_config_dword(device.bus, device.device, device.function, 0x04)
         };
         let command = (command_status as u16) | 0x0005;
-        let updated = (command_status & 0xffff_0000) | command as u32;
+        let updated = command as u32;
         unsafe {
             pci::write_config_dword(
                 device.bus,

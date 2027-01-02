@@ -294,7 +294,7 @@ def main() -> int:
     socket_path = Path(sys.argv[1])
     log_path = Path(sys.argv[2])
     screenshot_dir = Path(sys.argv[3])
-    wait_for_log(log_path, "Software framebuffer backbuffer: READY", 18.0)
+    wait_for_log(log_path, "Software framebuffer backbuffer: READY (2x supersampled)", 18.0)
     wait_for_log(log_path, "Inter font atlas: READY", 18.0)
     serial = wait_for_log(log_path, "Interactive framebuffer desktop initialized.", 18.0)
     match = re.search(r"Framebuffer resolution: (\d+)x(\d+)", serial)

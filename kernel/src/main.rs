@@ -4,6 +4,7 @@
 //! YVANO kernel entry point. The first interactive shell currently uses the
 //! firmware-provided framebuffer and a polled legacy PS/2 compatibility path.
 
+mod boot_control;
 mod desktop;
 mod font;
 mod graphics;
@@ -151,6 +152,12 @@ fn main() -> Status {
         serial_write(b"\r\n");
         desktop.draw(fb);
         serial_write(b"Interactive framebuffer desktop initialized.\r\n");
+
+        serial_write(if boot_control::confirm_healthy_boot() {
+            b"A/B boot health confirmation: PASS\\r\\n"
+        } else {
+            b"A/B boot control variable unavailable or invalid.\\r\\n"
+        });
 
         let mut clock_poll_counter = 0u32;
         let mut mouse_motion_reported = false;

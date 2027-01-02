@@ -6,6 +6,7 @@
 
 mod boot_control;
 mod desktop;
+mod e1000;
 mod font;
 mod graphics;
 mod input;
@@ -73,6 +74,25 @@ fn main() -> Status {
     } else {
         b"\r\nPCI inventory complete.\r\n"
     });
+
+    let mut network_device = None;
+    for device in pci_inventory.devices[..pci_inventory.len].iter().flatten().copied() {
+        if device.vendor_id == 0x8086 && device.device_id == 0x100e {
+            // SAFETY: PCI discovery found the QEMU/Intel 82540EM function and
+            // no other kernel driver currently owns this device.
+            match unsafe { e1000::E1000::initialize(device) } {
+                Ok(interface) => {
+                    serial_write(b"e1000 Ethernet controller: READY\\r\\n");
+                    network_device = Some(interface);
+                }
+                Err(_) => serial_write(b"e1000 Ethernet controller: INITIALIZATION FAILED\\r\\n"),
+            }
+            break;
+        }
+    }
+    if network_device.is_none() && pci_inventory.network_controller_count() == 0 {
+        serial_write(b"No PCI network controller detected.\\r\\n");
+    }
     serial_write(if inter_ready {
         b"Inter font atlas: READY\r\n"
     } else {
@@ -167,8 +187,20 @@ fn main() -> Status {
         let mut window_drag_action_reported = false;
         let mut cursor_redraw_reported = false;
         let mut taskbar_switches = 0u8;
+        let mut network_buffer = [0u8; 2048];
+        let mut network_frame_reported = false;
 
         loop {
+            if let Some(interface) = network_device.as_mut() {
+                if let Some(length) = interface.receive(&mut network_buffer) {
+                    if crate::platform_core::network::parse_ethernet(&network_buffer[..length]).is_ok()
+                        && !network_frame_reported
+                    {
+                        serial_write(b"e1000 Ethernet RX frame: PASS\\r\\n");
+                        network_frame_reported = true;
+                    }
+                }
+            }
             controller.poll(&mut events);
             let before = desktop.snapshot();
             let mut left_click_seen = false;

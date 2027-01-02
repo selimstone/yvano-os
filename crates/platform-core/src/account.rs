@@ -149,7 +149,7 @@ fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
     } else {
         normalized_key[..key.len()].copy_from_slice(key);
     }
-    let mut inner = [0u8; 64 + PASSWORD_SALT_SIZE + 4];
+    let mut inner = [0u8; 64 + 32];
     for index in 0..64 {
         inner[index] = normalized_key[index] ^ 0x36;
     }

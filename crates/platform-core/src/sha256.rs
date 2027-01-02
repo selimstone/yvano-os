@@ -25,7 +25,8 @@ pub fn digest(input: &[u8]) -> [u8; 32] {
     ];
 
     let full_blocks = input.len() / 64;
-    for block in input[..full_blocks * 64].chunks_exact(64) {
+    let (input_blocks, _) = input[..full_blocks * 64].as_chunks::<64>();
+    for block in input_blocks {
         compress(&mut state, block);
     }
 
@@ -37,12 +38,14 @@ pub fn digest(input: &[u8]) -> [u8; 32] {
     let bit_len = (input.len() as u128).wrapping_mul(8) as u64;
     tail[padded_len - 8..padded_len].copy_from_slice(&bit_len.to_be_bytes());
 
-    for block in tail[..padded_len].chunks_exact(64) {
+    let (tail_blocks, _) = tail[..padded_len].as_chunks::<64>();
+    for block in tail_blocks {
         compress(&mut state, block);
     }
 
     let mut output = [0u8; 32];
-    for (chunk, word) in output.chunks_exact_mut(4).zip(state) {
+    let (chunks, _) = output.as_chunks_mut::<4>();
+    for (chunk, word) in chunks.iter_mut().zip(state) {
         chunk.copy_from_slice(&word.to_be_bytes());
     }
     output
@@ -50,7 +53,8 @@ pub fn digest(input: &[u8]) -> [u8; 32] {
 
 fn compress(state: &mut [u32; 8], block: &[u8]) {
     let mut words = [0u32; 64];
-    for (index, chunk) in block.chunks_exact(4).take(16).enumerate() {
+    let (chunks, _) = block.as_chunks::<4>();
+    for (index, chunk) in chunks.iter().take(16).enumerate() {
         words[index] = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
     }
     for index in 16..64 {

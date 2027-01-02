@@ -7,6 +7,7 @@
 extern crate std;
 
 pub mod account;
+pub mod acpi;
 pub mod arp;
 pub mod dhcp;
 pub mod dns;

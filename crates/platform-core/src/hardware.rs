@@ -84,6 +84,184 @@ impl PciFunction {
     }
 }
 
+
+/// PCI bus range selected by firmware discovery or legacy configuration access.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PciBusRange {
+    /// PCI segment group.
+    pub segment_group: u16,
+    /// First bus included in this scan.
+    pub start_bus: u8,
+    /// Last bus included in this scan.
+    pub end_bus: u8,
+}
+
+/// A fixed-capacity list of raw PCI functions, before driver classification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PciFunctionInventory {
+    /// Discovered functions, in enumeration order.
+    pub devices: [Option<PciFunction>; MAX_PCI_FUNCTIONS],
+    /// Number of valid records.
+    pub len: usize,
+    /// True when the fixed capacity was exceeded.
+    pub truncated: bool,
+}
+
+impl PciFunctionInventory {
+    /// Create an empty PCI function inventory.
+    pub const fn empty() -> Self {
+        Self {
+            devices: [None; MAX_PCI_FUNCTIONS],
+            len: 0,
+            truncated: false,
+        }
+    }
+
+    /// Append a raw PCI function, retaining a truncation flag on overflow.
+    pub fn push(&mut self, function: PciFunction) {
+        if self.len == MAX_PCI_FUNCTIONS {
+            self.truncated = true;
+            return;
+        }
+        self.devices[self.len] = Some(function);
+        self.len += 1;
+    }
+}
+
+/// Read-only PCI configuration-space access used by the shared enumerator.
+///
+/// Implementations must return None when a configuration access cannot safely
+/// be performed. A missing function should return Some(0xffff_ffff), matching
+/// the PCI configuration-space convention.
+pub trait PciConfigAccess {
+    /// Read an aligned 32-bit configuration register.
+    fn read_config_dword(
+        &mut self,
+        segment_group: u16,
+        bus: u8,
+        device: u8,
+        function: u8,
+        register_offset: u16,
+    ) -> Option<u32>;
+}
+
+/// Counters produced by the generic PCI enumerator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PciScanStats {
+    /// Number of buses walked.
+    pub buses_scanned: u16,
+    /// Number of configuration reads rejected by the access provider.
+    pub access_errors: u32,
+    /// Number of PCI functions appended to the inventory.
+    pub functions_found: u16,
+}
+
+/// Enumerate one PCI segment/bus range through a read-only config-space provider.
+///
+/// The scanner only reads the standard identity/class/header registers. It
+/// never changes BARs, command bits, bus mastering, or interrupt routing.
+pub fn scan_pci_region<A: PciConfigAccess>(
+    access: &mut A,
+    range: PciBusRange,
+    inventory: &mut PciFunctionInventory,
+) -> PciScanStats {
+    let mut stats = PciScanStats::default();
+    if range.start_bus > range.end_bus {
+        stats.access_errors = 1;
+        return stats;
+    }
+
+    'buses: for bus in range.start_bus..=range.end_bus {
+        stats.buses_scanned = stats.buses_scanned.saturating_add(1);
+        for device in 0..32u8 {
+            let Some(function_zero_id) =
+                access.read_config_dword(range.segment_group, bus, device, 0, 0x00)
+            else {
+                stats.access_errors = stats.access_errors.saturating_add(1);
+                continue;
+            };
+            if function_zero_id as u16 == 0xffff {
+                continue;
+            }
+
+            let Some(function_zero_header) =
+                access.read_config_dword(range.segment_group, bus, device, 0, 0x0c)
+            else {
+                stats.access_errors = stats.access_errors.saturating_add(1);
+                continue;
+            };
+            let functions = if (function_zero_header >> 16) as u8 & 0x80 != 0 {
+                8
+            } else {
+                1
+            };
+
+            for function in 0..functions {
+                let id = if function == 0 {
+                    function_zero_id
+                } else {
+                    match access.read_config_dword(
+                        range.segment_group,
+                        bus,
+                        device,
+                        function,
+                        0x00,
+                    ) {
+                        Some(value) => value,
+                        None => {
+                            stats.access_errors = stats.access_errors.saturating_add(1);
+                            continue;
+                        }
+                    }
+                };
+                let vendor_id = id as u16;
+                if vendor_id == 0xffff {
+                    continue;
+                }
+
+                let Some(class) = access.read_config_dword(
+                    range.segment_group,
+                    bus,
+                    device,
+                    function,
+                    0x08,
+                ) else {
+                    stats.access_errors = stats.access_errors.saturating_add(1);
+                    continue;
+                };
+                let Some(function_header) = access.read_config_dword(
+                    range.segment_group,
+                    bus,
+                    device,
+                    function,
+                    0x0c,
+                ) else {
+                    stats.access_errors = stats.access_errors.saturating_add(1);
+                    continue;
+                };
+
+                inventory.push(PciFunction {
+                    bus,
+                    device,
+                    function,
+                    vendor_id,
+                    device_id: (id >> 16) as u16,
+                    class_code: (class >> 24) as u8,
+                    subclass: (class >> 16) as u8,
+                    programming_interface: (class >> 8) as u8,
+                    header_type: ((function_header >> 16) & 0x7f) as u8,
+                });
+                stats.functions_found = stats.functions_found.saturating_add(1);
+                if inventory.truncated {
+                    break 'buses;
+                }
+            }
+        }
+    }
+    stats
+}
+
+
 /// Broad PCI device category. Unrecognized base-class values are preserved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceCategory {
@@ -251,6 +429,11 @@ impl HardwareInventory {
         inventory
     }
 
+    /// Build an inventory from a raw PCI discovery result.
+    pub fn from_pci_inventory(inventory: &PciFunctionInventory) -> Self {
+        Self::from_pci_slots(&inventory.devices, inventory.len, inventory.truncated)
+    }
+
     /// Number of retained devices.
     pub const fn len(&self) -> usize {
         self.len
@@ -342,6 +525,146 @@ mod tests {
             programming_interface: 0,
             header_type: 0,
         }
+    }
+
+    struct FakePciAccess {
+        functions: [Option<PciFunction>; 4],
+        len: usize,
+        fail_device: Option<u8>,
+    }
+
+    impl PciConfigAccess for FakePciAccess {
+        fn read_config_dword(
+            &mut self,
+            segment_group: u16,
+            bus: u8,
+            device: u8,
+            function: u8,
+            register_offset: u16,
+        ) -> Option<u32> {
+            if segment_group != 0 || bus != 0 {
+                return Some(u32::MAX);
+            }
+            if self.fail_device == Some(device) {
+                return None;
+            }
+
+            let matched = self.functions[..self.len]
+                .iter()
+                .flatten()
+                .find(|entry| {
+                    entry.device == device
+                        && entry.function == function
+                        && entry.bus == bus
+                });
+            match register_offset {
+                0x00 => Some(matched.map_or(u32::MAX, |entry| {
+                    ((entry.device_id as u32) << 16) | entry.vendor_id as u32
+                })),
+                0x08 => Some(matched.map_or(u32::MAX, |entry| {
+                    ((entry.class_code as u32) << 24)
+                        | ((entry.subclass as u32) << 16)
+                        | ((entry.programming_interface as u32) << 8)
+                })),
+                0x0c => {
+                    let has_multiple = self.functions[..self.len]
+                        .iter()
+                        .flatten()
+                        .any(|entry| entry.bus == bus && entry.device == device && entry.function > 0);
+                    Some(((matched.map_or(0, |entry| entry.header_type) as u32)
+                        | if function == 0 && has_multiple { 0x80 } else { 0 })
+                        << 16)
+                }
+                _ => Some(0),
+            }
+        }
+    }
+
+    #[test]
+    fn shared_pci_scanner_enumerates_multifunction_and_unknown_devices() {
+        let functions = [
+            Some(pci(0x8086, 0x100e, 0x02, 0x00)),
+            Some(PciFunction {
+                bus: 0,
+                device: 3,
+                function: 1,
+                vendor_id: 0x1234,
+                device_id: 0xabcd,
+                class_code: 0x42,
+                subclass: 0x17,
+                programming_interface: 0x09,
+                header_type: 0,
+            }),
+            Some(PciFunction {
+                bus: 0,
+                device: 7,
+                function: 0,
+                vendor_id: 0x1af4,
+                device_id: 0x1001,
+                class_code: 0x01,
+                subclass: 0x00,
+                programming_interface: 0x00,
+                header_type: 0,
+            }),
+            None,
+        ];
+        let mut access = FakePciAccess {
+            functions,
+            len: 3,
+            fail_device: None,
+        };
+        let mut inventory = PciFunctionInventory::empty();
+        let stats = scan_pci_region(
+            &mut access,
+            PciBusRange {
+                segment_group: 0,
+                start_bus: 0,
+                end_bus: 0,
+            },
+            &mut inventory,
+        );
+
+        assert_eq!(inventory.len, 3);
+        assert_eq!(stats.functions_found, 3);
+        assert_eq!(inventory.devices[1].unwrap().function, 1);
+        assert_eq!(inventory.devices[1].unwrap().vendor_id, 0x1234);
+        assert_eq!(inventory.devices[1].unwrap().programming_interface, 0x09);
+        assert_eq!(inventory.devices[2].unwrap().class_code, 0x01);
+    }
+
+    #[test]
+    fn shared_pci_scanner_records_provider_errors_without_panicking() {
+        let functions = [Some(pci(0x8086, 0x100e, 0x02, 0x00)), None, None, None];
+        let mut access = FakePciAccess {
+            functions,
+            len: 1,
+            fail_device: Some(5),
+        };
+        let mut inventory = PciFunctionInventory::empty();
+        let stats = scan_pci_region(
+            &mut access,
+            PciBusRange {
+                segment_group: 0,
+                start_bus: 0,
+                end_bus: 0,
+            },
+            &mut inventory,
+        );
+
+        assert_eq!(inventory.len, 1);
+        assert!(stats.access_errors > 0);
+        assert_eq!(inventory.devices[0].unwrap().vendor_id, 0x8086);
+    }
+
+    #[test]
+    fn function_inventory_overflow_is_explicit() {
+        let function = pci(0x1234, 0x5678, 0xff, 0xff);
+        let mut inventory = PciFunctionInventory::empty();
+        for _ in 0..=MAX_PCI_FUNCTIONS {
+            inventory.push(function);
+        }
+        assert_eq!(inventory.len, MAX_PCI_FUNCTIONS);
+        assert!(inventory.truncated);
     }
 
     #[test]

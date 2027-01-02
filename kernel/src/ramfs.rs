@@ -74,6 +74,106 @@ impl RamFs {
         fs
     }
 
+    /// Encode the complete filesystem into a bounded persistent record.
+    pub(super) fn serialize(&self, output: &mut [u8]) -> Option<usize> {
+        const MAGIC: &[u8; 8] = b"YVFS0001";
+        let mut cursor = 0usize;
+        fn put(output: &mut [u8], cursor: &mut usize, bytes: &[u8]) -> Option<()> {
+            let end = cursor.checked_add(bytes.len())?;
+            output.get_mut(*cursor..end)?.copy_from_slice(bytes);
+            *cursor = end;
+            Some(())
+        }
+        put(output, &mut cursor, MAGIC)?;
+        put(output, &mut cursor, &[self.next_folder_number, self.next_copy_number])?;
+        put(output, &mut cursor, &(MAX_ENTRIES as u8).to_le_bytes())?;
+        for (index, entry) in self.entries.iter().enumerate() {
+            if !entry.used { continue; }
+            put(output, &mut cursor, &[index as u8, entry.parent, entry.trashed_parent,
+                if entry.kind == EntryKind::Directory { 0 } else { 1 },
+                entry.name_len])?;
+            put(output, &mut cursor, &entry.content_len.to_le_bytes())?;
+            put(output, &mut cursor, &entry.name[..usize::from(entry.name_len)])?;
+            put(output, &mut cursor, &entry.content[..usize::from(entry.content_len)])?;
+        }
+        Some(cursor)
+    }
+
+    /// Restore a filesystem snapshot only after validating every entry and parent.
+    pub(super) fn deserialize(&mut self, input: &[u8]) -> bool {
+        const MAGIC: &[u8; 8] = b"YVFS0001";
+        if input.len() < 11 || &input[..8] != MAGIC || input[10] as usize > MAX_ENTRIES {
+            return false;
+        }
+        let mut cursor = 8usize;
+        let next_folder_number = input[cursor];
+        let next_copy_number = input[cursor + 1];
+        cursor += 2;
+        let count = input[cursor] as usize;
+        cursor += 1;
+        let mut restored = [Entry::EMPTY; MAX_ENTRIES];
+        for _ in 0..count {
+            let Some(header) = input.get(cursor..cursor + 7) else { return false; };
+            cursor += 7;
+            let index = header[0] as usize;
+            let parent = header[1];
+            let trashed_parent = header[2];
+            let kind = match header[3] {
+                0 => EntryKind::Directory,
+                1 => EntryKind::File,
+                _ => return false,
+            };
+            let name_len = header[4] as usize;
+            let content_len = u16::from_le_bytes([header[5], header[6]]) as usize;
+            if index >= MAX_ENTRIES || restored[index].used
+                || name_len == 0 || name_len > NAME_CAPACITY
+                || content_len > CONTENT_CAPACITY
+                || (kind == EntryKind::Directory && content_len != 0)
+            { return false; }
+            let Some(name_data) = input.get(cursor..cursor + name_len) else { return false; };
+            cursor += name_len;
+            let Some(content_data) = input.get(cursor..cursor + content_len) else { return false; };
+            cursor += content_len;
+            let Ok(name) = core::str::from_utf8(name_data) else { return false; };
+            if !valid_name(name) || (kind == EntryKind::File && core::str::from_utf8(content_data).is_err()) {
+                return false;
+            }
+            let (mut name_bytes, _) = name_bytes(name);
+            let mut content = [0u8; CONTENT_CAPACITY];
+            content[..content_len].copy_from_slice(content_data);
+            restored[index] = Entry {
+                used: true,
+                parent,
+                trashed_parent,
+                kind,
+                name: core::mem::replace(&mut name_bytes, [0; NAME_CAPACITY]),
+                name_len: name_len as u8,
+                content,
+                content_len: content_len as u16,
+            };
+        }
+        if cursor != input.len() || !restored[0].used
+            || restored[0].kind != EntryKind::Directory || restored[0].parent != 0
+        { return false; }
+        for (index, entry) in restored.iter().enumerate() {
+            if !entry.used || index == 0 { continue; }
+            let parent = entry.parent as usize;
+            if parent >= MAX_ENTRIES || !restored[parent].used
+                || restored[parent].kind != EntryKind::Directory || parent == index
+            { return false; }
+            if entry.trashed_parent != 0 {
+                let original = entry.trashed_parent as usize;
+                if original >= MAX_ENTRIES || !restored[original].used
+                    || restored[original].kind != EntryKind::Directory
+                { return false; }
+            }
+        }
+        self.entries = restored;
+        self.next_folder_number = next_folder_number.max(1);
+        self.next_copy_number = next_copy_number.max(1);
+        true
+    }
+
     pub(super) fn child_count(&self, parent: usize) -> usize {
         self.entries
             .iter()

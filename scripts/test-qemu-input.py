@@ -329,6 +329,9 @@ def main() -> int:
         # Verify that PS/2 relative motion reaches the bell target before
         # sending a click; then assert the click event and panel state separately.
         move_to(width - 30, height - 37)
+        # Let the guest consume the final motion packet before the click so
+        # the click snapshot is already inside the notification hit target.
+        wait_for_log(log_path, "PS/2 notification target position: PASS")
         left_click_with_motion(qmp)
         wait_for_log(log_path, "PS/2 nonzero mouse button event: PASS")
         wait_for_log(log_path, "PS/2 first left click location logged: PASS")

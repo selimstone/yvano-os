@@ -77,3 +77,9 @@ Windows Update Tooling workflow'u:
 
 Sanal USB testi, gerçek bir USB kontrolcüsü veya firmware üzerinde çalışmaz. GitHub CLI ve attestation doğrulama komutları testte taklit edilir; bu CI adımı gerçek bir GitHub Release'in imzasını doğruladığı anlamına gelmez. Fiziksel USB ve gerçek Release attestation testleri ayrıca yapılmalıdır.
 
+
+## Kernel-side implementation progress
+
+The kernel now links the no_std yvano-platform-core crate. It contains algorithm boundaries for block I/O, GPT/FAT32 metadata, Ethernet/IPv4/UDP/TCP packet parsing, release-version compatibility and update transaction state transitions. CI runs its unit tests on the host and the UEFI kernel runs a startup self-check.
+
+This does not yet provide physical storage or network I/O. A block-device implementation, partition-backed FAT32 file operations, a NIC driver, DHCP/DNS, a TCP state machine and TLS/authenticated HTTP transport are still required before Settings can download or stage an update. The current boot path exits UEFI Boot Services before the desktop, so firmware file/network protocols cannot be called from the desktop loop.

@@ -249,7 +249,9 @@ try {
     if (-not $PSCmdlet.ShouldProcess("$($DriveLetter): $($disk.FriendlyName)", "YVANO OS $releaseVersion güncellemesini uygula")) { return }
 
     $timestamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
-    $backupDirectory = Join-Path $DriveRoot "YVANO-UPDATE-BACKUPS\from-$CurrentVersion-to-$releaseVersion-$timestamp"
+        $backupRoot = Join-Path $DriveRoot "YVANO-UPDATE-BACKUPS"
+    New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+    $backupDirectory = Join-Path $backupRoot "from-$CurrentVersion-to-$releaseVersion-$timestamp"
     $usbStageDirectory = Join-Path $EfiBootDirectory (".yvano-update-" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $backupDirectory -Force | Out-Null
     New-Item -ItemType Directory -Path $usbStageDirectory -Force | Out-Null

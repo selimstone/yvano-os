@@ -246,7 +246,37 @@ try {
     $forwardVersion = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
     if ($forwardVersion -ne "0.3.2") { throw "Pre-restore safety snapshot did not restore the new version: $forwardVersion" }
 
-    Write-Host "USB updater + injected partial-write rollback + verified backup + reversible manual recovery integration test: PASS" -ForegroundColor Green
+    # First-release media may have no YVANO.VERSION marker. The updater must
+    # accept an explicitly supplied current version and recovery must remove
+    # the newly introduced marker while restoring the original binaries.
+    Remove-Item -LiteralPath (Join-Path $usbRoot "YVANO-UPDATE-BACKUPS") -Recurse -Force
+    [IO.File]::WriteAllBytes((Join-Path $efiDirectory "BOOTX64.EFI"), $oldBootloader)
+    [IO.File]::WriteAllBytes((Join-Path $efiDirectory "YVANO.EFI"), $oldKernel)
+    Remove-Item -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Force
+
+    & $updater -DriveLetter $driveLetter -CurrentVersion "0.3.0" -TargetVersion "0.3.2"
+    if ((Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim() -ne "0.3.2") {
+        throw "A legacy USB did not receive the initial version marker."
+    }
+    $legacyBackup = Get-ChildItem -LiteralPath (Join-Path $usbRoot "YVANO-UPDATE-BACKUPS") -Directory |
+        Where-Object { $_.Name -like "from-0.3.0-to-0.3.2-*" } |
+        Sort-Object LastWriteTimeUtc -Descending |
+        Select-Object -First 1
+    if ($null -eq $legacyBackup) { throw "Legacy USB backup was not created." }
+    $legacyManifest = Get-Content -LiteralPath (Join-Path $legacyBackup.FullName "backup-manifest.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $legacyMarker = @($legacyManifest.files | Where-Object { $_.name -eq "YVANO.VERSION" })[0]
+    if ($legacyMarker.existed -ne $false) { throw "Legacy USB backup incorrectly recorded a pre-existing version marker." }
+
+    & $restoreTool -DriveLetter $driveLetter -BackupDirectory "$($driveLetter):\YVANO-UPDATE-BACKUPS\$($legacyBackup.Name)"
+    if (Test-Path -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION")) {
+        throw "Legacy USB recovery did not remove the version marker that was absent before update."
+    }
+    if ([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $efiDirectory "BOOTX64.EFI"))) -ne [Convert]::ToBase64String($oldBootloader) -or
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $efiDirectory "YVANO.EFI"))) -ne [Convert]::ToBase64String($oldKernel)) {
+        throw "Legacy USB recovery did not restore the original EFI payload bytes."
+    }
+
+    Write-Host "USB updater + injected partial-write rollback + tamper rejection + reversible recovery + legacy-media recovery integration test: PASS" -ForegroundColor Green
 }
 finally {
     $env:Path = $oldPath
@@ -259,6 +289,7 @@ finally {
     Remove-Item function:\Get-Disk -ErrorAction SilentlyContinue
     Remove-Item function:\Get-Volume -ErrorAction SilentlyContinue
     Remove-Item function:\Read-Host -ErrorAction SilentlyContinue
+    Remove-Item function:\Move-Item -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $testRoot) {
         Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
     }

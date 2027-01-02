@@ -86,12 +86,11 @@ try {
     foreach ($name in $expectedNames) {
         if (-not $fileMap.ContainsKey($name)) { throw "Yedek manifestinde $name girdisi eksik." }
     }
-    if (-not $fileMap["YVANO.VERSION"].existed) {
-        throw "Önceki sürüm işaretçisi yedekte yok; sürüm doğrulaması yapılamaz."
-    }
-    $backupVersion = (Get-Content -LiteralPath (Join-Path $backupFullPath "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
-    if ($backupVersion -ne $fromVersion) {
-        throw "Yedek içindeki YVANO.VERSION from_version ile eşleşmiyor."
+    if ($fileMap["YVANO.VERSION"].existed) {
+        $backupVersion = (Get-Content -LiteralPath (Join-Path $backupFullPath "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
+        if ($backupVersion -ne $fromVersion) {
+            throw "Yedek içindeki YVANO.VERSION from_version ile eşleşmiyor."
+        }
     }
 
     if ($secureBoot) {

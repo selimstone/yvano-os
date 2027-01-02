@@ -32,7 +32,7 @@ const REG_RAH: u16 = 0x5404;
 
 const CTRL_RST: u32 = 1 << 26;
 const EERD_START: u32 = 1;
-const EERD_DONE: u32 = 1 << 1;
+const EERD_DONE: u32 = 0x10;
 const RCTL_EN: u32 = 1 << 1;
 const RCTL_BAM: u32 = 1 << 15;
 const RCTL_SECRC: u32 = 1 << 26;

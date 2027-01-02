@@ -324,19 +324,14 @@ impl<D: BlockDevice> Fat32Volume<D> {
             .checked_add(2)
             .ok_or(StorageError::ArithmeticOverflow)?;
         for cluster in start.max(2)..end {
-            if decode_fat32_cluster(self.read_fat_entry_raw(cluster)?)
-                == Fat32ClusterLink::Free
-            {
+            if decode_fat32_cluster(self.read_fat_entry_raw(cluster)?) == Fat32ClusterLink::Free {
                 return Ok(Some(cluster));
             }
         }
         Ok(None)
     }
 
-    fn find_root_slot(
-        &mut self,
-        short_name: &[u8; 11],
-    ) -> Result<(u32, usize), StorageError> {
+    fn find_root_slot(&mut self, short_name: &[u8; 11]) -> Result<(u32, usize), StorageError> {
         let mut cluster = self.geometry.root_cluster;
         let mut visited = 0u32;
         let mut deleted_slot = None;
@@ -443,8 +438,7 @@ impl<D: BlockDevice> Fat32Volume<D> {
                 let remaining = contents.len().saturating_sub(input_offset);
                 let count = remaining.min(DEFAULT_SECTOR_SIZE);
                 if count > 0 {
-                    sector[..count]
-                        .copy_from_slice(&contents[input_offset..input_offset + count]);
+                    sector[..count].copy_from_slice(&contents[input_offset..input_offset + count]);
                     input_offset += count;
                 }
                 let lba = first_lba
@@ -496,9 +490,7 @@ fn valid_short_name(name: &[u8; 11]) -> bool {
         true
     }
 
-    name[..8].iter().any(|byte| *byte != b' ')
-        && valid_field(&name[..8])
-        && valid_field(&name[8..])
+    name[..8].iter().any(|byte| *byte != b' ') && valid_field(&name[..8]) && valid_field(&name[8..])
 }
 
 #[cfg(test)]

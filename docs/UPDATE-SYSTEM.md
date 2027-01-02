@@ -2,9 +2,11 @@
 
 ## Durum özeti
 
-MVP 0.3.2, YVANO UEFI medyaları için sürüm paketleme, provenance doğrulama ve Windows ana makinesinden USB güncelleme temelini ekler. Bu bir işletim sistemi içi otomatik güncelleme istemcisi değildir.
+MVP 0.3.2'de Windows host-side USB güncelleyici, release paket/manifest/payload doğrulaması, GitHub Actions attestation üretim workflow'u, MOK imzalama, yedekleme ve geri yükleme araçları vardır.
 
-Mevcut kernel; UEFI Boot Services'ten çıktıktan sonra GOP framebuffer ve PS/2 polling masaüstü döngüsünde çalışır. Mevcut kodda TCP/IP veya Wi-Fi ağı, HTTP/TLS istemcisi, USB Mass Storage, block-device arabirimi, GPT/MBR keşfi, FAT32 dosya sistemi veya kalıcı kullanıcı alanı yoktur. RAMFS verileri yeniden başlatmada kaybolur. Ayarlar uygulaması bilgi amaçlıdır. Bu nedenle kernel kendi içinden GitHub'a bağlanamaz, paketi indiremez veya önyükleme dosyalarını güvenli biçimde değiştiremez.
+Kernel tarafında QEMU ile doğrulanmış sınırlı ağ ve depolama katmanları eklendi: Intel 82540EM e1000 BAR0 MMIO RX/TX, DHCPv4, ARP, DNS A çözümleme, primary IDE LBA28 ATA PIO BlockDevice ve FAT32 512-byte root 8.3 file read/create. UEFI bootloader ayrıca CRC kontrollü NVRAM A/B boot-control kaydından slot seçebilir; kernel masaüstü sağlıklı açıldıktan sonra pending slotu onaylar.
+
+Bunlar tam OS-native updater değildir. Settings içinden çalışan TLS/HTTPS istemcisi, sertifika/hostname doğrulama, GitHub Release/asset indirme, işletim sistemi içinde artifact attestation doğrulaması, Slot B için payload staging ve Settings UI entegrasyonu henüz yoktur. FAT32 yazma da sınırlıdır; journal/power-loss atomicity ve reboot persistence testi yoktur. Fiziksel USB ve gerçek laptop NIC/storage doğrulaması ayrıca yapılmalıdır.
 
 ## MVP 0.3.2'de çalışan tasarım
 
@@ -78,14 +80,23 @@ Windows Update Tooling workflow'u:
 Sanal USB testi, gerçek bir USB kontrolcüsü veya firmware üzerinde çalışmaz. GitHub CLI ve attestation doğrulama komutları testte taklit edilir; bu CI adımı gerçek bir GitHub Release'in imzasını doğruladığı anlamına gelmez. Fiziksel USB ve gerçek Release attestation testleri ayrıca yapılmalıdır.
 
 
-## Kernel-side implementation progress
+## Kernel transport and storage implementation
 
-The kernel now links the no_std yvano-platform-core crate. It contains algorithm boundaries for block I/O, GPT/FAT32 metadata, Ethernet/IPv4/UDP/TCP packet parsing, release-version compatibility and update transaction state transitions. CI runs its unit tests on the host and the UEFI kernel runs a startup self-check.
+The kernel links a no_std yvano-platform-core crate. Its 41 host tests cover block I/O bounds, GPT/MBR/FAT32 metadata, FAT32 root-file creation/readback, Ethernet/IPv4/UDP/TCP parsing, DHCP/ARP/DNS, SHA-256, manifest validation and A/B boot-control policy.
 
-This does not yet provide physical storage or network I/O. A block-device implementation, partition-backed FAT32 file operations, a NIC driver, DHCP/DNS, a TCP state machine and TLS/authenticated HTTP transport are still required before Settings can download or stage an update. The current boot path exits UEFI Boot Services before the desktop, so firmware file/network protocols cannot be called from the desktop loop.
+Under QEMU/OVMF, CI verifies:
+- PCI discovery sees the emulated 82540EM network controller.
+- ATA PIO reads sector 0 from a disposable IDE disk.
+- e1000 BAR0 MMIO initializes, transmits/receives frames and obtains a DHCP lease.
+- ARP resolves the DHCP-provided DNS server and DNS resolves api.github.com.
+- Normal UEFI boot, 1024 MB boot, Secure Boot shim boot and PS/2 desktop QMP interaction all pass.
 
-## Network and storage transport progress
+FAT32 read/write is intentionally limited to 512-byte sectors and root-directory 8.3 file operations. It updates both FAT copies and commits a root entry after data writes, but has no journal or power-loss-atomic transaction. It has not been tested for reboot persistence on a QEMU disk.
 
-The kernel branch now includes an x86 legacy ATA PIO LBA28 driver implementing the shared block-device trait, plus an e1000 polling driver for the QEMU Intel 82540EM model. The network core contains DHCPv4, ARP, DNS A-query parsing and UDP frame construction. The kernel attempts to obtain a DHCP lease, resolve the MAC address of its DNS server and resolve api.github.com.
+The ATA driver is legacy primary IDE LBA28 only, not AHCI/NVMe. The e1000 driver is validated against QEMU Intel 82540EM only, not the physical laptop network adapter. No xHCI/USB Mass Storage or Wi-Fi driver is included.
 
-The update client is not yet able to download a release: TCP connection management, TLS certificate validation, GitHub API/asset HTTP, and artifact-attestation verification in the OS remain to be implemented. Likewise, ATA PIO is not an AHCI/NVMe driver; writable FAT32 staging is still outstanding. These limitations must remain visible in Settings and the release documentation.
+## Remaining work for Settings-driven OS updates
+
+The kernel is not yet able to safely download and apply an OS release from Settings. Required work still includes TCP retransmission/congestion/connection hardening, TLS 1.2/1.3 with certificate and hostname validation, HTTP response handling for GitHub API and release assets, in-OS verification of GitHub artifact attestations, staging the verified payload into the inactive EFI slot, setting the pending A/B boot record, and exposing progress/errors/confirmation in Settings.
+
+The bootloader and kernel already understand the persistent A/B boot-control record and boot-health confirmation, but no Settings update service currently writes the inactive slot or creates a pending update. Host-side USB updater remains the currently usable update path; physical USB and real Release attestation require separate tests.

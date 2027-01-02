@@ -90,9 +90,12 @@ Sınır: QEMU e1000 testi, fiziksel Wi-Fi/NIC modelinin desteklendiğini göster
 - [x] GitHub Actions üzerinde update-tooling workflow'unun başarılı çalışması (Windows UEFI build + paket/manifest/hash + PowerShell + sanal USB testi)
 - [ ] Ayrı USB'de standart UEFI güncelleme ve geri yükleme testi
 - [ ] Ayrı USB'de Secure Boot güncelleme ve fiziksel boot testi
-- [ ] Kernel ağ, USB Mass Storage, block-device ve kalıcı FAT32 desteği
-- [ ] Kernel içi güncelleme servisi ve Ayarlar UI'sı
-- [ ] Boot-success doğrulamalı A/B veya atomik rollback
+- [x] Temel kernel block-device, ATA PIO ve QEMU e1000/DHCP/ARP/DNS yolları
+- [x] UEFI NVRAM A/B boot-control kaydı, boot attempt rollback ve boot-success onayı
+- [ ] USB Mass Storage, AHCI/NVMe ve Wi-Fi gibi fiziksel donanım sürücüleri
+- [ ] TLS/HTTPS, GitHub Release indirme ve OS içi artifact attestation doğrulaması
+- [ ] Kernel içi güncelleme servisi, Slot B payload staging ve Ayarlar UI'sı
+- [ ] Journal/power-loss-safe atomik kurulum
 
 M8'in tamamlanan maddeleri Windows host üzerinden paketleme ve USB medyası güncelleme kapsamındadır. Sanal USB CI testi gerçek disk donanımını, firmware uyumluluğunu veya fiziksel Secure Boot açılışını doğrulamaz. CI testinde GitHub Release/attestation çağrıları taklit edilir; gerçek Release attestation doğrulaması ancak imzalı bir Release yayımlandığında ayrıca sınanabilir. Kernel içi otomatik güncelleme veya fiziksel USB doğrulaması tamamlandı anlamına gelmez.
 

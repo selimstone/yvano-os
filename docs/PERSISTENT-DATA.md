@@ -8,7 +8,7 @@ Kalıcı veri katmanı, `crates/platform-core/src/persistence.rs` içindeki `Per
 - 16 bağımsız slot; her slot iki adet 32 KiB bank dosyası kullanır.
 - Payload sınırı 32,744 bayt. Her kayıtta magic, generation ve CRC-32 bulunur.
 - Save işlemi en eski/eksik bankayı günceller ve yeni bankayı geri okuyup doğrular.
-- Kernel şu an slot 0'da açılış sayacını saklar. Diğer slotlar kullanıcı hesabı ve profil dosyaları gibi sonraki entegrasyonlar için ayrılmıştır.
+- Kernel slot 0'da açılış sayacını, slot 1'de Dosya Yöneticisi RAMFS anlık görüntüsünü saklar. Dosya oluşturma, düzenleme, yeniden adlandırma, kopyalama, taşıma ve silme işlemlerinden sonra snapshot kaydedilir; açılışta doğrulanarak geri yüklenir. Snapshot biçimi `YVFS0001` sürüm imzası, sınır kontrolleri ve ebeveyn dizin doğrulaması kullanır. Kullanıcı hesabı, parola ve profil fotoğrafı henüz bu depoya bağlanmamıştır.
 
 ## Donanım ve güvenilirlik sınırları
 

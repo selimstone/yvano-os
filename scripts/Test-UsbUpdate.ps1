@@ -73,8 +73,7 @@ function Read-Host {
     throw "Unexpected confirmation prompt in integration test: $Prompt"
 }
 
-$script:injectMoveFailure = $false
-$script:moveCallCount = 0
+$global:YvanoUsbTestState = @{ InjectMoveFailure = $false; MoveCallCount = 0 }
 function Move-Item {
     [CmdletBinding()]
     param(
@@ -82,8 +81,8 @@ function Move-Item {
         [string]$Destination,
         [switch]$Force
     )
-    if ($script:injectMoveFailure) {
-        $script:moveCallCount++
+    if ($global:YvanoUsbTestState.InjectMoveFailure) {
+        $global:YvanoUsbTestState.MoveCallCount++
         if ($script:moveCallCount -eq 2) {
             throw "Injected test failure after the first EFI file was replaced."
         }
@@ -293,6 +292,7 @@ finally {
     Remove-Item function:\Get-Volume -ErrorAction SilentlyContinue
     Remove-Item function:\Read-Host -ErrorAction SilentlyContinue
     Remove-Item function:\Move-Item -ErrorAction SilentlyContinue
+    Remove-Variable -Name YvanoUsbTestState -Scope Global -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $testRoot) {
         Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
     }

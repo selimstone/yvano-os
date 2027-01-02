@@ -395,7 +395,8 @@ def main() -> int:
         move_to(file_x + 192, file_row_y + 104)
         left_click(qmp)
         for key in ("r", "a", "p", "o", "r", "semicolon", "i", "2"):
-            press_key(qmp, key)
+            press_key_fast(qmp, key)
+        wait_for_log(log_path, "File Manager filename field input: PASS")
         wait_for_log(log_path, "Turkish Q keyboard mapping: PASS")
         press_key(qmp, "ret")
         wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 5)
@@ -578,12 +579,36 @@ def main() -> int:
         )
         print("QEMU UEFI Runtime Reboot from Start menu: PASS")
 
-        # Reconnect to the freshly booted desktop's initial cursor location and
-        # shut down cleanly as the final test step.
+        # Validate the terminal reboot alias as a separate end-to-end path.
         cursor_x, cursor_y = width // 2, height // 2
         move_to(84, dock_y)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop Start menu click: PASS", 5)
+        move_to(58 + 140, menu_y + 236)
+        left_click(qmp)
+        wait_for_log_count(log_path, "Desktop window open action: PASS", 5)
+
+        terminal_width = min(820, max(120, width - 80), max(120, width - 16))
+        terminal_height = min(560, max(120, height - 74 - 80), max(120, height - 74 - 8))
+        terminal_x = (width - terminal_width) // 2
+        terminal_y = (height - terminal_height - 74) // 2
+        move_to(terminal_x + 60, terminal_y + 140)
+        left_click(qmp)
+        for key in ("r", "e", "b", "o", "o", "t"):
+            press_key_fast(qmp, key)
+        press_key(qmp, "ret")
+        wait_for_log_count(log_path, "Power action requested: reboot", 2)
+        qmp.wait_for_event("RESET", timeout=15.0)
+        wait_for_log_count(
+            log_path, "Interactive framebuffer desktop initialized.", 3, timeout=18.0
+        )
+        print("QEMU terminal reboot alias: PASS")
+
+        # Reconnect to the freshly booted desktop and shut down cleanly.
+        cursor_x, cursor_y = width // 2, height // 2
+        move_to(84, dock_y)
+        left_click(qmp)
+        wait_for_log_count(log_path, "Desktop Start menu click: PASS", 6)
         move_to(58 + 80, menu_y + 280)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
         wait_for_log(log_path, "Power action requested: shutdown")

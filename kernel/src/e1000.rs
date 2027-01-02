@@ -4,8 +4,8 @@
 //! allocated DMA rings. It deliberately disables interrupts and limits frames
 //! to 2048 bytes; it is intended for early bring-up, not high-throughput use.
 
-use core::{arch::asm, cell::UnsafeCell};
 use crate::pci::{self, PciDevice};
+use core::{arch::asm, cell::UnsafeCell};
 
 const RX_COUNT: usize = 64;
 const TX_COUNT: usize = 16;
@@ -126,9 +126,8 @@ impl E1000 {
         }
 
         // The emulated 82540EM exposes its legacy I/O register aperture in BAR1.
-        let bar1 = unsafe {
-            pci::read_config_dword(device.bus, device.device, device.function, 0x14)
-        };
+        let bar1 =
+            unsafe { pci::read_config_dword(device.bus, device.device, device.function, 0x14) };
         if bar1 & 1 == 0 {
             return Err("e1000 I/O BAR is not available");
         }
@@ -138,19 +137,12 @@ impl E1000 {
         }
 
         // Enable I/O-space decoding and PCI bus mastering for DMA.
-        let command_status = unsafe {
-            pci::read_config_dword(device.bus, device.device, device.function, 0x04)
-        };
+        let command_status =
+            unsafe { pci::read_config_dword(device.bus, device.device, device.function, 0x04) };
         let command = (command_status as u16) | 0x0005;
         let updated = command as u32;
         unsafe {
-            pci::write_config_dword(
-                device.bus,
-                device.device,
-                device.function,
-                0x04,
-                updated,
-            )
+            pci::write_config_dword(device.bus, device.device, device.function, 0x04, updated)
         };
 
         let mut nic = Self {
@@ -220,7 +212,11 @@ impl E1000 {
             high as u8,
             (high >> 8) as u8,
         ];
-        if nic.mac_address.iter().all(|byte| *byte == 0 || *byte == 0xff) {
+        if nic
+            .mac_address
+            .iter()
+            .all(|byte| *byte == 0 || *byte == 0xff)
+        {
             return Err("e1000 reported an invalid MAC address");
         }
 

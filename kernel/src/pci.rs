@@ -82,8 +82,6 @@ impl PciInventory {
 
         inventory
     }
-
-
 }
 
 /// Read one 32-bit PCI configuration register through mechanism #1.

@@ -334,6 +334,21 @@ impl Desktop {
         }
     }
 
+    pub(super) fn export_persistent_files(&self, output: &mut [u8]) -> Option<usize> {
+        self.ramfs.serialize(output)
+    }
+
+    pub(super) fn restore_persistent_files(&mut self, input: &[u8]) -> bool {
+        if self.ramfs.deserialize(input) {
+            self.current_directory = 0;
+            self.selected_entry = None;
+            self.file_preview = None;
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn update_clock(&mut self, time: Option<crate::rtc::RtcTime>) -> bool {
         if self.clock == time {
             return false;

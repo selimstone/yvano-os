@@ -6,14 +6,23 @@
 /// Errors produced by packet decoders.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PacketError {
+    /// Packet ended before the requested header was complete.
     Truncated,
+    /// IP version is not IPv4.
     InvalidIpv4Version,
+    /// IPv4 header length is outside the supported range.
     InvalidIpv4HeaderLength,
+    /// IPv4 total length is inconsistent with the provided buffer.
     InvalidIpv4TotalLength,
+    /// IPv4 header checksum is invalid.
     InvalidIpv4Checksum,
+    /// Fragmented IPv4 packets are not reassembled by this parser.
     FragmentationUnsupported,
+    /// UDP length is smaller than its header or beyond the IPv4 payload.
     InvalidUdpLength,
+    /// Non-zero UDP checksum does not validate.
     InvalidUdpChecksum,
+    /// TCP data offset is invalid or exceeds the segment.
     InvalidTcpHeaderLength,
 }
 

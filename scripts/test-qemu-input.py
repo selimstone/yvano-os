@@ -392,8 +392,8 @@ def main() -> int:
     log_path = Path(sys.argv[2])
     screenshot_dir = Path(sys.argv[3])
     serial = wait_for_log(log_path, "Interactive framebuffer desktop initialized.", 18.0)
-    if "W11 Cursor Light Free assets: READY" not in serial:
-        raise RuntimeError("The original CUR cursor assets were not initialized")
+    if "YVANO original cursor set: READY" not in serial:
+        raise RuntimeError("The original YVANO cursor renderer was not initialized")
     match = re.search(r"Framebuffer resolution: (\d+)x(\d+)", serial)
     if not match:
         raise RuntimeError("Framebuffer resolution was not reported by the kernel")

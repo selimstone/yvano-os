@@ -59,10 +59,12 @@ impl AccountRecord {
         if password.len() > 128 {
             return false;
         }
-        sha256::matches(
-            &password_digest(&self.password_salt, password),
-            &self.password_digest,
-        )
+        let candidate = password_digest(&self.password_salt, password);
+        let mut difference = 0u8;
+        for index in 0..32 {
+            difference |= candidate[index] ^ self.password_digest[index];
+        }
+        difference == 0
     }
 
     /// Whether this account requires a password.

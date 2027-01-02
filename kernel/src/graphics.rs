@@ -327,6 +327,9 @@ impl Framebuffer {
         }
     }
 
+    /// Draw a rounded rectangle with 4x4 coverage sampling on its corners.
+    /// The straight body is filled in bulk; only the small corner regions need
+    /// supersampling, so large panels remain inexpensive to compose.
     pub(super) fn fill_rounded_rect(
         &mut self,
         x: usize,
@@ -341,22 +344,136 @@ impl Framebuffer {
         }
 
         let radius = radius.min(width / 2).min(height / 2);
-        for row in 0..height {
-            let edge_distance = row.min(height - 1 - row);
-            let depth = radius.saturating_sub(edge_distance);
-            let remaining = radius.saturating_mul(radius).saturating_sub(depth * depth);
-            let mut root = 0usize;
-            while (root + 1).saturating_mul(root + 1) <= remaining {
-                root += 1;
+        if radius == 0 {
+            self.fill_rect(x, y, width, height, color);
+            return;
+        }
+
+        let inner_width = width.saturating_sub(radius.saturating_mul(2));
+        let middle_height = height.saturating_sub(radius.saturating_mul(2));
+        self.fill_rect(
+            x.saturating_add(radius),
+            y,
+            inner_width,
+            height,
+            color,
+        );
+        self.fill_rect(x, y.saturating_add(radius), radius, middle_height, color);
+        self.fill_rect(
+            x.saturating_add(width.saturating_sub(radius)),
+            y.saturating_add(radius),
+            radius,
+            middle_height,
+            color,
+        );
+
+        const SAMPLE_OFFSETS: [f32; 4] = [0.125, 0.375, 0.625, 0.875];
+        let radius_f = radius as f32;
+        let radius_squared = radius_f * radius_f;
+
+        for py in 0..radius {
+            for px in 0..radius {
+                let mut top_left = 0u16;
+                let mut top_right = 0u16;
+                let mut bottom_left = 0u16;
+                let mut bottom_right = 0u16;
+
+                for sample_y in SAMPLE_OFFSETS {
+                    for sample_x in SAMPLE_OFFSETS {
+                        let left_dx = px as f32 + sample_x - radius_f;
+                        let right_dx = px as f32 + sample_x;
+                        let top_dy = py as f32 + sample_y - radius_f;
+                        let bottom_dy = py as f32 + sample_y;
+
+                        if left_dx * left_dx + top_dy * top_dy <= radius_squared {
+                            top_left += 1;
+                        }
+                        if right_dx * right_dx + top_dy * top_dy <= radius_squared {
+                            top_right += 1;
+                        }
+                        if left_dx * left_dx + bottom_dy * bottom_dy <= radius_squared {
+                            bottom_left += 1;
+                        }
+                        if right_dx * right_dx + bottom_dy * bottom_dy <= radius_squared {
+                            bottom_right += 1;
+                        }
+                    }
+                }
+
+                let alpha = |coverage: u16| ((coverage * 255) / 16) as u8;
+                let top_y = y.saturating_add(py);
+                let bottom_y = y.saturating_add(height.saturating_sub(radius)).saturating_add(py);
+                let left_x = x.saturating_add(px);
+                let right_x = x.saturating_add(width.saturating_sub(radius)).saturating_add(px);
+
+                self.draw_pixel_alpha(left_x, top_y, color, alpha(top_left));
+                self.draw_pixel_alpha(right_x, top_y, color, alpha(top_right));
+                self.draw_pixel_alpha(left_x, bottom_y, color, alpha(bottom_left));
+                self.draw_pixel_alpha(right_x, bottom_y, color, alpha(bottom_right));
             }
-            let inset = radius.saturating_sub(root);
-            self.fill_rect(
-                x.saturating_add(inset),
-                y.saturating_add(row),
-                width.saturating_sub(inset.saturating_mul(2)),
-                1,
-                color,
-            );
+        }
+    }
+
+    /// Draw an anti-aliased line segment with round caps.
+    ///
+    /// The renderer samples each covered pixel at sixteen sub-pixel positions
+    /// and blends its coverage into the framebuffer. This is intended for
+    /// vector-style controls, glyph details and pointer artwork.
+    pub(super) fn draw_line(
+        &mut self,
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        thickness: f32,
+        color: u32,
+    ) {
+        if thickness <= 0.0 || self.width == 0 || self.height == 0 {
+            return;
+        }
+
+        const SAMPLE_OFFSETS: [f32; 4] = [0.125, 0.375, 0.625, 0.875];
+        let half_width = thickness.max(1.0) * 0.5;
+        let padding = half_width + 1.0;
+        let min_x = (x1.min(x2) - padding).floor().max(0.0) as usize;
+        let min_y = (y1.min(y2) - padding).floor().max(0.0) as usize;
+        let max_x = (x1.max(x2) + padding).ceil().min(self.width as f32) as usize;
+        let max_y = (y1.max(y2) + padding).ceil().min(self.height as f32) as usize;
+        let delta_x = x2 - x1;
+        let delta_y = y2 - y1;
+        let length_squared = delta_x * delta_x + delta_y * delta_y;
+        let radius_squared = half_width * half_width;
+
+        for py in min_y..max_y {
+            for px in min_x..max_x {
+                let mut coverage = 0u16;
+                for sample_y in SAMPLE_OFFSETS {
+                    for sample_x in SAMPLE_OFFSETS {
+                        let point_x = px as f32 + sample_x;
+                        let point_y = py as f32 + sample_y;
+                        let relative_x = point_x - x1;
+                        let relative_y = point_y - y1;
+                        let projection = if length_squared > f32::EPSILON {
+                            ((relative_x * delta_x + relative_y * delta_y) / length_squared)
+                                .clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        };
+                        let nearest_x = x1 + projection * delta_x;
+                        let nearest_y = y1 + projection * delta_y;
+                        let distance_x = point_x - nearest_x;
+                        let distance_y = point_y - nearest_y;
+                        if distance_x * distance_x + distance_y * distance_y <= radius_squared {
+                            coverage += 1;
+                        }
+                    }
+                }
+
+                if coverage > 0 {
+                    let alpha = ((coverage * 255) / 16) as u8;
+                    self.draw_pixel_alpha(px, py, color, alpha);
+                }
+            }
         }
     }
 
@@ -398,24 +515,9 @@ impl Framebuffer {
 
                 x = x.saturating_add(usize::from(glyph.advance));
             } else {
-                let fallback = glyph_for(character.to_uppercase().next().unwrap_or(character));
-                let fallback_scale = scale.max(1);
-
-                for (row, bits) in fallback.iter().enumerate() {
-                    for column in 0..5 {
-                        if bits & (1 << (4 - column)) != 0 {
-                            self.fill_rect(
-                                x + column * fallback_scale,
-                                y + row * fallback_scale,
-                                fallback_scale,
-                                fallback_scale,
-                                color,
-                            );
-                        }
-                    }
-                }
-
-                x = x.saturating_add(6 * fallback_scale);
+                // Never switch to the legacy block bitmap font. The Inter atlas
+                // is the sole text renderer; unsupported glyphs keep spacing.
+                x = x.saturating_add(7 * scale.max(1));
             }
 
             if x >= self.width {
@@ -515,125 +617,5 @@ impl Framebuffer {
             self.base.add(offset + 2).write_volatile(third);
             self.base.add(offset + 3).write_volatile(0);
         }
-    }
-}
-
-fn glyph_for(character: char) -> [u8; 7] {
-    match character {
-        'Ç' => [
-            0b01111, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b01111,
-        ],
-        'Ğ' => [
-            0b01111, 0b10000, 0b10000, 0b10111, 0b10001, 0b10001, 0b01111,
-        ],
-        'İ' => [
-            0b00100, 0b00000, 0b11111, 0b00100, 0b00100, 0b00100, 0b11111,
-        ],
-        'Ö' => [
-            0b01010, 0b00000, 0b01110, 0b10001, 0b10001, 0b10001, 0b01110,
-        ],
-        'Ş' => [
-            0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110,
-        ],
-        'Ü' => [
-            0b01010, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,
-        ],
-        'A' => [
-            0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001,
-        ],
-        'B' => [
-            0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110,
-        ],
-        'C' => [
-            0b01111, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b01111,
-        ],
-        'D' => [
-            0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110,
-        ],
-        'E' => [
-            0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111,
-        ],
-        'F' => [
-            0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000,
-        ],
-        'G' => [
-            0b01111, 0b10000, 0b10000, 0b10111, 0b10001, 0b10001, 0b01111,
-        ],
-        'H' => [
-            0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001,
-        ],
-        'I' => [
-            0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b11111,
-        ],
-        'J' => [
-            0b00111, 0b00010, 0b00010, 0b00010, 0b10010, 0b10010, 0b01100,
-        ],
-        'K' => [
-            0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001,
-        ],
-        'L' => [
-            0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111,
-        ],
-        'M' => [
-            0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001,
-        ],
-        'N' => [
-            0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001,
-        ],
-        'O' => [
-            0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,
-        ],
-        'P' => [
-            0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000,
-        ],
-        'Q' => [
-            0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101,
-        ],
-        'R' => [
-            0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001,
-        ],
-        'S' => [
-            0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110,
-        ],
-        'T' => [
-            0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100,
-        ],
-        'U' => [
-            0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,
-        ],
-        'V' => [
-            0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100,
-        ],
-        'W' => [
-            0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b10101, 0b01010,
-        ],
-        'X' => [
-            0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001,
-        ],
-        'Y' => [
-            0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100,
-        ],
-        'Z' => [
-            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111,
-        ],
-        '0' => [
-            0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110,
-        ],
-        '1' => [
-            0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
-        ],
-        '2' => [
-            0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111,
-        ],
-        '3' => [
-            0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110,
-        ],
-        ' ' => [0; 7],
-        '-' => [0, 0, 0, 0b11111, 0, 0, 0],
-        '.' => [0, 0, 0, 0, 0, 0b00110, 0b00110],
-        ':' => [0, 0b00110, 0b00110, 0, 0b00110, 0b00110, 0],
-        _ => [
-            0b11111, 0b10001, 0b00110, 0b00100, 0b00110, 0b10001, 0b11111,
-        ],
     }
 }

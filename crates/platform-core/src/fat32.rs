@@ -639,7 +639,7 @@ mod tests {
     fn rejects_invalid_short_file_names() {
         let mut volume = Fat32Volume::mount(sample_disk(), 0).unwrap();
         assert_eq!(
-            volume.create_root_file(b"bad name  BIN", b"x"),
+            volume.create_root_file(b"BAD NAMEBIN", b"x"),
             Err(StorageError::InvalidShortFileName)
         );
     }

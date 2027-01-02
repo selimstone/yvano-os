@@ -396,6 +396,39 @@ impl Framebuffer {
         }
     }
 
+    /// Read one raw GOP pixel for the cursor save-under buffer.
+    pub(super) fn read_raw_pixel(&self, x: usize, y: usize) -> Option<u32> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        let index = y.checked_mul(self.stride)?.checked_add(x)?;
+        let byte_offset = index.checked_mul(4)?;
+        if byte_offset.saturating_add(4) > self.size {
+            return None;
+        }
+        // SAFETY: The constructor validates alignment/range; index is bounded.
+        Some(unsafe { self.base.cast::<u32>().add(index).read_volatile() })
+    }
+
+    /// Restore one raw GOP pixel, intentionally bypassing the clip rectangle.
+    pub(super) fn write_raw_pixel(&mut self, x: usize, y: usize, pixel: u32) -> bool {
+        if x >= self.width || y >= self.height {
+            return false;
+        }
+        let Some(index) = y.checked_mul(self.stride).and_then(|row| row.checked_add(x)) else {
+            return false;
+        };
+        let Some(byte_offset) = index.checked_mul(4) else {
+            return false;
+        };
+        if byte_offset.saturating_add(4) > self.size {
+            return false;
+        }
+        // SAFETY: The constructor validates alignment/range; index is bounded.
+        unsafe { self.base.cast::<u32>().add(index).write_volatile(pixel) };
+        true
+    }
+
     pub(super) fn draw_pixel_alpha(&mut self, x: usize, y: usize, color: u32, alpha: u8) {
         if alpha == 0 || x >= self.width || y >= self.height {
             return;

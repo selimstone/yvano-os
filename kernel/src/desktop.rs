@@ -99,6 +99,7 @@ impl WindowSnapshot {
 pub(super) struct RedrawReport {
     pub(super) used_window_move_fast_path: bool,
     pub(super) full_taskbar_redraw: bool,
+    pub(super) cursor_only_fast_path: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -155,6 +156,16 @@ pub(super) struct DesktopSnapshot {
 }
 
 impl DesktopSnapshot {
+    pub(super) fn cursor_only_changed(self, other: Self) -> bool {
+        if self == other {
+            return false;
+        }
+        let mut comparable = other;
+        comparable.cursor = self.cursor;
+        comparable.cursor_kind = self.cursor_kind;
+        self == comparable
+    }
+
     pub(super) fn interaction_changed(self, other: Self) -> bool {
         self.start_menu_open != other.start_menu_open
             || self.power_confirmation != other.power_confirmation
@@ -193,6 +204,7 @@ pub(super) struct Desktop {
     height: usize,
     cursor_x: usize,
     cursor_y: usize,
+    cursor_overlay: cursor::Overlay,
     buttons: u8,
     menu_open: bool,
     power_confirmation: Option<PowerAction>,
@@ -237,13 +249,14 @@ impl Desktop {
     pub(super) fn new(width: usize, height: usize) -> Self {
         let mut terminal_output = [0; 256];
         let initial_terminal_output =
-            b"YVANO OS 0.3.4\nhelp lists the supported RAM shell commands.";
+            b"YVANO OS 0.3.5\nhelp lists the supported RAM shell commands.";
         terminal_output[..initial_terminal_output.len()].copy_from_slice(initial_terminal_output);
         Self {
             width,
             height,
             cursor_x: width / 2,
             cursor_y: height / 2,
+            cursor_overlay: cursor::Overlay::new(),
             buttons: 0,
             menu_open: false,
             power_confirmation: None,
@@ -317,7 +330,7 @@ impl Desktop {
         self.power_failure = Some(action);
     }
 
-    pub(super) fn draw(&self, framebuffer: &mut Framebuffer) {
+    pub(super) fn draw(&mut self, framebuffer: &mut Framebuffer) {
         self.draw_scene(framebuffer, true);
     }
 
@@ -325,7 +338,7 @@ impl Desktop {
     /// Every damaged region is rebuilt from the wallpaper upwards so window
     /// stacking, rounded shadows and overlays remain visually consistent.
     pub(super) fn redraw_changes(
-        &self,
+        &mut self,
         framebuffer: &mut Framebuffer,
         before: DesktopSnapshot,
         after: DesktopSnapshot,
@@ -338,16 +351,30 @@ impl Desktop {
             return RedrawReport::default();
         }
 
+        if before.cursor_only_changed(after) {
+            self.cursor_overlay.restore(framebuffer);
+            self.draw_cursor(framebuffer);
+            return RedrawReport {
+                cursor_only_fast_path: true,
+                ..RedrawReport::default()
+            };
+        }
+
+        // A UI transition invalidates saved pixels underneath the pointer.
+        self.cursor_overlay.restore(framebuffer);
+
         if self.redraw_window_move(framebuffer, before, after) {
             return RedrawReport {
                 used_window_move_fast_path: true,
                 full_taskbar_redraw: false,
+                cursor_only_fast_path: false,
             };
         }
         if self.redraw_window_raise(framebuffer, before, after) {
             return RedrawReport {
                 used_window_move_fast_path: false,
                 full_taskbar_redraw: true,
+                cursor_only_fast_path: false,
             };
         }
 
@@ -366,32 +393,7 @@ impl Desktop {
         taskbar_changed |= search_changed;
 
         if cursor_changed {
-            let (x, y, width, height) =
-                cursor::damage_rect(before.cursor.0, before.cursor.1, before.cursor_kind);
-            Self::push_damage(
-                &mut damage,
-                DamageRect {
-                    x,
-                    y,
-                    width,
-                    height,
-                },
-            );
-            let (x, y, width, height) =
-                cursor::damage_rect(after.cursor.0, after.cursor.1, after.cursor_kind);
-            Self::push_damage(
-                &mut damage,
-                DamageRect {
-                    x,
-                    y,
-                    width,
-                    height,
-                },
-            );
-
-            // Dock hover affects only the old/new control surfaces. Repainting
-            // the full bottom strip on every hover transition makes pointer
-            // motion look like a continuous desktop refresh on GOP scanout.
+            // Dock redraw is confined to the old/new control surfaces.
             if before.taskbar_hover != after.taskbar_hover {
                 for (x, y) in [before.cursor, after.cursor] {
                     if let Some(bounds) = self.taskbar_hover_bounds(x, y) {
@@ -419,18 +421,15 @@ impl Desktop {
                     );
                 }
             }
+
             if before.menu_hover != after.menu_hover && self.menu_open {
-                let (x, y, width, height) = self.start_menu_bounds();
-                Self::push_damage(
-                    &mut damage,
-                    DamageRect {
-                        x,
-                        y,
-                        width,
-                        height,
-                    },
-                );
+                for target in [before.menu_hover, after.menu_hover].into_iter().flatten() {
+                    if let Some(bounds) = self.start_menu_hover_damage(target) {
+                        Self::push_damage(&mut damage, bounds);
+                    }
+                }
             }
+
             if before.context_hover != after.context_hover && self.context_menu_open {
                 Self::push_damage(
                     &mut damage,
@@ -440,6 +439,7 @@ impl Desktop {
                     ),
                 );
             }
+
             if before.file_hover != after.file_hover {
                 for (snapshot, hover) in [(before, before.file_hover), (after, after.file_hover)] {
                     if let Some((index, row)) = hover {
@@ -630,7 +630,7 @@ impl Desktop {
     }
 
     fn redraw_window_raise(
-        &self,
+        &mut self,
         framebuffer: &mut Framebuffer,
         before: DesktopSnapshot,
         after: DesktopSnapshot,
@@ -715,7 +715,7 @@ impl Desktop {
     }
 
     fn redraw_window_move(
-        &self,
+        &mut self,
         framebuffer: &mut Framebuffer,
         before: DesktopSnapshot,
         after: DesktopSnapshot,
@@ -813,13 +813,6 @@ impl Desktop {
             .flatten()
         {
             framebuffer.set_clip(exposed.x, exposed.y, exposed.width, exposed.height);
-            self.draw_scene(framebuffer, false);
-        }
-
-        if before.cursor != after.cursor || before.cursor_kind != after.cursor_kind {
-            let (x, y, width, height) =
-                cursor::damage_rect(before.cursor.0, before.cursor.1, before.cursor_kind);
-            framebuffer.set_clip(x, y, width, height);
             self.draw_scene(framebuffer, false);
         }
 
@@ -932,7 +925,7 @@ impl Desktop {
         }
     }
 
-    fn redraw_window_shadow_gaps(&self, framebuffer: &mut Framebuffer, window: WindowSnapshot) {
+    fn redraw_window_shadow_gaps(&mut self, framebuffer: &mut Framebuffer, window: WindowSnapshot) {
         // draw_window paints an opaque body plus a lower-right shadow. The
         // top-right and bottom-left corners of its bounding box are transparent;
         // recompose only those small corners so old overlapping pixels cannot
@@ -996,7 +989,7 @@ impl Desktop {
         (x, y, width.saturating_add(6), height.saturating_add(7))
     }
 
-    fn draw_scene(&self, framebuffer: &mut Framebuffer, include_cursor: bool) {
+    fn draw_scene(&mut self, framebuffer: &mut Framebuffer, include_cursor: bool) {
         let (width, height) = framebuffer.dimensions();
         draw_wallpaper(framebuffer, width, height);
 
@@ -2008,6 +2001,17 @@ impl Desktop {
         }
     }
 
+    fn start_menu_hover_damage(&self, target: u8) -> Option<DamageRect> {
+        let (x, y, width, height) = if target < 4 {
+            self.start_menu_card_bounds(usize::from(target))
+        } else if target <= 9 {
+            self.start_menu_power_button_bounds(usize::from(target & 1))
+        } else {
+            return None;
+        };
+        Some(DamageRect { x, y, width, height })
+    }
+
     fn start_menu_card_bounds(&self, ordinal: usize) -> (usize, usize, usize, usize) {
         let (menu_x, menu_y, menu_width, menu_height) = self.start_menu_bounds();
         let card_width = menu_width.saturating_sub(40) / 2;
@@ -2336,8 +2340,8 @@ impl Desktop {
         );
     }
 
-    fn draw_cursor(&self, framebuffer: &mut Framebuffer) {
-        cursor::draw(
+    fn draw_cursor(&mut self, framebuffer: &mut Framebuffer) {
+        self.cursor_overlay.draw(
             framebuffer,
             self.cursor_x,
             self.cursor_y,

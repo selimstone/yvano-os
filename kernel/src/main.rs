@@ -33,7 +33,7 @@ use yvano_platform_core::power::{PowerAction, ResetRequest, invoke_reset};
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
 #[unsafe(link_section = ".sbat")]
-static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.4,https://github.com/selimstone/yvano-os\n";
+static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.5,https://github.com/selimstone/yvano-os\n";
 
 // The network receive loop uses nested guards to keep each protocol boundary
 // explicit; collapsing them obscures the ordered Ethernet/IP/UDP validation.
@@ -44,7 +44,6 @@ fn main() -> Status {
 
     // Build the static font cache while firmware allocation is available.
     let font_atlases_ready = font::initialize();
-    let cursors_ready = cursor::initialize();
 
     let mut framebuffer = capture_framebuffer();
     uefi::println!("");
@@ -169,19 +168,15 @@ fn main() -> Status {
     } else {
         b"DejaVu Sans Mono atlas: UNAVAILABLE\r\n"
     });
-    serial_write(if cursors_ready {
-        b"W11 Cursor Light Free assets: READY\r\n"
-    } else {
-        b"W11 Cursor Light Free assets: UNAVAILABLE\r\n"
-    });
+    serial_write(b"YVANO original cursor set: READY\r\n");
     serial_write(b"Installing GDT and fail-safe IDT...\r\n");
     unsafe { interrupts::initialize() };
     serial_write(b"GDT/IDT initialization: PASS (IRQs remain disabled)\r\n");
     serial_write(b"YVANO OS\r\n");
     serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");
-    serial_write(b"MVP Version 0.3.4\r\n");
-    serial_write(b"YVANO OS MVP 0.3.4 desktop\r\n");
+    serial_write(b"MVP Version 0.3.5\r\n");
+    serial_write(b"YVANO OS MVP 0.3.5 desktop\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
     serial_write(b"Conventional memory regions: ");
     serial_write_u64(frame_allocator.region_count() as u64);
@@ -263,6 +258,7 @@ fn main() -> Status {
         let mut window_drag_action_reported = false;
         let mut window_drag_in_progress = false;
         let mut cursor_redraw_reported = false;
+        let mut start_menu_cursor_fast_path_reported = false;
         let mut rtc_invisible_tick_reported = false;
         let mut dock_hover_redraw_reported = false;
         let mut taskbar_switches = 0u8;
@@ -645,12 +641,17 @@ fn main() -> Status {
                 if interaction_changed && !interaction_redraw_reported {
                     serial_write(b"Interaction dirty-region redraw: PASS\r\n");
                     interaction_redraw_reported = true;
-                } else if !interaction_changed
-                    && before.cursor != after.cursor
-                    && !cursor_redraw_reported
-                {
-                    serial_write(b"Cursor-only dirty-region redraw: PASS\r\n");
+                }
+                if redraw_report.cursor_only_fast_path && !cursor_redraw_reported {
+                    serial_write(b"Cursor save-under fast path: PASS\r\n");
                     cursor_redraw_reported = true;
+                }
+                if after.start_menu_open
+                    && redraw_report.cursor_only_fast_path
+                    && !start_menu_cursor_fast_path_reported
+                {
+                    serial_write(b"Start menu cursor-only motion fast path: PASS\r\n");
+                    start_menu_cursor_fast_path_reported = true;
                 }
             }
             core::hint::spin_loop();

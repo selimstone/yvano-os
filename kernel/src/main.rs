@@ -152,6 +152,7 @@ fn main() -> Status {
         let mut taskbar_switches = 0u8;
         let mut file_name_typing_reported = false;
         let mut search_click_reported = false;
+        let mut empty_slot_click_reported = false;
 
         loop {
             controller.poll(&mut events);
@@ -244,6 +245,15 @@ fn main() -> Status {
             {
                 serial_write(b"Taskbar search click no-op: PASS\r\n");
                 search_click_reported = true;
+            }
+            if left_click_seen
+                && before.cursor_on_taskbar
+                && (width / 2 + 80..width / 2 + 132).contains(&before.cursor.0)
+                && before.start_menu_open == after.start_menu_open
+                && !empty_slot_click_reported
+            {
+                serial_write(b"Taskbar removed launcher slot no-op: PASS\r\n");
+                empty_slot_click_reported = true;
             }
             if after.open_windows > before.open_windows {
                 serial_write(b"Desktop window open action: PASS\r\n");

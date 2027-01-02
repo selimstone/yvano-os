@@ -410,6 +410,46 @@ impl Framebuffer {
         Some(unsafe { self.base.cast::<u32>().add(index).read_volatile() })
     }
 
+    /// Write an RGB pixel directly to GOP memory, independent of the active
+    /// dirty-region clip. Cursor pixels are a topmost overlay.
+    pub(super) fn write_rgb_pixel_unclipped(
+        &mut self,
+        x: usize,
+        y: usize,
+        color: u32,
+    ) -> bool {
+        if x >= self.width || y >= self.height {
+            return false;
+        }
+        let Some(offset) = y
+            .checked_mul(self.stride)
+            .and_then(|row| row.checked_add(x))
+            .and_then(|pixel| pixel.checked_mul(4))
+        else {
+            return false;
+        };
+        if offset.saturating_add(4) > self.size {
+            return false;
+        }
+
+        let red = ((color >> 16) & 0xff) as u8;
+        let green = ((color >> 8) & 0xff) as u8;
+        let blue = (color & 0xff) as u8;
+        let (first, third) = match self.order {
+            PixelOrder::Rgb => (red, blue),
+            PixelOrder::Bgr => (blue, red),
+        };
+        // SAFETY: The framebuffer constructor validates the mapped range and
+        // the computed pixel offset is checked against it above.
+        unsafe {
+            self.base.add(offset).write_volatile(first);
+            self.base.add(offset + 1).write_volatile(green);
+            self.base.add(offset + 2).write_volatile(third);
+            self.base.add(offset + 3).write_volatile(0);
+        }
+        true
+    }
+
     /// Restore one raw GOP pixel, intentionally bypassing the clip rectangle.
     pub(super) fn write_raw_pixel(&mut self, x: usize, y: usize, pixel: u32) -> bool {
         if x >= self.width || y >= self.height {

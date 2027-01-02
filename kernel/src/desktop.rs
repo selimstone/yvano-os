@@ -2347,6 +2347,8 @@ impl Desktop {
     }
 
     fn draw_cursor(&mut self, framebuffer: &mut Framebuffer) {
+        // The pointer is a topmost overlay; never inherit a dirty-region clip.
+        framebuffer.clear_clip();
         self.cursor_overlay.draw(
             framebuffer,
             self.cursor_x,

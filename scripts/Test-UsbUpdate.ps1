@@ -140,6 +140,37 @@ try {
         Select-Object -First 1
     if ($null -eq $backupDirectory) { throw "USB update backup directory was not created." }
 
+    # Corrupt a disposable copy of the backup. Restore must reject it before
+    # changing the currently installed 0.3.2 EFI payload.
+    $corruptBackupDirectory = Join-Path (Join-Path $usbRoot "YVANO-UPDATE-BACKUPS") "corrupt-restore-fixture"
+    Copy-Item -LiteralPath $backupDirectory.FullName -Destination $corruptBackupDirectory -Recurse
+    $corruptBootloader = Join-Path $corruptBackupDirectory "BOOTX64.EFI"
+    $corruptBytes = [IO.File]::ReadAllBytes($corruptBootloader)
+    $corruptBytes[0] = [byte]($corruptBytes[0] -bxor 0xFF)
+    [IO.File]::WriteAllBytes($corruptBootloader, $corruptBytes)
+
+    $corruptionRejected = $false
+    try {
+        & $restoreTool -DriveLetter $driveLetter -BackupDirectory "$($driveLetter):\YVANO-UPDATE-BACKUPS\corrupt-restore-fixture"
+        throw "A corrupted backup was accepted by Restore-Usb.ps1."
+    }
+    catch {
+        if ($_.Exception.Message -like "*bütünlük kontrolünden geçemedi*") {
+            $corruptionRejected = $true
+        }
+        else { throw }
+    }
+    if (-not $corruptionRejected) { throw "Restore-Usb.ps1 did not reject the corrupted backup." }
+    if ((Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim() -ne "0.3.2") {
+        throw "A rejected corrupted backup changed the current version marker."
+    }
+    if ((Get-FileHash -LiteralPath (Join-Path $efiDirectory "BOOTX64.EFI") -Algorithm SHA256).Hash.ToLowerInvariant() -ne $updatedBootloaderHash -or
+        (Get-FileHash -LiteralPath (Join-Path $efiDirectory "YVANO.EFI") -Algorithm SHA256).Hash.ToLowerInvariant() -ne $updatedKernelHash) {
+        throw "A rejected corrupted backup changed the current EFI payload."
+    }
+
+    Remove-Item -LiteralPath $corruptBackupDirectory -Recurse -Force
+
     & $restoreTool -DriveLetter $driveLetter -BackupDirectory "$($driveLetter):\YVANO-UPDATE-BACKUPS\$($backupDirectory.Name)"
     $restoredVersion = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
     if ($restoredVersion -ne "0.3.0") { throw "USB recovery did not restore the previous version marker: $restoredVersion" }

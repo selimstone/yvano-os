@@ -156,6 +156,7 @@ fn main() -> Status {
         let mut notification_target_reported = false;
         let mut notification_click_reported = false;
         let mut first_left_click_location_reported = false;
+        let mut first_nonzero_mouse_buttons_reported = false;
 
         loop {
             controller.poll(&mut events);
@@ -180,6 +181,12 @@ fn main() -> Status {
                             old_window_position != desktop.snapshot().top_window_position;
                     }
                     InputEvent::MouseButtons { buttons } => {
+                        if buttons != 0 && !first_nonzero_mouse_buttons_reported {
+                            serial_write(b"PS/2 first nonzero mouse button mask: ");
+                            serial_write_u64(buttons as u64);
+                            serial_write(b"\r\nPS/2 nonzero mouse button event: PASS\r\n");
+                            first_nonzero_mouse_buttons_reported = true;
+                        }
                         left_click_seen |= buttons & 1 != 0;
                         let _ = desktop.handle_event(event);
                     }

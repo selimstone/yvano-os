@@ -16,6 +16,12 @@ pub enum StorageError {
     BufferLengthMismatch,
     /// Requested logical blocks extend past the device.
     OutOfRange,
+    /// The block device is absent or not ready.
+    DeviceNotReady,
+    /// The block device reported a transfer or command error.
+    DeviceIo,
+    /// The device uses an unsupported interface or addressing mode.
+    UnsupportedDevice,
     /// GPT signature is absent or invalid.
     InvalidGptSignature,
     /// GPT header fields or bounds are invalid.

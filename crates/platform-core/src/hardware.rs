@@ -253,7 +253,6 @@ pub fn scan_pci_region<A: PciConfigAccess>(
     stats
 }
 
-
 /// Broad PCI device category. Unrecognized base-class values are preserved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceCategory {
@@ -555,13 +554,18 @@ mod tests {
                         | ((entry.programming_interface as u32) << 8)
                 })),
                 0x0c => {
-                    let has_multiple = self.functions[..self.len]
-                        .iter()
-                        .flatten()
-                        .any(|entry| entry.bus == bus && entry.device == device && entry.function > 0);
-                    Some(((matched.map_or(0, |entry| entry.header_type) as u32)
-                        | if function == 0 && has_multiple { 0x80 } else { 0 })
-                        << 16)
+                    let has_multiple = self.functions[..self.len].iter().flatten().any(|entry| {
+                        entry.bus == bus && entry.device == device && entry.function > 0
+                    });
+                    Some(
+                        ((matched.map_or(0, |entry| entry.header_type) as u32)
+                            | if function == 0 && has_multiple {
+                                0x80
+                            } else {
+                                0
+                            })
+                            << 16,
+                    )
                 }
                 _ => Some(0),
             }

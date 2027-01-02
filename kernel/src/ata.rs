@@ -34,6 +34,7 @@ pub enum AtaDrive {
     /// Primary channel master.
     Master,
     /// Primary channel slave.
+    #[allow(dead_code)]
     Slave,
 }
 
@@ -119,7 +120,8 @@ impl AtaPio {
         unsafe { outb(STATUS_COMMAND, CMD_READ_SECTORS) };
         wait_data_request()?;
 
-        for bytes in output.chunks_exact_mut(2) {
+        let (words, _) = output.as_chunks_mut::<2>();
+        for bytes in words {
             let word = unsafe { inw(DATA) };
             bytes.copy_from_slice(&word.to_le_bytes());
         }
@@ -136,8 +138,9 @@ impl AtaPio {
         unsafe { outb(STATUS_COMMAND, CMD_WRITE_SECTORS) };
         wait_data_request()?;
 
-        for bytes in input.chunks_exact(2) {
-            let word = u16::from_le_bytes([bytes[0], bytes[1]]);
+        let (words, _) = input.as_chunks::<2>();
+        for bytes in words {
+            let word = u16::from_le_bytes(*bytes);
             // SAFETY: The data register accepts a 16-bit word for the active PIO transfer.
             unsafe { outw(DATA, word) };
         }

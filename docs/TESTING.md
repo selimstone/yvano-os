@@ -1,8 +1,8 @@
 # YVANO OS — Test
 
-> **Kapsam:** Bu belge main dalındaki MVP 0.3.4 uygulamasını ve QEMU/CI doğrulama sınırlarını anlatır.
+> **Kapsam:** Bu belge `mvp/0.3.5` dalındaki MVP 0.3.5 uygulamasını ve QEMU/CI doğrulama sınırlarını anlatır.
 
-## MVP 0.3.4 kalite kontrolleri
+## MVP 0.3.5 kalite kontrolleri
 
 Bu dalın host tarafında 43 platform-core testi bulunur. Kernel UEFI hedefinde çalıştığından masaüstü etkileşimi ayrıca QEMU QMP ile doğrulanır.
 
@@ -59,7 +59,8 @@ QEMU QMP etkileşim testi, masaüstünün dirty-region çizim yolunu da doğrula
 - Görev çubuğundan açık pencereler arasında geçiş; aynı öndeki pencerenin sekmesine tekrar basıldığında no-op davranışı.
 - Pencere küçültme, görev çubuğundan geri getirme, kapatma ve birden fazla pencere açıkken bu işlemler.
 - QEMU seri tanılamasında dirty-region çizim ve sürükleme hızlı yolunun işaretleri.
-- Fare hareketi boyunca ara konumlarda cursor görünürlüğü; durağan cursor/masaüstü, dock hover, tekrarlı dock giriş-çıkışı, açık Start menüsü, File Manager ve pencere sürükleme bırakma sonrasında aralıklı gerçek framebuffer yakalamaları.
+- Fare hareketi boyunca her ara karede özgün cyan/beyaz imleç piksel imzasının varlığı; durağan cursor/masaüstü, dock hover, tekrarlı dock giriş-çıkışı, açık Start menüsü, File Manager ve pencere sürükleme bırakma sonrasında aralıklı gerçek framebuffer yakalamaları.
+- Start menüsünde aynı uygulama kartı üzerinde tekrarlanan pointer hareketinin tüm sahneyi çizmeden save-under fast path kullandığının seri log işaretiyle doğrulanması.
 - Eş framebuffer çiftlerinin RGB pikselleri karşılaştırılır; görünür RTC metin alanı saat değişebildiğinden karşılaştırmadan çıkarılır. Farklı başka pikseller test hatasıdır.
 - Start menüsü power kontrollerinin görünmesi, her iki onay ekranının açılması/iptali, ardından 1280×720'de UEFI `SHUTDOWN` ve 1024×768'de `COLD` ResetSystem talebinin seri kayıt marker'ları.
 

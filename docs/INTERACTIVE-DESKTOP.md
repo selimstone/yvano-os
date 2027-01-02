@@ -1,8 +1,8 @@
 # YVANO OS — Etkileşimli masaüstü durumu
 
-> **Kapsam:** Güncel main, MVP 0.3.4 masaüstünü 0.1.0–0.3.2 çekirdek ve platform temeli üzerinde taşır. Bu belge, ilgili teknik alanın uygulama durumunu ve sınırlarını açıklar.
+> **Kapsam:** `mvp/0.3.5` dalı, main'deki MVP 0.3.4 masaüstüsünü korur ve imleç/yeniden çizim yolunu özgün YVANO çizimleriyle iyileştirir. Main dalı bu dal birleştirilene kadar değişmez.
 
-## MVP 0.3.4 koyu masaüstü
+## MVP 0.3.5 koyu masaüstü ve imleç katmanı
 
 - Ortak renk belirteçleri `kernel/src/theme.rs` içindedir. Masaüstü, pencere, başlat menüsü, dock, dosya yöneticisi, terminal ve bildirim yüzeyleri 3.1 sürümündeki koyu grafit/mavi paleti paylaşır.
 - Duvar kâğıdı, 3.1 sürümündeki özgün prosedürel grafit-mavi gradyanı ve katmanlı dağ sırtı siluetini çözünürlük oranlarına göre çizer; ayrı bir raster görsel gerilmez.
@@ -11,12 +11,12 @@
 - Başlat menüsünün altındaki **Kapat** ve **Yeniden Başlat** düğmeleri onay ister; UEFI `ResetSystem` çağrısına sırasıyla `SHUTDOWN` ve `COLD` reset türlerini gönderir. Reset çağrısı Boot Services sonrasında geri dönerse hata menüde gösterilir. QEMU testi reset talebinin gönderildiğini doğrular, fiziksel cihazın kapanma/yeniden başlama davranışını değil.
 - Pencere başlık çubuğunda solda kırmızı kapat, sarı küçült ve yeşil büyüt/geri yükle daireleri bulunur. Üç hedef de pencere yöneticisinin gerçek işlemlerine bağlıdır; pencere sürükleme, boyutlandırma, odak ve z-sırası korunur.
 - Masaüstü ve Dosya Yöneticisi sağ tık menüleri ekran sınırlarına göre yerleştirilir; dışarı tıklama ve Escape menüyü kapatır.
-- `W11 Cursor Light Free by Jepri Creations` tema dosyaları, hotspot bilgileri korunarak boot öncesi sabit belleğe çözümlenir. Ok, el, I-beam ve pencere boyutlandırma imleçleri orijinal `.cur` piksellerini kullanır. Kullanım ve atıf: [`ATTRIBUTION.txt`](../kernel/assets/cursors/w11-light/ATTRIBUTION.txt). `.ani` animasyonları mevcut zamanlayıcılı imleç durumu olmadığı için kullanılmaz.
+- Ok, el, I-beam ve boyutlandırma imleçleri `kernel/src/cursor.rs` içinde YVANO için özgün geometrik/piksel şekilleriyle çizilir. Üçüncü taraf `.cur`/`.ani` kaynağı veya harici imleç dosyası yoktur. Opak üç renkli palet alfa karıştırmadan doğrudan framebuffer'a yazılır.
 - Dosya Yöneticisi, Home/Belgeler/Projeler arasında gerçek RAMFS gezinmesi ve oluşturma, kopyalama, yeniden adlandırma, silme, önizleme işlemlerini destekler. RAMFS geçicidir; kalıcı disk değildir.
 - Terminal, gerçek RAMFS üzerinde `ls`, `pwd`, `cd`, `cat`, `mkdir`, `touch`, `write`, `cp`, `mv` (aynı dizinde yeniden adlandırma) ve `rm` yerleşik komutlarını çalıştırır; ayrıca `help`, `clear`, `about`, `status` destekler. Harici süreç çalıştırmaz ve veriler yeniden başlatmada kaybolur.
 - Settings yalnızca mevcut çekirdek/donanım durumunu gösterir; henüz ayar değiştiren sistem servisi yoktur. System Info GOP, PS/2 ve depolama sınırlamalarını gösterir.
 - Sistem tepsisi yalnızca RTC saat/tarih ve gerçek bildirim merkezini gösterir. Ağ, ses ve pil durumu raporlanmadığından sahte göstergeler kaldırılmıştır.
-- Arayüz ve uygulama içerikleri statik framebuffer yüzeyleridir; UEFI Boot Services kapandıktan sonra heap veya GPU kullanımı yoktur. Görsel güncellemeler dirty-region çizim yolunu kullanır. Saat snapshot'ı yalnızca görünür saat/dakika/tarih alanlarını izler; saniye değişimi gereksiz taskbar redraw üretmez. Dock, Start menüsü, başlık kontrolleri ve context-menu hover bölgeleri sadece hover hedefi değişince yeniden birleştirilir. Eski/yeni cursor pikselleri sahneyi duvar kâğıdından yukarı yeniden kurarak temizlenir. Fare hareketinde cursor görünürlük kontrolü ve dock hover/çıkış framebuffer karşılaştırmaları QEMU'da iki çözünürlükte çalıştırılır; aynı dock hedefi üzerinde kalmak tam alt şerit redraw'ı tetiklemez.
+- Arayüz ve uygulama içerikleri statik framebuffer yüzeyleridir; UEFI Boot Services kapandıktan sonra heap veya GPU kullanımı yoktur. Normal pointer-only harekette eski imleç altındaki 24×28'e kadar alan save-under tamponundan geri yüklenir ve yeni imleç doğrudan opak piksellerle çizilir; bu yol wallpaper, pencereler, dock veya Start menüsü sahnesini yeniden birleştirmez. Hover hedefi değişince yalnızca eski/yeni kart veya düğme dikdörtgeni invalidation alır. Saat snapshot'ı yalnızca görünür saat/dakika/tarih alanlarını izler; saniye değişimi gereksiz taskbar redraw üretmez.
 
 ## Bilinen sınırlar
 
@@ -34,4 +34,4 @@
 .\scripts\run-qemu.ps1
 ```
 
-CI QEMU QMP ile dock/menü aramasını, dosya işlemlerini, Terminal RAMFS komutlarını, pencere düğmelerini ve sürükleme/boyutlandırmayı sınar; gerçek framebuffer ekran görüntülerini saklar. Durağan cursor, dock hover/çıkış, Start menüsü, File Manager ve pencere sürükleme sonrası ekran çiftleri RGB piksel bazında karşılaştırılır (RTC yazı alanı zaman değişebildiği için maskelenir). Aynı senaryo 1280×720 ve 1024×768 çözünürlüklerde çalışır; kapatma ve cold-reset istekleri de QEMU seri kaydında doğrulanır. Bunlar fiziksel donanım güç işlemi, monitör tearing ölçümü veya kalıcı depolama testi değildir.
+CI QEMU QMP ile dock/menü aramasını, dosya işlemlerini, Terminal RAMFS komutlarını, pencere düğmelerini ve sürükleme/boyutlandırmayı sınar; gerçek framebuffer ekran görüntülerini saklar. Hareketin ara karelerinde özgün imlecin cyan/beyaz piksel imzası aranır. Açık Start menüsünde aynı uygulama kartının içinde tekrarlanan hareketin save-under fast path kullandığı seri tanı işaretiyle doğrulanır. Durağan cursor, dock hover/çıkış, Start menüsü, File Manager ve pencere sürükleme sonrası ekran çiftleri RGB piksel bazında karşılaştırılır (RTC yazı alanı zaman değişebildiği için maskelenir). Aynı senaryo 1280×720 ve 1024×768 çözünürlüklerde çalışır; kapatma ve cold-reset istekleri de QEMU seri kaydında doğrulanır. Bunlar fiziksel donanım güç işlemi, monitör tearing ölçümü veya kalıcı depolama testi değildir.

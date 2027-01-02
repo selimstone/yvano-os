@@ -1,8 +1,8 @@
 # YVANO OS — GOP Grafik Katmanı
 
-> **Kapsam:** Güncel main, MVP 0.3.4 masaüstünü 0.1.0–0.3.2 çekirdek ve platform temeli üzerinde taşır. Bu belge, ilgili teknik alanın uygulama durumunu ve sınırlarını açıklar.
+> **Kapsam:** `mvp/0.3.5` dalı, main'deki MVP 0.3.4 GOP grafik altyapısını korur ve pointer/hover yenileme yolunu özgün YVANO çizimleriyle günceller.
 
-## MVP 0.3.4 kapsamı
+## MVP 0.3.5 grafik ve imleç kapsamı
 
 Kernel, UEFI Graphics Output Protocol (GOP) üzerinden framebuffer adresini, çözünürlüğü ve scanline stride değerini Boot Services kapanmadan önce alır. `ExitBootServices` sonrasında grafik kodu UEFI protokollerini çağırmadan doğrudan framebuffer'a yazar.
 
@@ -11,17 +11,17 @@ Grafik modülü:
 - Sınırları kontrol edilen piksel, dikdörtgen, 4×4 örneklemeli kenar yumuşatılmış yuvarlak köşe ve vektör çokgen çizimi yapar.
 - Inter Variable ve DejaVu Sans Mono TTF dosyalarını `fontdue` ile UEFI Boot Services açıkken parse eder ve glifleri önceden rasterize eder.
 - ASCII ve Türkçe karakterler için sabit glif önbellekleri tutar; Terminal'in mono atlası 16 piksel font ölçüsündedir.
-- `W11 Cursor Light Free by Jepri Creations` tema paketindeki ok, el, I-beam ve boyutlandırma `.cur` varlıklarını Boot Services açıkken çözer; 32×32 BGRA pikselleri, alfa ve her varlığın hotspot'u sabit belleğe alınır. İmleç hareketi sonrası mevcut dirty-region yolu yalnızca eski/yeni imleç bölgelerini yeniden çizer.
+- Ok, el, I-beam ve boyutlandırma imleçleri `kernel/src/cursor.rs` içinde özgün YVANO şekilleri olarak tanımlanır. Çizim 24×28 piksel sınırını aşmayan sabit bir save-under tamponu kullanır; imleç opak OUTLINE/FILL/ACCENT paletiyle çizilir ve alfa karıştırma yapmaz.
 - Coverage alpha blending metin, vektör şekil ve yuvarlatılmış kontrol kenarlarını yumuşatır. İmleç piksellerinin alfa kanalı özgün CUR kaynağından korunur.
 - DejaVu Sans Mono `kernel/assets/fonts/DEJAVU-LICENSE.txt` içindeki Bitstream Vera lisansı ve atıf koşullarıyla dağıtılır.
-- Orijinal imleç dosyaları, kaynak bağlantıları ve izin/atıf koşulları `kernel/assets/cursors/w11-light/ATTRIBUTION.txt` içindedir. `.ani` animasyonları mevcut zamanlayıcılı imleç durumuna bağlanmadığı için dağıtılmaz/çalıştırılmaz.
+- İmleç çizimleri harici ikili varlığa bağlı değildir; imleç şekilleri ve renk imzası kaynak kodun parçasıdır. Bu nedenle imleçler için üçüncü taraf atıf/izin dosyası gerekmez.
 - Desteklenmeyen gliflerde eski 5×7 bitmap fallback kullanılabilir.
 
 ## İmleç ve dock yeniden çizim davranışı
 
-İmleç hareketinde eski imleç alanı temizlenirken masaüstü sahnesi ve yeni imleç alanı aynı framebuffer güncelleme döngüsünde birleştirilir. Bu sayede imleç, hareket eden pointer'ın arkasında bırakılmış piksellerden veya sonraki tam ekran çiziminden etkilenmemelidir.
+Normal pointer-only harekette eski imleç altındaki pikseller save-under tamponundan ham framebuffer değerleriyle geri yüklenir. Yeni konumun arka planı tamponlanır ve imleç opak piksellerle yeniden çizilir. Bu fast path masaüstü sahnesini, wallpaper'ı, pencereleri veya menüyü tekrar çizmez. UI durumu da değiştiğinde önce eski imleç alanı geri yüklenir, yalnızca hasarlı UI dikdörtgenleri yeniden birleştirilir ve yeni arka plan tekrar tamponlanır.
 
-Dock ve menü hover invalidation'ı hedef kimliğine bağlıdır: pointer aynı kontrol alanında kaldığı sürece tekrar tekrar bütün dock şeridi çizilmez; yalnızca eski ve yeni hover hedeflerinin hasarlı dikdörtgenleri işlenir. QEMU testleri, fare hareketi sırasında cursor görünürlüğünü ve dock hover/çıkış durumlarını 1280×720 ile 1024×768 framebuffer görüntülerinde sınar.
+Dock ve menü hover invalidation'ı hedef kimliğine bağlıdır. Start menüsünde yalnızca eski ve yeni uygulama kartı veya güç düğmesi dikdörtgenleri yeniden birleştirilir; hedef aynı kaldığı sürece save-under fast path kullanılır. QEMU testleri her ara karede özgün cyan/beyaz imleç piksel imzasını ve menü açıkken pointer-only fast path tanı işaretini 1280×720 ile 1024×768 çözünürlüklerde sınar.
 
 ## Sınırlar
 

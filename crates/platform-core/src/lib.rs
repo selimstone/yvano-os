@@ -3,6 +3,7 @@
 //! Hardware-independent core primitives shared by the kernel and host tests.
 //! Device drivers provide physical I/O; this crate validates and interprets bytes.
 
+pub mod manifest;
 pub mod network;
 pub mod storage;
 pub mod update;

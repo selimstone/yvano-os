@@ -15,7 +15,7 @@ if (-not $VersionMatch.Success) {
 $YvanoVersion = $VersionMatch.Groups[1].Value
 
 Write-Host "Building YVANO OS $YvanoVersion..." -ForegroundColor Cyan
-cargo build --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
+cargo build --locked --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
 if ($LASTEXITCODE -ne 0) { throw "YVANO UEFI build failed." }
 
 $EspBoot = Join-Path $Root "build\esp\EFI\BOOT"

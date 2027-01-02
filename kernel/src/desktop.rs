@@ -3,18 +3,18 @@
 //! Applications expose only operations implemented by the kernel. Terminal
 //! commands are bounded built-ins; no persistent filesystem is claimed.
 
+use crate::cursor::{self, CursorKind};
 use crate::graphics::Framebuffer;
 use crate::input::InputEvent;
 use crate::notifications::NotificationCenter;
 use crate::ramfs::{EntryKind, RamFs};
+use crate::theme;
 
-const TASKBAR_HEIGHT: usize = 74;
+const TASKBAR_HEIGHT: usize = 68;
 const MAX_WINDOWS: usize = 4;
 const WINDOW_HEADER: usize = 42;
 const MIN_WINDOW_WIDTH: usize = 240;
 const MIN_WINDOW_HEIGHT: usize = 170;
-const CURSOR_WIDTH: usize = 9;
-const CURSOR_HEIGHT: usize = 18;
 
 fn two_digits(value: u8) -> [u8; 2] {
     [b'0' + (value / 10), b'0' + (value % 10)]
@@ -105,16 +105,22 @@ struct DamageRect {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct DesktopSnapshot {
     pub(super) start_menu_open: bool,
-    context_menu_open: bool,
+    search_active: bool,
+    search_buffer: [u8; 64],
+    search_len: usize,
+    pub(super) search_launches: u64,
+    pub(super) context_menu_open: bool,
     context_menu_position: (usize, usize),
     context_menu_kind: u8,
     pub(super) active_window: Option<usize>,
     pub(super) cursor_on_taskbar: bool,
+    cursor_kind: CursorKind,
     windows: [WindowSnapshot; MAX_WINDOWS],
     pub(super) open_windows: usize,
     pub(super) minimized_windows: usize,
     pub(super) terminal_len: usize,
     pub(super) terminal_commands: u64,
+    pub(super) terminal_output_len: usize,
     pub(super) cursor: (usize, usize),
     pub(super) top_window_position: Option<(usize, usize)>,
     pub(super) top_window_size: Option<(usize, usize)>,
@@ -123,7 +129,7 @@ pub(super) struct DesktopSnapshot {
     notification_len: usize,
     notification_unread: usize,
     pub(super) file_operations: u64,
-    current_directory: usize,
+    pub(super) current_directory: usize,
     selected_entry: Option<usize>,
     file_preview: Option<usize>,
     file_name_editing: bool,
@@ -135,6 +141,10 @@ pub(super) struct DesktopSnapshot {
 impl DesktopSnapshot {
     pub(super) fn interaction_changed(self, other: Self) -> bool {
         self.start_menu_open != other.start_menu_open
+            || self.search_active != other.search_active
+            || self.search_buffer != other.search_buffer
+            || self.search_len != other.search_len
+            || self.search_launches != other.search_launches
             || self.context_menu_open != other.context_menu_open
             || self.context_menu_position != other.context_menu_position
             || self.context_menu_kind != other.context_menu_kind
@@ -142,6 +152,7 @@ impl DesktopSnapshot {
             || self.windows != other.windows
             || self.terminal_len != other.terminal_len
             || self.terminal_commands != other.terminal_commands
+            || self.terminal_output_len != other.terminal_output_len
             || self.notification_open != other.notification_open
             || self.notification_len != other.notification_len
             || self.notification_unread != other.notification_unread
@@ -162,6 +173,10 @@ pub(super) struct Desktop {
     cursor_y: usize,
     buttons: u8,
     menu_open: bool,
+    search_active: bool,
+    search_buffer: [u8; 64],
+    search_len: usize,
+    search_launches: u64,
     context_menu_open: bool,
     context_menu_x: usize,
     context_menu_y: usize,
@@ -174,8 +189,10 @@ pub(super) struct Desktop {
     active_window: Option<usize>,
     terminal_buffer: [u8; 64],
     terminal_len: usize,
-    terminal_output: &'static str,
+    terminal_output: [u8; 256],
+    terminal_output_len: usize,
     terminal_commands: u64,
+    terminal_directory: usize,
     clock: Option<crate::rtc::RtcTime>,
     notifications: NotificationCenter,
     notification_open: bool,
@@ -193,6 +210,10 @@ pub(super) struct Desktop {
 
 impl Desktop {
     pub(super) fn new(width: usize, height: usize) -> Self {
+        let mut terminal_output = [0; 256];
+        let initial_terminal_output =
+            b"YVANO OS 0.3.4\nhelp lists the supported RAM shell commands.";
+        terminal_output[..initial_terminal_output.len()].copy_from_slice(initial_terminal_output);
         Self {
             width,
             height,
@@ -200,6 +221,10 @@ impl Desktop {
             cursor_y: height / 2,
             buttons: 0,
             menu_open: false,
+            search_active: false,
+            search_buffer: [0; 64],
+            search_len: 0,
+            search_launches: 0,
             context_menu_open: false,
             context_menu_x: 0,
             context_menu_y: 0,
@@ -212,8 +237,10 @@ impl Desktop {
             active_window: None,
             terminal_buffer: [0; 64],
             terminal_len: 0,
-            terminal_output: "Komutlar için yardim yazın.",
+            terminal_output,
+            terminal_output_len: initial_terminal_output.len(),
             terminal_commands: 0,
+            terminal_directory: 0,
             clock: None,
             notifications: {
                 let mut center = NotificationCenter::new();
@@ -263,7 +290,9 @@ impl Desktop {
         after: DesktopSnapshot,
     ) -> bool {
         let no_visual_change = before == after
-            || (!before.interaction_changed(after) && before.cursor == after.cursor);
+            || (!before.interaction_changed(after)
+                && before.cursor == after.cursor
+                && before.cursor_kind == after.cursor_kind);
         if no_visual_change {
             return false;
         }
@@ -276,31 +305,40 @@ impl Desktop {
         }
 
         let mut damage: [Option<DamageRect>; 24] = [None; 24];
-        let cursor_changed = before.cursor != after.cursor;
+        let cursor_changed =
+            before.cursor != after.cursor || before.cursor_kind != after.cursor_kind;
         let mut taskbar_changed = before.active_window != after.active_window
             || before.open_windows != after.open_windows
             || before.minimized_windows != after.minimized_windows
             || before.clock != after.clock
             || before.notification_unread != after.notification_unread
             || before.notification_len != after.notification_len;
+        let search_changed = before.search_active != after.search_active
+            || before.search_buffer != after.search_buffer
+            || before.search_len != after.search_len;
+        taskbar_changed |= search_changed;
 
         if cursor_changed {
+            let (x, y, width, height) =
+                cursor::damage_rect(before.cursor.0, before.cursor.1, before.cursor_kind);
             Self::push_damage(
                 &mut damage,
                 DamageRect {
-                    x: before.cursor.0,
-                    y: before.cursor.1,
-                    width: CURSOR_WIDTH,
-                    height: CURSOR_HEIGHT,
+                    x,
+                    y,
+                    width,
+                    height,
                 },
             );
+            let (x, y, width, height) =
+                cursor::damage_rect(after.cursor.0, after.cursor.1, after.cursor_kind);
             Self::push_damage(
                 &mut damage,
                 DamageRect {
-                    x: after.cursor.0,
-                    y: after.cursor.1,
-                    width: CURSOR_WIDTH,
-                    height: CURSOR_HEIGHT,
+                    x,
+                    y,
+                    width,
+                    height,
                 },
             );
 
@@ -356,6 +394,18 @@ impl Desktop {
         }
 
         if before.start_menu_open != after.start_menu_open {
+            let (x, y, width, height) = self.start_menu_bounds();
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            );
+        }
+        if search_changed && self.menu_open {
             let (x, y, width, height) = self.start_menu_bounds();
             Self::push_damage(
                 &mut damage,
@@ -438,7 +488,8 @@ impl Desktop {
         }
 
         let terminal_changed = before.terminal_len != after.terminal_len
-            || before.terminal_commands != after.terminal_commands;
+            || before.terminal_commands != after.terminal_commands
+            || before.terminal_output_len != after.terminal_output_len;
         let file_manager_changed = before.file_operations != after.file_operations
             || before.current_directory != after.current_directory
             || before.selected_entry != after.selected_entry
@@ -504,6 +555,9 @@ impl Desktop {
     ) -> bool {
         if before.start_menu_open
             || after.start_menu_open
+            || before.search_active != after.search_active
+            || before.search_buffer != after.search_buffer
+            || before.search_len != after.search_len
             || before.context_menu_open
             || after.context_menu_open
             || before.notification_open
@@ -511,10 +565,12 @@ impl Desktop {
             || before.context_menu_position != after.context_menu_position
             || before.active_window == after.active_window
             || before.cursor != after.cursor
+            || before.cursor_kind != after.cursor_kind
             || before.open_windows != after.open_windows
             || before.minimized_windows != after.minimized_windows
             || before.terminal_len != after.terminal_len
             || before.terminal_commands != after.terminal_commands
+            || before.terminal_output_len != after.terminal_output_len
             || before.notification_len != after.notification_len
             || before.notification_unread != after.notification_unread
             || before.file_operations != after.file_operations
@@ -584,6 +640,9 @@ impl Desktop {
     ) -> bool {
         if before.start_menu_open
             || after.start_menu_open
+            || before.search_active != after.search_active
+            || before.search_buffer != after.search_buffer
+            || before.search_len != after.search_len
             || before.context_menu_open
             || after.context_menu_open
             || before.notification_open
@@ -594,6 +653,7 @@ impl Desktop {
             || before.minimized_windows != after.minimized_windows
             || before.terminal_len != after.terminal_len
             || before.terminal_commands != after.terminal_commands
+            || before.terminal_output_len != after.terminal_output_len
             || before.notification_len != after.notification_len
             || before.notification_unread != after.notification_unread
             || before.file_operations != after.file_operations
@@ -606,6 +666,7 @@ impl Desktop {
             || before.top_window_size != after.top_window_size
             || before.cursor.1 >= self.height.saturating_sub(TASKBAR_HEIGHT)
             || after.cursor.1 >= self.height.saturating_sub(TASKBAR_HEIGHT)
+            || before.cursor_kind != after.cursor_kind
         {
             return false;
         }
@@ -673,13 +734,10 @@ impl Desktop {
             self.draw_scene(framebuffer, false);
         }
 
-        if before.cursor != after.cursor {
-            framebuffer.set_clip(
-                before.cursor.0,
-                before.cursor.1,
-                CURSOR_WIDTH,
-                CURSOR_HEIGHT,
-            );
+        if before.cursor != after.cursor || before.cursor_kind != after.cursor_kind {
+            let (x, y, width, height) =
+                cursor::damage_rect(before.cursor.0, before.cursor.1, before.cursor_kind);
+            framebuffer.set_clip(x, y, width, height);
             self.draw_scene(framebuffer, false);
         }
 
@@ -820,11 +878,11 @@ impl Desktop {
     }
 
     fn start_menu_bounds(&self) -> (usize, usize, usize, usize) {
-        let width = 320usize.min(self.width.saturating_sub(24));
-        let height = 300usize;
+        let width = 440usize.min(self.width.saturating_sub(24));
+        let height = 352usize.min(self.height.saturating_sub(TASKBAR_HEIGHT + 24));
         let x = self.width.saturating_sub(width) / 2;
         let y = self.height.saturating_sub(TASKBAR_HEIGHT + height + 12);
-        (x, y, width.saturating_add(7), height.saturating_add(8))
+        (x, y, width, height)
     }
 
     fn context_menu_bounds(&self, position: (usize, usize), kind: u8) -> DamageRect {
@@ -883,231 +941,388 @@ impl Desktop {
     fn draw_top_status(&self, framebuffer: &mut Framebuffer) {
         let label = "YVANO OS  -  MASAÜSTÜ";
         let x = self.width.saturating_sub(label.chars().count() * 12) / 2;
-        framebuffer.draw_text(x, 9, label, 0xf0f0f0, 2);
+        framebuffer.draw_text(x, 9, label, theme::TEXT_PRIMARY, 2);
     }
 
-    fn draw_app_icon(&self, framebuffer: &mut Framebuffer, x: usize, y: usize, app: App) {
-        // App artwork sits on a restrained graphite tile instead of the old
-        // saturated square backgrounds. The colorful glyph remains the focus.
-        framebuffer.fill_rounded_rect(x + 2, y + 2, 48, 48, 11, 0x172438);
-        framebuffer.fill_rounded_rect(x + 3, y + 3, 46, 46, 10, 0x1c2d44);
+    fn draw_yvano_mark(
+        &self,
+        framebuffer: &mut Framebuffer,
+        x: usize,
+        y: usize,
+        size: usize,
+        color: u32,
+    ) {
+        let mid = size / 2;
+        let points = [
+            ((x + size * 3 / 16) as isize, (y + size / 8) as isize),
+            ((x + size * 7 / 16) as isize, (y + size / 8) as isize),
+            ((x + mid) as isize, (y + size * 7 / 16) as isize),
+            ((x + size * 9 / 16) as isize, (y + size / 8) as isize),
+            ((x + size * 13 / 16) as isize, (y + size / 8) as isize),
+            ((x + mid + size / 9) as isize, (y + size * 9 / 16) as isize),
+            ((x + mid + size / 9) as isize, (y + size * 7 / 8) as isize),
+            ((x + mid - size / 9) as isize, (y + size * 7 / 8) as isize),
+            ((x + mid - size / 9) as isize, (y + size * 9 / 16) as isize),
+        ];
+        framebuffer.fill_polygon(&points, color, u8::MAX);
+    }
+
+    fn draw_app_icon(
+        &self,
+        framebuffer: &mut Framebuffer,
+        x: usize,
+        y: usize,
+        app: App,
+        size: usize,
+    ) {
+        let scale = |value: usize| value.saturating_mul(size).div_ceil(48).max(1);
+        let ox = |value: usize| x + value.saturating_mul(size) / 48;
+        let oy = |value: usize| y + value.saturating_mul(size) / 48;
+        framebuffer.fill_rounded_rect(x, y, size, size, scale(13), theme::SURFACE_RAISED);
         match app {
             App::Files => {
-                framebuffer.fill_rounded_rect(x + 9, y + 17, 34, 25, 5, 0x2f75c9);
-                framebuffer.fill_rounded_rect(x + 10, y + 12, 19, 10, 4, 0x69adf6);
-                framebuffer.fill_rounded_rect(x + 11, y + 20, 31, 18, 4, 0x4a93e8);
-                framebuffer.fill_rounded_rect(x + 14, y + 23, 25, 10, 2, 0x83c1ff);
+                framebuffer.fill_rounded_rect(
+                    ox(8),
+                    oy(17),
+                    scale(32),
+                    scale(23),
+                    scale(5),
+                    theme::ACCENT_DARK,
+                );
+                framebuffer.fill_rounded_rect(
+                    ox(9),
+                    oy(12),
+                    scale(19),
+                    scale(10),
+                    scale(4),
+                    theme::ACCENT,
+                );
+                framebuffer.fill_rounded_rect(
+                    ox(11),
+                    oy(21),
+                    scale(28),
+                    scale(15),
+                    scale(4),
+                    theme::ACCENT_DARK,
+                );
+                framebuffer.fill_rounded_rect(
+                    ox(14),
+                    oy(24),
+                    scale(22),
+                    scale(8),
+                    scale(2),
+                    theme::ACCENT,
+                );
             }
             App::SystemInfo => {
-                framebuffer.fill_rounded_rect(x + 9, y + 8, 34, 36, 7, 0xc5d4e8);
-                framebuffer.fill_rounded_rect(x + 12, y + 11, 28, 27, 5, 0x3c78b9);
-                framebuffer.fill_rounded_rect(x + 16, y + 16, 20, 15, 3, 0x9cc5e9);
-                framebuffer.fill_rect(x + 21, y + 33, 10, 2, 0x253b57);
+                framebuffer.fill_rounded_rect(
+                    ox(9),
+                    oy(8),
+                    scale(30),
+                    scale(32),
+                    scale(7),
+                    theme::TEXT_SECONDARY,
+                );
+                framebuffer.fill_rounded_rect(
+                    ox(12),
+                    oy(11),
+                    scale(24),
+                    scale(24),
+                    scale(5),
+                    theme::ACCENT_DARK,
+                );
+                framebuffer.fill_rounded_rect(
+                    ox(16),
+                    oy(15),
+                    scale(16),
+                    scale(14),
+                    scale(3),
+                    theme::ACCENT,
+                );
+                framebuffer.fill_rect(ox(20), oy(32), scale(8), scale(2), theme::SURFACE_INSET);
             }
             App::Settings => {
-                framebuffer.fill_rounded_rect(x + 21, y + 7, 10, 38, 4, 0xc6d3e5);
-                framebuffer.fill_rounded_rect(x + 7, y + 21, 38, 10, 4, 0xc6d3e5);
-                framebuffer.fill_rounded_rect(x + 13, y + 13, 26, 26, 9, 0xc6d3e5);
-                framebuffer.fill_rounded_rect(x + 18, y + 18, 16, 16, 7, 0x27384e);
-                framebuffer.fill_rounded_rect(x + 23, y + 23, 6, 6, 3, 0xc6d3e5);
+                framebuffer.fill_rounded_rect(
+                    ox(21),
+                    oy(7),
+                    scale(6),
+                    scale(34),
+                    scale(3),
+                    theme::TEXT_SECONDARY,
+                );
+                framebuffer.fill_rounded_rect(
+                    ox(7),
+                    oy(21),
+                    scale(34),
+                    scale(6),
+                    scale(3),
+                    theme::TEXT_SECONDARY,
+                );
+                framebuffer.fill_rounded_rect(
+                    ox(13),
+                    oy(13),
+                    scale(22),
+                    scale(22),
+                    scale(9),
+                    theme::TEXT_SECONDARY,
+                );
+                framebuffer.fill_rounded_rect(
+                    ox(18),
+                    oy(18),
+                    scale(12),
+                    scale(12),
+                    scale(6),
+                    theme::SURFACE_RAISED,
+                );
+                framebuffer.fill_rounded_rect(
+                    ox(22),
+                    oy(22),
+                    scale(4),
+                    scale(4),
+                    scale(2),
+                    theme::ACCENT,
+                );
             }
             App::Terminal => {
-                framebuffer.fill_rounded_rect(x + 7, y + 8, 38, 36, 8, 0x9fb2cd);
-                framebuffer.fill_rounded_rect(x + 10, y + 11, 32, 30, 6, 0x111c2c);
-                framebuffer.draw_text(x + 15, y + 18, ">_", 0xf0f5fc, 2);
+                framebuffer.fill_rounded_rect(
+                    ox(7),
+                    oy(8),
+                    scale(34),
+                    scale(32),
+                    scale(7),
+                    theme::TEXT_SECONDARY,
+                );
+                framebuffer.fill_rounded_rect(
+                    ox(10),
+                    oy(11),
+                    scale(28),
+                    scale(26),
+                    scale(5),
+                    theme::SURFACE_INSET,
+                );
+                framebuffer.draw_text(
+                    ox(14),
+                    oy(17),
+                    ">_",
+                    theme::TEXT_PRIMARY,
+                    if size >= 42 { 2 } else { 1 },
+                );
             }
         }
     }
 
     fn taskbar_app_x(&self, slot: usize) -> usize {
-        self.width / 2 - 136 + slot * 72
+        let (dock_x, _, _, _, icon_size, gap) = self.dock_metrics();
+        dock_x + 10 + icon_size + gap + 8 + slot * (icon_size + gap)
+    }
+
+    fn dock_metrics(&self) -> (usize, usize, usize, usize, usize, usize) {
+        let icon_size = (self.width.min(self.height) / 18).clamp(28, 40);
+        let gap = (icon_size / 5).max(5);
+        let width = 20 + icon_size * 5 + gap * 4 + 8;
+        let height = icon_size + 16;
+        (
+            self.width.saturating_sub(width) / 2,
+            self.height.saturating_sub(height + 6),
+            width,
+            height,
+            icon_size,
+            gap,
+        )
+    }
+
+    fn notification_button_bounds(&self) -> (usize, usize, usize, usize) {
+        (
+            self.width.saturating_sub(50),
+            self.height.saturating_sub(54),
+            38,
+            38,
+        )
     }
 
     fn draw_taskbar(&self, framebuffer: &mut Framebuffer) {
-        let bar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
+        let (dock_x, dock_y, dock_width, dock_height, icon_size, gap) = self.dock_metrics();
+        let icon_y = dock_y + (dock_height - icon_size) / 2;
         framebuffer.fill_rounded_rect(
-            8,
-            bar_y + 3,
-            self.width.saturating_sub(16),
-            TASKBAR_HEIGHT - 6,
-            18,
-            0x050911,
+            dock_x + 3,
+            dock_y + 4,
+            dock_width,
+            dock_height,
+            dock_height / 2,
+            theme::BACKDROP,
         );
         framebuffer.fill_rounded_rect(
-            4,
-            bar_y,
-            self.width.saturating_sub(8),
-            TASKBAR_HEIGHT - 6,
-            18,
-            0x0b111b,
+            dock_x,
+            dock_y,
+            dock_width,
+            dock_height,
+            dock_height / 2,
+            theme::SURFACE,
         );
-        framebuffer.fill_rect(26, bar_y + 1, self.width.saturating_sub(52), 1, 0x26354a);
+        framebuffer.fill_rounded_rect(
+            dock_x + 1,
+            dock_y + 1,
+            dock_width.saturating_sub(2),
+            dock_height.saturating_sub(2),
+            dock_height / 2,
+            theme::SURFACE,
+        );
 
-        // Left launcher and search group.
-        let launcher_x = 58;
-        let control_y = bar_y + 11;
-        let launcher_hover = self.cursor_x >= launcher_x
-            && self.cursor_x < launcher_x + 52
-            && self.cursor_y >= control_y
-            && self.cursor_y < control_y + 52;
+        let start_x = dock_x + 10;
+        let start_hover = (start_x..start_x + icon_size).contains(&self.cursor_x)
+            && (icon_y..icon_y + icon_size).contains(&self.cursor_y);
         framebuffer.fill_rounded_rect(
-            launcher_x,
-            control_y,
-            52,
-            52,
-            13,
-            if launcher_hover { 0x344b70 } else { 0x1a2a40 },
+            start_x,
+            icon_y,
+            icon_size,
+            icon_size,
+            icon_size / 3,
+            if start_hover {
+                theme::SURFACE_ACTIVE
+            } else {
+                theme::ACCENT_DARK
+            },
         );
-        framebuffer.fill_rounded_rect(launcher_x + 7, control_y + 7, 38, 38, 10, 0x385d9c);
-        framebuffer.draw_text(launcher_x + 18, control_y + 15, "Y", 0xffffff, 2);
+        self.draw_yvano_mark(
+            framebuffer,
+            start_x + icon_size / 4,
+            icon_y + icon_size / 4,
+            icon_size / 2,
+            theme::TEXT_PRIMARY,
+        );
 
-        let search_x = 130;
-        let search_width = 320usize.min(self.width.saturating_sub(340));
-        let search_hover = self.cursor_x >= search_x
-            && self.cursor_x < search_x + search_width
-            && self.cursor_y >= control_y
-            && self.cursor_y < control_y + 52;
+        let divider_x = start_x + icon_size + gap / 2 + 4;
         framebuffer.fill_rounded_rect(
-            search_x,
-            control_y,
-            search_width,
-            52,
-            26,
-            if search_hover { 0x27384e } else { 0x172334 },
+            divider_x,
+            dock_y + 12,
+            1,
+            dock_height.saturating_sub(24),
+            1,
+            theme::BORDER,
         );
-        framebuffer.fill_rounded_rect(
-            search_x + 1,
-            control_y + 1,
-            search_width - 2,
-            50,
-            25,
-            0x172334,
-        );
-        framebuffer.fill_rounded_rect(search_x + 20, control_y + 16, 15, 15, 8, 0xc6d3e5);
-        framebuffer.fill_rounded_rect(search_x + 22, control_y + 18, 11, 11, 6, 0x172334);
-        framebuffer.fill_rect(search_x + 33, control_y + 30, 7, 2, 0xc6d3e5);
-        framebuffer.draw_text(search_x + 48, control_y + 19, "Ara...", 0xaab8cc, 1);
-        framebuffer.fill_rect(475, bar_y + 15, 1, 44, 0x46556a);
 
-        // Centered application group.
-        for slot in 0..3 {
-            let app = dock_app_for_slot(slot).unwrap();
+        for slot in 0..4 {
+            let Some(app) = dock_app_for_slot(slot) else {
+                continue;
+            };
             let x = self.taskbar_app_x(slot);
-            let hovered = self.cursor_x >= x.saturating_sub(5)
-                && self.cursor_x < x + 57
-                && self.cursor_y >= control_y.saturating_sub(4)
-                && self.cursor_y < control_y + 56;
+            let hovered = (x..x + icon_size).contains(&self.cursor_x)
+                && (icon_y..icon_y + icon_size).contains(&self.cursor_y);
             if hovered {
                 framebuffer.fill_rounded_rect(
-                    x.saturating_sub(4),
-                    control_y - 3,
-                    58,
-                    58,
-                    14,
-                    0x26364b,
+                    x.saturating_sub(3),
+                    icon_y.saturating_sub(3),
+                    icon_size + 6,
+                    icon_size + 6,
+                    icon_size / 3,
+                    theme::SURFACE_HOVER,
                 );
             }
-            self.draw_app_icon(framebuffer, x, control_y, app);
+            self.draw_app_icon(framebuffer, x, icon_y, app, icon_size);
 
             if let Some(index) = self.window_index_for_app(app) {
                 let window = &self.windows[index];
                 let marker = if self.active_window == Some(index) && !window.minimized {
-                    0x9db8ed
+                    theme::ACCENT
                 } else {
-                    0x69788d
+                    theme::TEXT_MUTED
                 };
-                framebuffer.fill_rect(x + 18, bar_y + 66, 16, 2, marker);
-            }
-        }
-
-        // App-grid launcher.
-        let grid_x = self.width / 2 + 80;
-        let grid_hover = self.cursor_x >= grid_x.saturating_sub(4)
-            && self.cursor_x < grid_x + 56
-            && self.cursor_y >= control_y.saturating_sub(3)
-            && self.cursor_y < control_y + 56;
-        if grid_hover {
-            framebuffer.fill_rounded_rect(grid_x - 4, control_y - 3, 58, 58, 14, 0x26364b);
-        }
-        for row in 0..2 {
-            for column in 0..2 {
-                framebuffer.fill_rect(
-                    grid_x + 12 + column * 15,
-                    control_y + 12 + row * 15,
-                    10,
-                    10,
-                    0xb8c7dc,
+                framebuffer.fill_rounded_rect(
+                    x + icon_size / 3,
+                    dock_y + dock_height - 5,
+                    icon_size / 3,
+                    2,
+                    1,
+                    marker,
                 );
             }
         }
 
-        // System tray: network, volume, battery, clock and notifications.
-        let tray_divider_x = self.width.saturating_sub(292);
-        framebuffer.fill_rect(tray_divider_x, bar_y + 15, 1, 44, 0x46556a);
-
-        let wifi_x = self.width.saturating_sub(270);
-        framebuffer.fill_rect(wifi_x + 4, control_y + 16, 16, 3, 0xb8c7dc);
-        framebuffer.fill_rect(wifi_x + 7, control_y + 22, 10, 3, 0xb8c7dc);
-        framebuffer.fill_rect(wifi_x + 10, control_y + 28, 4, 3, 0xb8c7dc);
-        framebuffer.fill_rect(wifi_x + 11, control_y + 35, 3, 3, 0xb8c7dc);
-
-        let volume_x = self.width.saturating_sub(232);
-        framebuffer.fill_rect(volume_x + 4, control_y + 20, 5, 12, 0xb8c7dc);
-        framebuffer.fill_rect(volume_x + 9, control_y + 16, 6, 20, 0xb8c7dc);
-        framebuffer.fill_rect(volume_x + 17, control_y + 20, 3, 12, 0x8fa4c2);
-
-        let battery_x = self.width.saturating_sub(194);
-        framebuffer.fill_rect(battery_x + 3, control_y + 18, 23, 16, 0xb8c7dc);
-        framebuffer.fill_rect(battery_x + 5, control_y + 20, 19, 12, 0x26364a);
-        framebuffer.fill_rect(battery_x + 24, control_y + 22, 3, 8, 0xb8c7dc);
-        framebuffer.fill_rect(battery_x + 7, control_y + 22, 12, 8, 0x85bd9b);
-
-        if let Some(time) = self.clock {
-            let hour = two_digits(time.hour);
-            let minute = two_digits(time.minute);
-            let day = two_digits(time.day);
-            let month = two_digits(time.month);
-            let year = [
-                b'0' + ((time.year / 1000) % 10) as u8,
-                b'0' + ((time.year / 100) % 10) as u8,
-                b'0' + ((time.year / 10) % 10) as u8,
-                b'0' + (time.year % 10) as u8,
-            ];
-            let clock_text = [hour[0], hour[1], b':', minute[0], minute[1]];
-            let date_text = [
-                day[0], day[1], b'.', month[0], month[1], b'.', year[0], year[1], year[2], year[3],
-            ];
-            if let (Ok(clock_text), Ok(date_text)) = (
-                core::str::from_utf8(&clock_text),
-                core::str::from_utf8(&date_text),
-            ) {
-                let clock_x = self.width.saturating_sub(146);
-                framebuffer.draw_text(clock_x, control_y + 10, clock_text, 0xf2f5fb, 2);
-                framebuffer.draw_text(clock_x, control_y + 32, date_text, 0xaab8cc, 1);
+        if self.width >= 720 {
+            let tray_x = self.width.saturating_sub(206);
+            framebuffer.fill_rounded_rect(
+                tray_x,
+                dock_y,
+                198,
+                dock_height,
+                dock_height / 2,
+                theme::SURFACE,
+            );
+            framebuffer.fill_rect(tray_x + 10, dock_y + 12, 1, dock_height - 24, theme::BORDER);
+            let (bell_x, bell_y, _, _) = self.notification_button_bounds();
+            if let Some(time) = self.clock {
+                let hour = two_digits(time.hour);
+                let minute = two_digits(time.minute);
+                let day = two_digits(time.day);
+                let month = two_digits(time.month);
+                let year = [
+                    b'0' + ((time.year / 1000) % 10) as u8,
+                    b'0' + ((time.year / 100) % 10) as u8,
+                    b'0' + ((time.year / 10) % 10) as u8,
+                    b'0' + (time.year % 10) as u8,
+                ];
+                let clock_text = [hour[0], hour[1], b':', minute[0], minute[1]];
+                let date_text = [
+                    day[0], day[1], b'.', month[0], month[1], b'.', year[0], year[1], year[2],
+                    year[3],
+                ];
+                if let (Ok(clock_text), Ok(date_text)) = (
+                    core::str::from_utf8(&clock_text),
+                    core::str::from_utf8(&date_text),
+                ) {
+                    let clock_x = tray_x + 22;
+                    framebuffer.draw_text(clock_x, dock_y + 12, clock_text, theme::TEXT_PRIMARY, 2);
+                    framebuffer.draw_text(
+                        clock_x,
+                        dock_y + 33,
+                        date_text,
+                        theme::TEXT_SECONDARY,
+                        1,
+                    );
+                }
             }
+            self.draw_notification_button(framebuffer, bell_x, bell_y);
+        } else {
+            let (bell_x, bell_y, _, _) = self.notification_button_bounds();
+            self.draw_notification_button(framebuffer, bell_x, bell_y);
         }
+    }
 
-        let bell_x = self.width.saturating_sub(46);
-        let bell_y = control_y + 9;
-        let bell_hover = self.cursor_x >= bell_x.saturating_sub(5)
-            && self.cursor_x < bell_x + 38
-            && self.cursor_y >= bell_y.saturating_sub(5)
-            && self.cursor_y < bell_y + 38;
+    fn draw_notification_button(
+        &self,
+        framebuffer: &mut Framebuffer,
+        bell_x: usize,
+        bell_y: usize,
+    ) {
+        let (button_x, button_y, button_width, button_height) = self.notification_button_bounds();
+        let bell_hover = (button_x..button_x + button_width).contains(&self.cursor_x)
+            && (button_y..button_y + button_height).contains(&self.cursor_y);
         if bell_hover || self.notification_open {
-            framebuffer.fill_rect(
-                bell_x.saturating_sub(5),
-                bell_y.saturating_sub(5),
-                38,
-                38,
-                0x34465f,
+            framebuffer.fill_rounded_rect(
+                button_x,
+                button_y,
+                button_width,
+                button_height,
+                button_width / 3,
+                theme::SURFACE_HOVER,
             );
         }
-        framebuffer.fill_rect(bell_x + 10, bell_y + 5, 10, 3, 0xbecbe0);
-        framebuffer.fill_rect(bell_x + 7, bell_y + 8, 16, 15, 0xbecbe0);
-        framebuffer.fill_rect(bell_x + 10, bell_y + 23, 10, 3, 0xbecbe0);
-        framebuffer.fill_rect(bell_x + 12, bell_y + 27, 6, 3, 0xbecbe0);
+        let bell = [
+            ((bell_x + 7) as isize, (bell_y + 22) as isize),
+            ((bell_x + 9) as isize, (bell_y + 18) as isize),
+            ((bell_x + 10) as isize, (bell_y + 11) as isize),
+            ((bell_x + 13) as isize, (bell_y + 7) as isize),
+            ((bell_x + 17) as isize, (bell_y + 7) as isize),
+            ((bell_x + 20) as isize, (bell_y + 11) as isize),
+            ((bell_x + 21) as isize, (bell_y + 18) as isize),
+            ((bell_x + 24) as isize, (bell_y + 22) as isize),
+            ((bell_x + 24) as isize, (bell_y + 24) as isize),
+            ((bell_x + 7) as isize, (bell_y + 24) as isize),
+        ];
+        framebuffer.fill_polygon(&bell, theme::TEXT_SECONDARY, u8::MAX);
+        framebuffer.fill_rounded_rect(bell_x + 12, bell_y + 26, 7, 3, 2, theme::TEXT_SECONDARY);
         if self.notifications.unread_count() > 0 {
-            framebuffer.fill_rect(bell_x + 23, bell_y + 3, 7, 7, 0xd95d68);
+            framebuffer.fill_rounded_rect(bell_x + 23, bell_y + 3, 7, 7, 3, theme::DANGER);
         }
     }
 
@@ -1119,36 +1334,66 @@ impl Desktop {
             .height
             .saturating_sub(TASKBAR_HEIGHT + panel_height + 12);
 
-        framebuffer.fill_rect(x + 6, y + 7, panel_width, panel_height, 0x070a10);
-        framebuffer.fill_rect(x, y, panel_width, panel_height, 0x202a38);
-        framebuffer.fill_rect(x, y, panel_width, 2, 0x6687bd);
-        framebuffer.draw_text(x + 18, y + 14, "BILDIRIMLER", 0xf0f4fa, 2);
+        framebuffer.fill_rounded_rect(x + 6, y + 7, panel_width, panel_height, 15, theme::BACKDROP);
+        framebuffer.fill_rounded_rect(x, y, panel_width, panel_height, 15, theme::SURFACE);
+        framebuffer.fill_rect(x + 16, y, panel_width.saturating_sub(32), 2, theme::ACCENT);
+        framebuffer.draw_text(x + 18, y + 14, "BILDIRIMLER", theme::TEXT_PRIMARY, 2);
         framebuffer.draw_text(
             x + panel_width.saturating_sub(82),
             y + 18,
             "TEMIZLE",
-            0xaec1df,
+            theme::ACCENT,
             1,
         );
-        framebuffer.fill_rect(x + 14, y + 42, panel_width - 28, 1, 0x46556a);
+        framebuffer.fill_rect(x + 14, y + 42, panel_width - 28, 1, theme::BORDER);
 
         if self.notifications.len() == 0 {
-            framebuffer.draw_text(x + 18, y + 92, "Yeni bildirim yok", 0xb4c2d5, 1);
+            framebuffer.draw_text(
+                x + 18,
+                y + 92,
+                "Yeni bildirim yok",
+                theme::TEXT_SECONDARY,
+                1,
+            );
         } else {
             for index in 0..self.notifications.len().min(5) {
                 let row_y = y + 54 + index * 34;
                 if let Some(notification) = self.notifications.get(index) {
                     if notification.unread {
-                        framebuffer.fill_rect(x + 16, row_y + 2, 3, 22, 0x7595f5);
+                        framebuffer.fill_rect(x + 16, row_y + 2, 3, 22, theme::ACCENT);
                     }
-                    framebuffer.draw_text(x + 26, row_y + 5, notification.message, 0xe8eef8, 1);
-                    framebuffer.fill_rect(x + 16, row_y + 30, panel_width - 32, 1, 0x2b394c);
+                    framebuffer.draw_text(
+                        x + 26,
+                        row_y + 5,
+                        notification.message,
+                        theme::TEXT_PRIMARY,
+                        1,
+                    );
+                    framebuffer.fill_rect(
+                        x + 16,
+                        row_y + 30,
+                        panel_width - 32,
+                        1,
+                        theme::BORDER_SOFT,
+                    );
                 }
             }
         }
 
-        framebuffer.fill_rect(x + 14, y + panel_height - 34, panel_width - 28, 1, 0x46556a);
-        framebuffer.draw_text(x + 18, y + panel_height - 25, "Tumunu temizle", 0x9fb5d7, 1);
+        framebuffer.fill_rect(
+            x + 14,
+            y + panel_height - 34,
+            panel_width - 28,
+            1,
+            theme::BORDER,
+        );
+        framebuffer.draw_text(
+            x + 18,
+            y + panel_height - 25,
+            "Tumunu temizle",
+            theme::ACCENT,
+            1,
+        );
     }
 
     fn draw_file_manager(&self, framebuffer: &mut Framebuffer, window: &Window) {
@@ -1157,54 +1402,158 @@ impl Desktop {
         let width = window.width;
         let height = window.height;
 
-        framebuffer.fill_rect(x + 14, y + 52, width.saturating_sub(28), 40, 0x1b2635);
+        framebuffer.fill_rounded_rect(
+            x + 14,
+            y + 52,
+            width.saturating_sub(28),
+            40,
+            10,
+            theme::SURFACE_RAISED,
+        );
         let button_y = y + 57;
-        framebuffer.fill_rect(x + 20, button_y, 116, 30, 0x344b70);
-        framebuffer.draw_text(x + 32, button_y + 10, "Yeni klasor", 0xf0f4fa, 1);
-        framebuffer.fill_rect(x + 144, button_y, 104, 30, 0x344b70);
-        framebuffer.draw_text(x + 155, button_y + 10, "Yeni dosya", 0xf0f4fa, 1);
-        framebuffer.fill_rect(width + x - 108, button_y, 88, 30, 0x2b394c);
-        framebuffer.draw_text(width + x - 91, button_y + 10, "Yukari", 0xb8c7dc, 1);
+        framebuffer.fill_rounded_rect(x + 20, button_y, 116, 30, 8, theme::ACCENT_DARK);
+        framebuffer.draw_text(x + 32, button_y + 10, "Yeni klasor", theme::TEXT_PRIMARY, 1);
+        framebuffer.fill_rounded_rect(x + 144, button_y, 104, 30, 8, theme::ACCENT_DARK);
+        framebuffer.draw_text(x + 155, button_y + 10, "Yeni dosya", theme::TEXT_PRIMARY, 1);
+        framebuffer.fill_rounded_rect(width + x - 108, button_y, 88, 30, 8, theme::SURFACE_HOVER);
+        framebuffer.draw_text(
+            width + x - 91,
+            button_y + 10,
+            "Yukari",
+            theme::TEXT_SECONDARY,
+            1,
+        );
 
         if self.file_name_editing {
-            framebuffer.fill_rect(x + 264, button_y, width.saturating_sub(390), 30, 0x101722);
+            framebuffer.fill_rounded_rect(
+                x + 264,
+                button_y,
+                width.saturating_sub(390),
+                30,
+                8,
+                theme::SURFACE_INSET,
+            );
             let name =
                 core::str::from_utf8(&self.file_name_buffer[..self.file_name_len]).unwrap_or("");
-            framebuffer.draw_text(x + 274, button_y + 10, name, 0xf0f4fa, 1);
+            framebuffer.draw_text(x + 274, button_y + 10, name, theme::TEXT_PRIMARY, 1);
             framebuffer.draw_text(
                 x + width.saturating_sub(126),
                 button_y + 10,
                 "ENTER",
-                0x9fb5d7,
+                theme::ACCENT,
                 1,
             );
         } else if let Some(entry) = self.file_preview {
-            framebuffer.draw_text(x + 22, y + 110, "DOSYA ICERIGI", 0x9fb5d7, 1);
-            framebuffer.fill_rect(
+            framebuffer.draw_text(x + 22, y + 110, "DOSYA ICERIGI", theme::ACCENT, 1);
+            framebuffer.fill_rounded_rect(
                 x + 18,
                 y + 132,
                 width.saturating_sub(36),
                 height.saturating_sub(154),
-                0x111923,
+                10,
+                theme::SURFACE_INSET,
             );
             if let Some(content) = self.ramfs.content(entry) {
-                framebuffer.draw_text(x + 30, y + 148, content, 0xe8eef8, 1);
+                framebuffer.draw_text(x + 30, y + 148, content, theme::TEXT_PRIMARY, 1);
             }
             framebuffer.draw_text(
                 x + 22,
                 y + height.saturating_sub(38),
                 "Listeye donmek icin Yukari",
-                0xaab8cc,
+                theme::TEXT_SECONDARY,
                 1,
             );
         } else {
-            framebuffer.draw_text(x + 22, y + 104, "AD", 0x91a6c4, 1);
-            framebuffer.draw_text(x + width.saturating_sub(150), y + 104, "TUR", 0x91a6c4, 1);
-            framebuffer.fill_rect(x + 18, y + 122, width.saturating_sub(36), 1, 0x46556a);
+            framebuffer.draw_text(x + 264, button_y + 10, "Home  /", theme::TEXT_MUTED, 1);
+            if self.current_directory != 0
+                && let Some(name) = self.ramfs.name(self.current_directory)
+            {
+                framebuffer.draw_text(x + 316, button_y + 10, name, theme::TEXT_PRIMARY, 1);
+            }
+            let sidebar_height = height.saturating_sub(120);
+            framebuffer.fill_rounded_rect(
+                x + 18,
+                y + 100,
+                132,
+                sidebar_height,
+                10,
+                theme::SURFACE_RAISED,
+            );
+            framebuffer.draw_text(x + 30, y + 108, "KONUM", theme::TEXT_MUTED, 1);
+            let places = [
+                ("H", "Home", 0usize),
+                (
+                    "B",
+                    "Belgeler",
+                    self.root_directory_named("Belgeler").unwrap_or(usize::MAX),
+                ),
+                (
+                    "P",
+                    "Projeler",
+                    self.root_directory_named("Projeler").unwrap_or(usize::MAX),
+                ),
+            ];
+            for (row, (icon, label, entry)) in places.iter().enumerate() {
+                let row_y = y + 126 + row * 36;
+                let selected = if row == 0 {
+                    self.current_directory == 0
+                } else {
+                    self.current_directory == *entry
+                };
+                if selected {
+                    framebuffer.fill_rounded_rect(x + 24, row_y, 120, 30, 7, theme::SURFACE_ACTIVE);
+                } else if self.cursor_x >= x + 24
+                    && self.cursor_x < x + 144
+                    && self.cursor_y >= row_y
+                    && self.cursor_y < row_y + 30
+                {
+                    framebuffer.fill_rounded_rect(x + 24, row_y, 120, 30, 7, theme::SURFACE_HOVER);
+                }
+                framebuffer.fill_rounded_rect(
+                    x + 32,
+                    row_y + 7,
+                    16,
+                    16,
+                    5,
+                    if row == 0 {
+                        theme::ACCENT_DARK
+                    } else {
+                        theme::SURFACE_INSET
+                    },
+                );
+                framebuffer.draw_text(x + 37, row_y + 11, icon, theme::ACCENT, 1);
+                framebuffer.draw_text(
+                    x + 55,
+                    row_y + 10,
+                    label,
+                    if selected {
+                        theme::TEXT_PRIMARY
+                    } else {
+                        theme::TEXT_SECONDARY
+                    },
+                    1,
+                );
+            }
+
+            framebuffer.draw_text(x + 166, y + 108, "AD", theme::TEXT_MUTED, 1);
+            framebuffer.draw_text(
+                x + width.saturating_sub(150),
+                y + 104,
+                "TUR",
+                theme::TEXT_MUTED,
+                1,
+            );
+            framebuffer.fill_rect(
+                x + 158,
+                y + 122,
+                width.saturating_sub(176),
+                1,
+                theme::BORDER,
+            );
 
             let count = self.ramfs.child_count(self.current_directory);
             if count == 0 {
-                framebuffer.draw_text(x + 28, y + 148, "Bu klasor bos", 0xaab8cc, 1);
+                framebuffer.draw_text(x + 170, y + 148, "Bu klasor bos", theme::TEXT_SECONDARY, 1);
             }
 
             for row in 0..count.min(12) {
@@ -1213,32 +1562,57 @@ impl Desktop {
                 };
                 let row_y = y + 130 + row * 30;
                 if self.selected_entry == Some(entry) {
-                    framebuffer.fill_rect(x + 18, row_y, width.saturating_sub(36), 28, 0x2b3b52);
-                } else if self.cursor_x >= x + 18
+                    framebuffer.fill_rounded_rect(
+                        x + 158,
+                        row_y,
+                        width.saturating_sub(176),
+                        28,
+                        6,
+                        theme::SURFACE_ACTIVE,
+                    );
+                } else if self.cursor_x >= x + 158
                     && self.cursor_x < x + width.saturating_sub(18)
                     && self.cursor_y >= row_y
                     && self.cursor_y < row_y + 28
                 {
-                    framebuffer.fill_rect(x + 18, row_y, width.saturating_sub(36), 28, 0x253347);
+                    framebuffer.fill_rounded_rect(
+                        x + 158,
+                        row_y,
+                        width.saturating_sub(176),
+                        28,
+                        6,
+                        theme::SURFACE_HOVER,
+                    );
                 }
 
                 let is_directory = self.ramfs.kind(entry) == Some(EntryKind::Directory);
-                let icon_color = if is_directory { 0xe4b85d } else { 0x8da9cf };
-                framebuffer.fill_rect(x + 28, row_y + 7, 18, 14, icon_color);
-                if is_directory {
-                    framebuffer.fill_rect(x + 30, row_y + 4, 8, 4, 0xf0cd7b);
+                let icon_color = if is_directory {
+                    theme::WARNING
                 } else {
-                    framebuffer.fill_rect(x + 31, row_y + 10, 12, 1, 0x253347);
+                    theme::ACCENT
+                };
+                framebuffer.fill_rounded_rect(x + 170, row_y + 7, 18, 14, 4, icon_color);
+                if is_directory {
+                    framebuffer.fill_rounded_rect(x + 172, row_y + 4, 9, 5, 2, theme::WARNING);
+                } else {
+                    framebuffer.fill_rounded_rect(
+                        x + 174,
+                        row_y + 10,
+                        10,
+                        2,
+                        1,
+                        theme::SURFACE_HOVER,
+                    );
                 }
 
                 if let Some(name) = self.ramfs.name(entry) {
-                    framebuffer.draw_text(x + 56, row_y + 9, name, 0xe8eef8, 1);
+                    framebuffer.draw_text(x + 198, row_y + 9, name, theme::TEXT_PRIMARY, 1);
                 }
                 framebuffer.draw_text(
                     x + width.saturating_sub(150),
                     row_y + 9,
                     if is_directory { "Klasor" } else { "Dosya" },
-                    0xaab8cc,
+                    theme::TEXT_SECONDARY,
                     1,
                 );
             }
@@ -1246,32 +1620,103 @@ impl Desktop {
     }
 
     fn draw_start_menu(&self, framebuffer: &mut Framebuffer) {
-        let menu_width = 320usize.min(self.width.saturating_sub(24));
-        let menu_height = 300usize;
-        let menu_x = self.width.saturating_sub(menu_width) / 2;
-        let menu_y = self
-            .height
-            .saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
-        framebuffer.fill_rect(menu_x + 6, menu_y + 7, menu_width, menu_height, 0x070a10);
-        framebuffer.fill_rect(menu_x, menu_y, menu_width, menu_height, 0x202a38);
-        framebuffer.fill_rect(menu_x, menu_y, menu_width, 2, 0x6687bd);
-        framebuffer.fill_rect(
+        let (menu_x, menu_y, menu_width, menu_height) = self.start_menu_bounds();
+        framebuffer.fill_rounded_rect(
+            menu_x + 6,
+            menu_y + 7,
+            menu_width,
+            menu_height,
+            16,
+            theme::BACKDROP,
+        );
+        framebuffer.fill_rounded_rect(menu_x, menu_y, menu_width, menu_height, 16, theme::SURFACE);
+        framebuffer.fill_rounded_rect(menu_x + 16, menu_y, menu_width - 32, 2, 1, theme::ACCENT);
+        framebuffer.fill_rounded_rect(
             menu_x + 1,
             menu_y + 2,
             menu_width - 2,
             menu_height - 3,
-            0x202a38,
+            15,
+            theme::SURFACE,
         );
-        framebuffer.draw_text(menu_x + 20, menu_y + 14, "YVANO OS", 0xf4f7fc, 2);
-        framebuffer.draw_text(menu_x + 20, menu_y + 42, "UYGULAMALAR", 0x9fb5d7, 1);
-        framebuffer.fill_rect(menu_x + 16, menu_y + 62, menu_width - 32, 1, 0x46556a);
-        framebuffer.fill_rect(menu_x + 14, menu_y + 70, menu_width - 28, 1, 0x2b394c);
-        self.draw_menu_item(framebuffer, menu_x, menu_y + 70, App::Files);
-        self.draw_menu_item(framebuffer, menu_x, menu_y + 118, App::SystemInfo);
-        self.draw_menu_item(framebuffer, menu_x, menu_y + 166, App::Settings);
-        self.draw_menu_item(framebuffer, menu_x, menu_y + 214, App::Terminal);
-        framebuffer.fill_rect(menu_x + 16, menu_y + 266, menu_width - 32, 1, 0x46556a);
-        framebuffer.draw_text(menu_x + 20, menu_y + 272, "OTURUM  •  YVANO", 0xaab8cc, 1);
+        framebuffer.fill_rounded_rect(menu_x + 18, menu_y + 13, 38, 38, 12, theme::ACCENT_DARK);
+        self.draw_yvano_mark(
+            framebuffer,
+            menu_x + 27,
+            menu_y + 22,
+            20,
+            theme::TEXT_PRIMARY,
+        );
+        framebuffer.draw_text(
+            menu_x + 68,
+            menu_y + 15,
+            "YVANO WORKSPACE",
+            theme::TEXT_PRIMARY,
+            2,
+        );
+        framebuffer.draw_text(
+            menu_x + 68,
+            menu_y + 39,
+            "SISTEM UYGULAMALARI",
+            theme::TEXT_MUTED,
+            1,
+        );
+        framebuffer.fill_rounded_rect(
+            menu_x + 16,
+            menu_y + 61,
+            menu_width - 32,
+            34,
+            10,
+            theme::SURFACE_INSET,
+        );
+        let query = core::str::from_utf8(&self.search_buffer[..self.search_len]).unwrap_or("");
+        framebuffer.draw_text(
+            menu_x + 28,
+            menu_y + 73,
+            if query.is_empty() {
+                "UYGULAMA ARA"
+            } else {
+                query
+            },
+            if query.is_empty() {
+                theme::TEXT_MUTED
+            } else {
+                theme::TEXT_PRIMARY
+            },
+            1,
+        );
+        framebuffer.fill_rect(menu_x + 16, menu_y + 103, menu_width - 32, 1, theme::BORDER);
+        framebuffer.draw_text(menu_x + 20, menu_y + 111, "APPS", theme::TEXT_MUTED, 1);
+        for ordinal in 0..4 {
+            if let Some(app) = self.search_result_at(ordinal) {
+                let (card_x, card_y, card_width, card_height) =
+                    self.start_menu_card_bounds(ordinal);
+                self.draw_menu_item(framebuffer, card_x, card_y, card_width, card_height, app);
+            }
+        }
+        if self.search_result_at(0).is_none() {
+            framebuffer.draw_text(
+                menu_x + 22,
+                menu_y + 150,
+                "SONUC BULUNAMADI",
+                theme::TEXT_SECONDARY,
+                1,
+            );
+        }
+        framebuffer.fill_rect(
+            menu_x + 16,
+            menu_y + menu_height - 43,
+            menu_width - 32,
+            1,
+            theme::BORDER,
+        );
+        framebuffer.draw_text(
+            menu_x + 20,
+            menu_y + menu_height - 31,
+            "RAM OTURUMU  /  YVANO OS",
+            theme::TEXT_SECONDARY,
+            1,
+        );
     }
 
     fn draw_context_menu(&self, framebuffer: &mut Framebuffer) {
@@ -1282,52 +1727,118 @@ impl Desktop {
         } else {
             132
         };
-        framebuffer.fill_rect(x + 4, y + 5, 204, height, 0x070a10);
-        framebuffer.fill_rect(x, y, 204, height, 0x202a38);
-        framebuffer.fill_rect(x, y, 204, 2, 0x6687bd);
+        framebuffer.fill_rounded_rect(x + 4, y + 5, 204, height, 12, theme::BACKDROP);
+        framebuffer.fill_rounded_rect(x, y, 204, height, 12, theme::SURFACE);
+        framebuffer.fill_rect(x + 12, y, 180, 2, theme::ACCENT);
         let heading = match self.context_menu_kind {
             1 => "ALT PANEL",
             2 => "PENCERE",
             3 => "DOSYA",
             _ => "MASAÜSTÜ",
         };
-        framebuffer.draw_text(x + 14, y + 11, heading, 0xaec1df, 1);
-        framebuffer.fill_rect(x + 10, y + 30, 184, 1, 0x46556a);
-        match self.context_menu_kind {
-            1 => {
-                framebuffer.draw_text(x + 14, y + 42, "Aç", 0xf0f4fa, 2);
-                framebuffer.draw_text(x + 14, y + 70, "Küçült", 0xf0f4fa, 2);
-                framebuffer.draw_text(x + 14, y + 98, "Kapat", 0xf0f4fa, 2);
+        framebuffer.draw_text(x + 14, y + 11, heading, theme::ACCENT, 1);
+        framebuffer.fill_rect(x + 10, y + 30, 184, 1, theme::BORDER);
+        let (labels, icons, item_count) = match self.context_menu_kind {
+            1 => (["Aç", "Küçült", "Kapat", ""], ["A", "-", "X", ""], 3),
+            2 => (
+                ["Öne getir", "Küçült", "Büyüt / geri yükle", "Kapat"],
+                ["Ö", "-", "B", "X"],
+                4,
+            ),
+            3 => (
+                ["Aç", "Kopyala", "Yeniden adlandır", "Sil"],
+                ["A", "K", "R", "S"],
+                4,
+            ),
+            _ => (
+                ["Yenile", "Sistem Bilgisi", "Ayarlar", ""],
+                ["Y", "S", "A", ""],
+                3,
+            ),
+        };
+        for row in 0..item_count {
+            let row_y = y + 34 + row * 28;
+            if (x + 6..x + 198).contains(&self.cursor_x)
+                && (row_y..row_y + 26).contains(&self.cursor_y)
+            {
+                framebuffer.fill_rounded_rect(x + 6, row_y, 192, 26, 7, theme::SURFACE_ACTIVE);
             }
-            2 => {
-                framebuffer.draw_text(x + 14, y + 38, "Öne getir", 0xf0f4fa, 2);
-                framebuffer.draw_text(x + 14, y + 66, "Küçült", 0xf0f4fa, 2);
-                framebuffer.draw_text(x + 14, y + 94, "Büyüt / geri yükle", 0xf0f4fa, 1);
-                framebuffer.draw_text(x + 14, y + 122, "Kapat", 0xf0f4fa, 2);
+            if row == 2 && item_count == 4 {
+                framebuffer.fill_rect(x + 14, row_y, 176, 1, theme::BORDER_SOFT);
             }
-            3 => {
-                framebuffer.draw_text(x + 14, y + 38, "Aç", 0xf0f4fa, 2);
-                framebuffer.draw_text(x + 14, y + 66, "Kopyala", 0xf0f4fa, 2);
-                framebuffer.draw_text(x + 14, y + 94, "Yeniden adlandır", 0xf0f4fa, 1);
-                framebuffer.draw_text(x + 14, y + 122, "Sil", 0xf0f4fa, 2);
-            }
-            _ => {
-                framebuffer.draw_text(x + 14, y + 42, "Yenile", 0xf0f4fa, 2);
-                framebuffer.draw_text(x + 14, y + 70, "Sistem Bilgisi", 0xf0f4fa, 1);
-                framebuffer.draw_text(x + 14, y + 98, "Ayarlar", 0xf0f4fa, 1);
-            }
+            framebuffer.fill_rounded_rect(x + 14, row_y + 5, 18, 18, 5, theme::SURFACE_RAISED);
+            framebuffer.draw_text(x + 19, row_y + 9, icons[row], theme::ACCENT, 1);
+            framebuffer.draw_text(
+                x + 42,
+                row_y + 7,
+                labels[row],
+                if (self.context_menu_kind == 3 && row == 3)
+                    || (self.context_menu_kind == 1 && row == 2)
+                    || (self.context_menu_kind == 2 && row == 3)
+                {
+                    theme::DANGER
+                } else {
+                    theme::TEXT_PRIMARY
+                },
+                if row == 2 && self.context_menu_kind == 2 {
+                    1
+                } else {
+                    2
+                },
+            );
         }
     }
 
-    fn draw_menu_item(&self, framebuffer: &mut Framebuffer, menu_x: usize, y: usize, app: App) {
-        if (menu_x + 12..menu_x + 308).contains(&self.cursor_x)
-            && (y..y + 52).contains(&self.cursor_y)
-        {
-            framebuffer.fill_rect(menu_x + 10, y, 300, 52, 0x34465f);
+    fn start_menu_card_bounds(&self, ordinal: usize) -> (usize, usize, usize, usize) {
+        let (menu_x, menu_y, menu_width, menu_height) = self.start_menu_bounds();
+        let card_width = menu_width.saturating_sub(40) / 2;
+        let card_height = menu_height
+            .saturating_sub(182)
+            .saturating_sub(8)
+            .div_ceil(2)
+            .min(70);
+        (
+            menu_x + 14 + (ordinal % 2) * (card_width + 8),
+            menu_y + 126 + (ordinal / 2) * (card_height + 8),
+            card_width,
+            card_height,
+        )
+    }
+
+    fn draw_menu_item(
+        &self,
+        framebuffer: &mut Framebuffer,
+        x: usize,
+        y: usize,
+        width: usize,
+        height: usize,
+        app: App,
+    ) {
+        if (x..x + width).contains(&self.cursor_x) && (y..y + height).contains(&self.cursor_y) {
+            framebuffer.fill_rounded_rect(x, y, width, height, 10, theme::SURFACE_HOVER);
         }
-        self.draw_app_icon(framebuffer, menu_x + 18, y, app);
-        framebuffer.draw_text(menu_x + 86, y + 9, menu_item_title(app), 0xf1f1f1, 2);
-        framebuffer.draw_text(menu_x + 86, y + 29, app_card_subtitle(app), 0xb0b0b0, 1);
+        let icon_size = height.min(42);
+        self.draw_app_icon(
+            framebuffer,
+            x + 10,
+            y + (height.saturating_sub(icon_size)) / 2,
+            app,
+            icon_size,
+        );
+        framebuffer.draw_text(
+            x + 58,
+            y + height / 4,
+            menu_item_title(app),
+            theme::TEXT_PRIMARY,
+            1,
+        );
+        framebuffer.draw_text(
+            x + 58,
+            y + height / 2 + 2,
+            app_card_subtitle(app),
+            theme::TEXT_SECONDARY,
+            1,
+        );
     }
 
     fn draw_window(&self, framebuffer: &mut Framebuffer, window: &Window) {
@@ -1335,132 +1846,429 @@ impl Desktop {
         let y = window.y;
         let w = window.width;
         let h = window.height;
-        framebuffer.fill_rect(x + 7, y + 8, w, h, 0x050911);
-        framebuffer.fill_rect(x, y, w, h, 0x1b2737);
-        framebuffer.fill_rect(x, y, w, WINDOW_HEADER, 0x253449);
-        framebuffer.fill_rect(x, y, w, 2, 0x6687bd);
-        framebuffer.draw_text(x + 18, y + 16, window_title(window.app), 0xf0f4fa, 2);
-
-        let minimize_x = x + w.saturating_sub(102);
-        let maximize_x = x + w.saturating_sub(68);
-        let close_x = x + w.saturating_sub(34);
-        let minimize_hover = (minimize_x..minimize_x + 26).contains(&self.cursor_x)
-            && (y + 10..y + 32).contains(&self.cursor_y);
-        let maximize_hover = (maximize_x..maximize_x + 26).contains(&self.cursor_x)
-            && (y + 10..y + 32).contains(&self.cursor_y);
-        let close_hover = (close_x..close_x + 26).contains(&self.cursor_x)
-            && (y + 10..y + 32).contains(&self.cursor_y);
-        framebuffer.fill_rect(
-            minimize_x,
-            y + 10,
-            26,
-            22,
-            if minimize_hover { 0x536783 } else { 0x34465f },
+        let active = self.active_window.is_some_and(|index| {
+            self.windows[index].open
+                && !self.windows[index].minimized
+                && self.windows[index].app == window.app
+        });
+        let title_color = if active {
+            theme::TEXT_PRIMARY
+        } else {
+            theme::DISABLED
+        };
+        framebuffer.fill_rounded_rect(x + 7, y + 8, w, h, 13, theme::BACKDROP);
+        framebuffer.fill_rounded_rect(x, y, w, h, 13, theme::SURFACE);
+        framebuffer.fill_rounded_rect(
+            x + 1,
+            y + 1,
+            w - 2,
+            WINDOW_HEADER,
+            12,
+            if active {
+                theme::SURFACE_RAISED
+            } else {
+                theme::SURFACE
+            },
         );
-        framebuffer.draw_text(minimize_x + 9, y + 17, "-", 0xe7edf7, 1);
-        framebuffer.fill_rect(
-            maximize_x,
-            y + 10,
-            26,
-            22,
-            if maximize_hover { 0x536783 } else { 0x34465f },
-        );
-        framebuffer.fill_rect(maximize_x + 7, y + 15, 12, 11, 0xb9c9df);
-        framebuffer.fill_rect(maximize_x + 9, y + 17, 8, 7, 0x34465f);
-        framebuffer.fill_rect(
-            close_x,
-            y + 10,
-            26,
-            22,
-            if close_hover { 0xc65361 } else { 0x9c4652 },
-        );
-        framebuffer.draw_text(close_x + 9, y + 17, "X", 0xffffff, 1);
+        framebuffer.fill_rounded_rect(x + 14, y, w - 28, 2, 1, theme::ACCENT);
+        let control_y = y + 12;
+        let close_x = x + 18;
+        let minimize_x = x + 42;
+        let maximize_x = x + 66;
+        let close_hover = (close_x..close_x + 18).contains(&self.cursor_x)
+            && (control_y..control_y + 18).contains(&self.cursor_y);
+        let minimize_hover = (minimize_x..minimize_x + 18).contains(&self.cursor_x)
+            && (control_y..control_y + 18).contains(&self.cursor_y);
+        let maximize_hover = (maximize_x..maximize_x + 18).contains(&self.cursor_x)
+            && (control_y..control_y + 18).contains(&self.cursor_y);
+        let pressed = self.buttons & 1 != 0;
+        let close_color = if close_hover && pressed {
+            0xb93d47
+        } else if close_hover {
+            0xf06a72
+        } else {
+            theme::DANGER
+        };
+        let minimize_color = if minimize_hover && pressed {
+            0xc59336
+        } else if minimize_hover {
+            0xf2c45a
+        } else {
+            theme::TRAFFIC_YELLOW
+        };
+        let maximize_color = if maximize_hover && pressed {
+            0x42885e
+        } else if maximize_hover {
+            0x79d598
+        } else {
+            theme::TRAFFIC_GREEN
+        };
+        framebuffer.fill_rounded_rect(close_x, control_y, 18, 18, 9, close_color);
+        framebuffer.fill_rounded_rect(minimize_x, control_y, 18, 18, 9, minimize_color);
+        framebuffer.fill_rounded_rect(maximize_x, control_y, 18, 18, 9, maximize_color);
+        let glyph = if close_hover || minimize_hover || maximize_hover {
+            theme::TEXT_PRIMARY
+        } else {
+            theme::SURFACE_INSET
+        };
+        let close_a = [
+            ((close_x + 5) as isize, (control_y + 6) as isize),
+            ((close_x + 6) as isize, (control_y + 5) as isize),
+            ((close_x + 13) as isize, (control_y + 12) as isize),
+            ((close_x + 12) as isize, (control_y + 13) as isize),
+        ];
+        let close_b = [
+            ((close_x + 12) as isize, (control_y + 5) as isize),
+            ((close_x + 13) as isize, (control_y + 6) as isize),
+            ((close_x + 6) as isize, (control_y + 13) as isize),
+            ((close_x + 5) as isize, (control_y + 12) as isize),
+        ];
+        framebuffer.fill_polygon(&close_a, glyph, u8::MAX);
+        framebuffer.fill_polygon(&close_b, glyph, u8::MAX);
+        framebuffer.fill_rounded_rect(minimize_x + 5, control_y + 9, 8, 2, 1, glyph);
+        if window.maximized {
+            framebuffer.fill_rect(maximize_x + 5, control_y + 5, 8, 1, glyph);
+            framebuffer.fill_rect(maximize_x + 5, control_y + 5, 1, 7, glyph);
+            framebuffer.fill_rect(maximize_x + 5, control_y + 12, 7, 1, glyph);
+            framebuffer.fill_rect(maximize_x + 12, control_y + 6, 1, 7, glyph);
+            framebuffer.fill_rect(maximize_x + 7, control_y + 7, 7, 1, glyph);
+            framebuffer.fill_rect(maximize_x + 13, control_y + 7, 1, 6, glyph);
+        } else {
+            framebuffer.fill_rect(maximize_x + 5, control_y + 5, 8, 1, glyph);
+            framebuffer.fill_rect(maximize_x + 5, control_y + 5, 1, 8, glyph);
+            framebuffer.fill_rect(maximize_x + 12, control_y + 5, 1, 8, glyph);
+            framebuffer.fill_rect(maximize_x + 5, control_y + 12, 8, 1, glyph);
+        }
+        framebuffer.draw_text(x + 104, y + 16, window_title(window.app), title_color, 2);
 
         match window.app {
             App::SystemInfo => {
-                framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.3.0", 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.3.4", theme::TEXT_PRIMARY, 2);
                 if h >= 340 {
-                    framebuffer.draw_text(x + 22, y + 108, "ÇEKİRDEK", 0x91a6c4, 2);
-                    framebuffer.draw_text(x + 22, y + 130, "RUST NO-STD X86-64 UEFI", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 172, "EKRAN", 0x91a6c4, 2);
-                    framebuffer.draw_text(x + 22, y + 194, "UEFI GOP GÖRÜNTÜ BELLEĞİ", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 236, "GİRDİ", 0x91a6c4, 2);
-                    framebuffer.draw_text(x + 22, y + 258, "PS2 KLAVYE / FARE", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 300, "DEPOLAMA", 0x91a6c4, 2);
+                    framebuffer.draw_text(x + 22, y + 108, "ÇEKİRDEK", theme::TEXT_MUTED, 2);
+                    framebuffer.draw_text(
+                        x + 22,
+                        y + 130,
+                        "RUST NO-STD X86-64 UEFI",
+                        theme::TEXT_PRIMARY,
+                        2,
+                    );
+                    framebuffer.draw_text(x + 22, y + 172, "EKRAN", theme::TEXT_MUTED, 2);
+                    framebuffer.draw_text(
+                        x + 22,
+                        y + 194,
+                        "UEFI GOP GÖRÜNTÜ BELLEĞİ",
+                        theme::TEXT_PRIMARY,
+                        2,
+                    );
+                    framebuffer.draw_text(x + 22, y + 236, "GİRDİ", theme::TEXT_MUTED, 2);
+                    framebuffer.draw_text(
+                        x + 22,
+                        y + 258,
+                        "PS2 KLAVYE / FARE",
+                        theme::TEXT_PRIMARY,
+                        2,
+                    );
+                    framebuffer.draw_text(x + 22, y + 300, "DEPOLAMA", theme::TEXT_MUTED, 2);
                     framebuffer.draw_text(
                         x + 22,
                         y + 322,
                         "ÇEKİRDEK DİSK SÜRÜCÜSÜ YOK",
-                        0xd6ad80,
+                        theme::WARNING,
                         2,
                     );
                 } else {
-                    framebuffer.draw_text(x + 22, y + 100, "ÇEKİRDEK: RUST NO_STD", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 124, "EKRAN: UEFI GOP", 0xe8eef8, 2);
-                    framebuffer.draw_text(x + 22, y + 148, "GİRDİ: PS2 POLLING", 0xe8eef8, 2);
+                    framebuffer.draw_text(
+                        x + 22,
+                        y + 100,
+                        "ÇEKİRDEK: RUST NO_STD",
+                        theme::TEXT_PRIMARY,
+                        2,
+                    );
+                    framebuffer.draw_text(
+                        x + 22,
+                        y + 124,
+                        "EKRAN: UEFI GOP",
+                        theme::TEXT_PRIMARY,
+                        2,
+                    );
+                    framebuffer.draw_text(
+                        x + 22,
+                        y + 148,
+                        "GİRDİ: PS2 POLLING",
+                        theme::TEXT_PRIMARY,
+                        2,
+                    );
                     if h >= 210 {
-                        framebuffer.draw_text(x + 22, y + 172, "DEPOLAMA: SÜRÜCÜ YOK", 0xd6ad80, 2);
+                        framebuffer.draw_text(
+                            x + 22,
+                            y + 172,
+                            "DEPOLAMA: SÜRÜCÜ YOK",
+                            theme::WARNING,
+                            2,
+                        );
                     }
                 }
             }
             App::Settings => {
-                framebuffer.draw_text(x + 22, y + 70, "EKRAN: UEFI GOP", 0xe8eef8, 2);
-                framebuffer.draw_text(x + 22, y + 104, "GİRDİ: PS2 POLLING", 0xe8eef8, 2);
-                framebuffer.draw_text(x + 22, y + 138, "TEMA: ANTRASİT MAVİ", 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 70, "EKRAN: UEFI GOP", theme::TEXT_PRIMARY, 2);
+                framebuffer.draw_text(
+                    x + 22,
+                    y + 104,
+                    "GİRDİ: PS2 POLLING",
+                    theme::TEXT_PRIMARY,
+                    2,
+                );
+                framebuffer.draw_text(x + 22, y + 138, "TEMA: 3.1 GRAFİT", theme::TEXT_PRIMARY, 2);
                 if h >= 240 {
                     framebuffer.draw_text(
                         x + 22,
                         y + 184,
                         "DONANIM AYARLARI SALT OKUNUR",
-                        0xd6ad80,
+                        theme::WARNING,
                         2,
                     );
                 }
             }
             App::Files => self.draw_file_manager(framebuffer, window),
             App::Terminal => {
-                framebuffer.draw_text(x + 22, y + 64, "ÇEKİRDEK KONSOLU", 0x91a6c4, 2);
-                framebuffer.fill_rect(x + 18, y + 86, w.saturating_sub(36), 66, 0x111923);
-                framebuffer.draw_text(x + 28, y + 98, self.terminal_output, 0xb4c2d5, 2);
-                framebuffer.draw_text(x + 28, y + 128, ">", 0x7595f5, 2);
+                framebuffer.draw_text(x + 22, y + 64, "ÇEKİRDEK KONSOLU", theme::TEXT_MUTED, 2);
+                framebuffer.fill_rounded_rect(
+                    x + 18,
+                    y + 86,
+                    w.saturating_sub(36),
+                    h.saturating_sub(104),
+                    10,
+                    theme::SURFACE_INSET,
+                );
+                let output =
+                    core::str::from_utf8(&self.terminal_output[..self.terminal_output_len])
+                        .unwrap_or("");
+                let prompt_y = y + h.saturating_sub(54);
+                let output_lines = prompt_y.saturating_sub(y + 104) / 20;
+                for (row, line) in output.lines().take(output_lines).enumerate() {
+                    framebuffer.draw_monospace_text(
+                        x + 28,
+                        y + 100 + row * 20,
+                        line,
+                        theme::TEXT_SECONDARY,
+                    );
+                }
+                let directory = self.ramfs.name(self.terminal_directory).unwrap_or("Home");
+                let prompt_prefix = if self.terminal_directory == 0 {
+                    "yvano@yvano:~$ "
+                } else {
+                    "yvano@yvano:/"
+                };
+                framebuffer.draw_monospace_text(x + 28, prompt_y, prompt_prefix, theme::ACCENT);
+                if self.terminal_directory != 0 {
+                    framebuffer.draw_monospace_text(
+                        x + 28 + prompt_prefix.len() * 10,
+                        prompt_y,
+                        directory,
+                        theme::ACCENT,
+                    );
+                    framebuffer.draw_monospace_text(
+                        x + 28 + (prompt_prefix.len() + directory.chars().count()) * 10,
+                        prompt_y,
+                        "$ ",
+                        theme::ACCENT,
+                    );
+                }
                 let text =
                     core::str::from_utf8(&self.terminal_buffer[..self.terminal_len]).unwrap_or("");
-                framebuffer.draw_text(x + 42, y + 128, text, 0xe8eef8, 2);
-                framebuffer.draw_text(
-                    x + 22,
-                    y + 164,
-                    "YARDIM TEMİZLE HAKKINDA DURUM",
-                    0x91a6c4,
-                    2,
-                );
+                let prompt_chars = prompt_prefix.len()
+                    + if self.terminal_directory == 0 {
+                        0
+                    } else {
+                        directory.chars().count() + 2
+                    };
+                let input_x = x + 28 + prompt_chars * 10;
+                framebuffer.draw_monospace_text(input_x, prompt_y, text, theme::TEXT_PRIMARY);
+                if self.terminal_is_active() {
+                    framebuffer.fill_rounded_rect(
+                        input_x + text.chars().count().saturating_mul(10),
+                        prompt_y,
+                        2,
+                        17,
+                        1,
+                        theme::TEXT_PRIMARY,
+                    );
+                }
                 if h >= 230 {
                     framebuffer.draw_text(
                         x + 22,
-                        y + 190,
-                        "KABUK VE RAM DOSYA SİSTEMİ",
-                        0xd6ad80,
-                        2,
+                        y + h - 26,
+                        "YERLESIK KABUK  /  RAMFS GECICIDIR",
+                        theme::TEXT_MUTED,
+                        1,
                     );
                 }
             }
         }
 
-        framebuffer.fill_rect(
+        framebuffer.fill_rounded_rect(
             x + w.saturating_sub(18),
             y + h.saturating_sub(18),
             12,
             12,
-            0x7595f5,
+            4,
+            theme::ACCENT,
         );
     }
 
     fn draw_cursor(&self, framebuffer: &mut Framebuffer) {
-        let x = self.cursor_x;
-        let y = self.cursor_y;
-        for row in 0..18 {
-            framebuffer.fill_rect(x, y + row, 1 + row / 2, 1, 0xf4f7fc);
+        cursor::draw(
+            framebuffer,
+            self.cursor_x,
+            self.cursor_y,
+            self.cursor_kind(),
+        );
+    }
+
+    fn cursor_over_resize_handle(&self) -> bool {
+        self.windows
+            .iter()
+            .filter(|window| {
+                window.open
+                    && !window.minimized
+                    && self.cursor_x >= window.x
+                    && self.cursor_x < window.x + window.width
+                    && self.cursor_y >= window.y
+                    && self.cursor_y < window.y + window.height
+            })
+            .max_by_key(|window| window.z)
+            .is_some_and(|window| {
+                self.cursor_x >= window.x + window.width.saturating_sub(22)
+                    && self.cursor_y >= window.y + window.height.saturating_sub(22)
+            })
+    }
+
+    fn cursor_kind(&self) -> CursorKind {
+        if self.cursor_over_resize_handle() {
+            CursorKind::Resize
+        } else if self.cursor_over_text_field() {
+            CursorKind::IBeam
+        } else if self.cursor_over_click_target() {
+            CursorKind::Hand
+        } else {
+            CursorKind::Arrow
         }
-        framebuffer.fill_rect(x + 4, y + 10, 5, 8, 0x7595f5);
+    }
+
+    fn cursor_over_click_target(&self) -> bool {
+        let (dock_x, dock_y, _, dock_height, icon_size, _) = self.dock_metrics();
+        let icon_y = dock_y + (dock_height - icon_size) / 2;
+        let start_x = dock_x + 10;
+        if (start_x..start_x + icon_size).contains(&self.cursor_x)
+            && (icon_y..icon_y + icon_size).contains(&self.cursor_y)
+        {
+            return true;
+        }
+        for slot in 0..4 {
+            let x = self.taskbar_app_x(slot);
+            if (x..x + icon_size).contains(&self.cursor_x)
+                && (icon_y..icon_y + icon_size).contains(&self.cursor_y)
+            {
+                return true;
+            }
+        }
+        let (bell_x, bell_y, bell_width, bell_height) = self.notification_button_bounds();
+        if (bell_x..bell_x + bell_width).contains(&self.cursor_x)
+            && (bell_y..bell_y + bell_height).contains(&self.cursor_y)
+        {
+            return true;
+        }
+
+        if self.menu_open {
+            let (menu_x, menu_y, menu_width, _) = self.start_menu_bounds();
+            if (menu_x + 14..menu_x + menu_width - 14).contains(&self.cursor_x)
+                && (menu_y + 126..menu_y + 276).contains(&self.cursor_y)
+            {
+                return true;
+            }
+        }
+        if self.context_menu_open {
+            let bounds = self.context_menu_bounds(
+                (self.context_menu_x, self.context_menu_y),
+                self.context_menu_kind,
+            );
+            if (bounds.x..bounds.x + bounds.width).contains(&self.cursor_x)
+                && (bounds.y..bounds.y + bounds.height).contains(&self.cursor_y)
+            {
+                return true;
+            }
+        }
+
+        self.windows
+            .iter()
+            .filter(|window| {
+                window.open
+                    && !window.minimized
+                    && self.cursor_x >= window.x
+                    && self.cursor_x < window.x + window.width
+                    && self.cursor_y >= window.y
+                    && self.cursor_y < window.y + WINDOW_HEADER
+            })
+            .max_by_key(|window| window.z)
+            .is_some_and(|window| {
+                let local_x = self.cursor_x.saturating_sub(window.x);
+                (18..88).contains(&local_x)
+            })
+            || self
+                .windows
+                .iter()
+                .filter(|window| {
+                    window.open
+                        && !window.minimized
+                        && window.app == App::Files
+                        && self.cursor_x >= window.x
+                        && self.cursor_x < window.x + window.width
+                        && self.cursor_y >= window.y
+                        && self.cursor_y < window.y + window.height
+                })
+                .max_by_key(|window| window.z)
+                .is_some_and(|window| {
+                    let local_x = self.cursor_x.saturating_sub(window.x);
+                    let local_y = self.cursor_y.saturating_sub(window.y);
+                    (57..88).contains(&local_y)
+                        || ((24..144).contains(&local_x) && (126..234).contains(&local_y))
+                        || (local_x >= 158 && local_y >= 130)
+                })
+    }
+
+    fn cursor_over_text_field(&self) -> bool {
+        if self.search_active && self.menu_open {
+            let (menu_x, menu_y, menu_width, _) = self.start_menu_bounds();
+            if (menu_x + 16..menu_x + menu_width - 16).contains(&self.cursor_x)
+                && (menu_y + 61..menu_y + 95).contains(&self.cursor_y)
+            {
+                return true;
+            }
+        }
+
+        let Some(index) = self.active_window else {
+            return false;
+        };
+        let window = self.windows[index];
+        if !window.open
+            || window.minimized
+            || self.cursor_x < window.x + 18
+            || self.cursor_x >= window.x + window.width.saturating_sub(18)
+        {
+            return false;
+        }
+        let local_y = self.cursor_y.saturating_sub(window.y);
+        match window.app {
+            App::Terminal => (window.height.saturating_sub(62)..window.height.saturating_sub(31))
+                .contains(&local_y),
+            App::Files if self.file_name_editing => {
+                (57..88).contains(&local_y)
+                    && self.cursor_x >= window.x + 264
+                    && self.cursor_x < window.x + window.width.saturating_sub(126)
+            }
+            _ => false,
+        }
     }
 
     pub(super) fn snapshot(&self) -> DesktopSnapshot {
@@ -1478,6 +2286,10 @@ impl Desktop {
 
         DesktopSnapshot {
             start_menu_open: self.menu_open,
+            search_active: self.search_active,
+            search_buffer: self.search_buffer,
+            search_len: self.search_len,
+            search_launches: self.search_launches,
             context_menu_open: self.context_menu_open,
             context_menu_position: (self.context_menu_x, self.context_menu_y),
             context_menu_kind: self.context_menu_kind,
@@ -1501,7 +2313,9 @@ impl Desktop {
             minimized_windows,
             terminal_len: self.terminal_len,
             terminal_commands: self.terminal_commands,
+            terminal_output_len: self.terminal_output_len,
             cursor: (self.cursor_x, self.cursor_y),
+            cursor_kind: self.cursor_kind(),
             top_window_position: top.map(|window| (window.x, window.y)),
             top_window_size: top.map(|window| (window.width, window.height)),
             top_window_maximized: top.map(|window| window.maximized),
@@ -1593,12 +2407,54 @@ impl Desktop {
                 }
                 if !extended && scancode == 0x01 {
                     self.menu_open = false;
+                    self.search_active = false;
+                    self.search_buffer.fill(0);
+                    self.search_len = 0;
                     self.context_menu_open = false;
                     if self.file_name_editing {
                         self.file_name_editing = false;
                         self.editing_entry = None;
                         self.file_name_buffer.fill(0);
                         self.file_name_len = 0;
+                    }
+                    return true;
+                }
+                if self.search_active && self.menu_open {
+                    if !extended && scancode == 0x0E {
+                        if self.search_len > 0 {
+                            self.search_len -= 1;
+                            while self.search_len > 0
+                                && self.search_buffer[self.search_len] & 0xC0 == 0x80
+                            {
+                                self.search_len -= 1;
+                            }
+                            self.search_buffer[self.search_len..].fill(0);
+                        }
+                        return true;
+                    }
+                    if !extended && scancode == 0x1C {
+                        if self.search_len > 0
+                            && let Some(app) = self.search_result_at(0)
+                        {
+                            self.open_app(app);
+                            self.search_launches = self.search_launches.saturating_add(1);
+                            self.menu_open = false;
+                            self.search_active = false;
+                            self.search_buffer.fill(0);
+                            self.search_len = 0;
+                        }
+                        return true;
+                    }
+                    if let Some(character) = character
+                        && !character.is_control()
+                    {
+                        let mut encoded = [0u8; 4];
+                        let bytes = character.encode_utf8(&mut encoded).as_bytes();
+                        let end = self.search_len + bytes.len();
+                        if end <= self.search_buffer.len() {
+                            self.search_buffer[self.search_len..end].copy_from_slice(bytes);
+                            self.search_len = end;
+                        }
                     }
                     return true;
                 }
@@ -1670,6 +2526,7 @@ impl Desktop {
 
     fn right_click(&mut self) {
         self.menu_open = false;
+        self.search_active = false;
         self.gesture = None;
         self.context_menu_window = None;
         self.context_menu_app = None;
@@ -1677,14 +2534,22 @@ impl Desktop {
 
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if self.cursor_y >= taskbar_y {
-            for slot in 0..3 {
+            let (_, dock_y, _, dock_height, icon_size, _) = self.dock_metrics();
+            let icon_y = dock_y + (dock_height - icon_size) / 2;
+            for slot in 0..4 {
                 let app_x = self.taskbar_app_x(slot);
-                if (app_x..app_x + 52).contains(&self.cursor_x) {
+                if (app_x..app_x + icon_size).contains(&self.cursor_x)
+                    && (icon_y..icon_y + icon_size).contains(&self.cursor_y)
+                {
                     self.context_menu_app = dock_app_for_slot(slot);
                     break;
                 }
             }
-            self.context_menu_kind = 1;
+            self.context_menu_kind = if self.context_menu_app.is_some() {
+                1
+            } else {
+                0
+            };
         } else {
             let hit = self
                 .windows
@@ -1703,8 +2568,13 @@ impl Desktop {
             if let Some(index) = hit {
                 self.context_menu_window = Some(index);
                 let window = self.windows[index];
+                let local_x = self.cursor_x.saturating_sub(window.x);
                 let local_y = self.cursor_y.saturating_sub(window.y);
-                if window.app == App::Files && local_y >= 130 && self.file_preview.is_none() {
+                if window.app == App::Files
+                    && local_x >= 158
+                    && local_y >= 130
+                    && self.file_preview.is_none()
+                {
                     let row = local_y.saturating_sub(130) / 30;
                     if let Some(entry) = self.ramfs.child_at(self.current_directory, row) {
                         self.context_menu_kind = 3;
@@ -1736,9 +2606,9 @@ impl Desktop {
         let x = self.cursor_x;
         let y = self.cursor_y;
 
-        let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
-        let bell_x = self.width.saturating_sub(46);
-        if y >= taskbar_y && x >= bell_x.saturating_sub(5) && x < bell_x + 34 {
+        let (bell_x, bell_y, bell_width, bell_height) = self.notification_button_bounds();
+        if (bell_x..bell_x + bell_width).contains(&x) && (bell_y..bell_y + bell_height).contains(&y)
+        {
             self.notification_open = !self.notification_open;
             if self.notification_open {
                 self.notifications.mark_all_read();
@@ -1882,14 +2752,22 @@ impl Desktop {
         }
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if y >= taskbar_y {
-            if x < 470 {
+            let (dock_x, dock_y, _, dock_height, icon_size, _) = self.dock_metrics();
+            let icon_y = dock_y + (dock_height - icon_size) / 2;
+            let start_x = dock_x + 10;
+            if (start_x..start_x + icon_size).contains(&x)
+                && (icon_y..icon_y + icon_size).contains(&y)
+            {
                 self.menu_open = !self.menu_open;
+                self.search_active = false;
                 return;
             }
 
-            for slot in 0..3 {
+            for slot in 0..4 {
                 let app_x = self.taskbar_app_x(slot);
-                if (app_x..app_x + 52).contains(&x) {
+                if (app_x..app_x + icon_size).contains(&x)
+                    && (icon_y..icon_y + icon_size).contains(&y)
+                {
                     let app = dock_app_for_slot(slot).unwrap();
                     if let Some(index) = self.window_index_for_app(app) {
                         self.windows[index].minimized = false;
@@ -1898,67 +2776,41 @@ impl Desktop {
                         self.open_app(app);
                     }
                     self.menu_open = false;
+                    self.search_active = false;
                     return;
                 }
             }
 
-            let grid_x = self.width / 2 + 80;
-            if (grid_x..grid_x + 52).contains(&x) {
-                self.menu_open = !self.menu_open;
-            }
             return;
         }
 
         if self.menu_open {
-            let menu_width = 320usize.min(self.width.saturating_sub(24));
-            let menu_height = 300usize;
-            let menu_x = self.width.saturating_sub(menu_width) / 2;
-            let menu_y = self
-                .height
-                .saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
+            let (menu_x, menu_y, menu_width, _) = self.start_menu_bounds();
             if (menu_x..menu_x + menu_width).contains(&x) {
-                let app = if (menu_y + 70..menu_y + 118).contains(&y) {
-                    Some(App::Files)
-                } else if (menu_y + 118..menu_y + 166).contains(&y) {
-                    Some(App::SystemInfo)
-                } else if (menu_y + 166..menu_y + 214).contains(&y) {
-                    Some(App::Settings)
-                } else if (menu_y + 214..menu_y + 262).contains(&y) {
-                    Some(App::Terminal)
-                } else {
-                    None
-                };
-                if let Some(app) = app {
-                    self.open_app(app);
+                if (menu_y + 61..menu_y + 95).contains(&y) {
+                    self.search_active = true;
+                    return;
+                }
+                for ordinal in 0..4 {
+                    let (card_x, card_y, card_width, card_height) =
+                        self.start_menu_card_bounds(ordinal);
+                    if (card_x..card_x + card_width).contains(&x)
+                        && (card_y..card_y + card_height).contains(&y)
+                    {
+                        if let Some(app) = self.search_result_at(ordinal) {
+                            self.open_app(app);
+                        }
+                        self.menu_open = false;
+                        self.search_active = false;
+                        return;
+                    }
                 }
                 self.menu_open = false;
+                self.search_active = false;
                 return;
             }
             self.menu_open = false;
-        }
-
-        // Desktop launcher cards are a background hit target. They must not
-        // consume clicks intended for controls inside an open application window.
-        let pointer_over_window = self.windows.iter().any(|window| {
-            window.open
-                && !window.minimized
-                && x >= window.x
-                && x < window.x + window.width
-                && y >= window.y
-                && y < window.y + window.height
-        });
-        if !pointer_over_window {
-            for slot in 0..MAX_WINDOWS {
-                let step =
-                    (self.height.saturating_sub(TASKBAR_HEIGHT + 136 + 64) / 2).clamp(40, 98);
-                let card_y = 136 + slot * step;
-                if (32..352).contains(&x) && (card_y..card_y + 64).contains(&y) {
-                    if let Some(app) = app_for_slot(slot) {
-                        self.open_app(app);
-                    }
-                    return;
-                }
-            }
+            self.search_active = false;
         }
 
         let hit = self
@@ -1982,14 +2834,20 @@ impl Desktop {
             let window = self.windows[index];
             let local_x = x.saturating_sub(window.x);
             let local_y = y.saturating_sub(window.y);
-            if local_y < WINDOW_HEADER && local_x >= window.width.saturating_sub(34) {
+            if local_y < WINDOW_HEADER && (18..36).contains(&local_x) {
                 self.windows[index].open = false;
                 self.windows[index].minimized = false;
                 self.gesture = None;
                 self.refresh_active_window();
                 return;
             }
-            if local_y < WINDOW_HEADER && local_x >= window.width.saturating_sub(68) {
+            if local_y < WINDOW_HEADER && (42..60).contains(&local_x) {
+                self.windows[index].minimized = true;
+                self.gesture = None;
+                self.refresh_active_window();
+                return;
+            }
+            if local_y < WINDOW_HEADER && (66..84).contains(&local_x) {
                 let current = self.windows[index];
                 if current.maximized {
                     self.windows[index].x = current.restore_x;
@@ -2009,12 +2867,6 @@ impl Desktop {
                     self.windows[index].maximized = true;
                 }
                 self.gesture = None;
-                return;
-            }
-            if local_y < WINDOW_HEADER && local_x >= window.width.saturating_sub(102) {
-                self.windows[index].minimized = true;
-                self.gesture = None;
-                self.refresh_active_window();
                 return;
             }
             if local_x >= window.width.saturating_sub(22)
@@ -2082,6 +2934,22 @@ impl Desktop {
         self.active_window = Some(index);
     }
 
+    fn search_result_at(&self, ordinal: usize) -> Option<App> {
+        let query = core::str::from_utf8(&self.search_buffer[..self.search_len]).unwrap_or("");
+        let mut matched = 0usize;
+        for slot in 0..MAX_WINDOWS {
+            let app = app_for_slot(slot)?;
+            if !app_matches_query(app, query) {
+                continue;
+            }
+            if matched == ordinal {
+                return Some(app);
+            }
+            matched += 1;
+        }
+        None
+    }
+
     fn handle_file_manager_click(&mut self, local_x: usize, local_y: usize, window_width: usize) {
         if self.file_name_editing {
             if (window_width.saturating_sub(126)..window_width.saturating_sub(20))
@@ -2130,7 +2998,20 @@ impl Desktop {
             return;
         }
 
-        if local_y >= 130 {
+        if (24..144).contains(&local_x) && (126..234).contains(&local_y) {
+            let place = local_y.saturating_sub(126) / 36;
+            self.current_directory = match place {
+                0 => 0,
+                1 => self.root_directory_named("Belgeler").unwrap_or(0),
+                2 => self.root_directory_named("Projeler").unwrap_or(0),
+                _ => self.current_directory,
+            };
+            self.file_preview = None;
+            self.selected_entry = None;
+            return;
+        }
+
+        if local_x >= 158 && local_y >= 130 {
             let row = local_y.saturating_sub(130) / 30;
             if let Some(entry) = self.ramfs.child_at(self.current_directory, row) {
                 self.selected_entry = Some(entry);
@@ -2142,6 +3023,12 @@ impl Desktop {
                 }
             }
         }
+    }
+
+    fn root_directory_named(&self, name: &str) -> Option<usize> {
+        (0..self.ramfs.child_count(0))
+            .filter_map(|row| self.ramfs.child_at(0, row))
+            .find(|entry| self.ramfs.name(*entry) == Some(name))
     }
 
     fn commit_file_rename(&mut self) {
@@ -2172,25 +3059,332 @@ impl Desktop {
     fn execute_terminal_command(&mut self) {
         let command =
             core::str::from_utf8(&self.terminal_buffer[..self.terminal_len]).unwrap_or("");
-        self.terminal_output = if command.eq_ignore_ascii_case("yardim")
-            || command.eq_ignore_ascii_case("help")
-        {
-            "yardim  temizle  hakkinda  durum"
-        } else if command.eq_ignore_ascii_case("temizle") || command.eq_ignore_ascii_case("clear") {
-            ""
-        } else if command.eq_ignore_ascii_case("hakkinda") || command.eq_ignore_ascii_case("about")
-        {
-            "YVANO 0.3.0 | Rust x86_64 UEFI cekirdegi"
-        } else if command.eq_ignore_ascii_case("durum") || command.eq_ignore_ascii_case("status") {
-            "GOP + PS2 | RAM dosya sistemi"
-        } else if command.is_empty() {
-            ""
-        } else {
-            "Bilinmeyen komut. yardim yazin."
-        };
+        let mut output = [0; 256];
+        let mut output_len = 0usize;
+        let mut mutated_filesystem = false;
+        let mut words = command.split_ascii_whitespace();
+
+        if let Some(operation) = words.next() {
+            let operation = match operation {
+                value
+                    if value.eq_ignore_ascii_case("help")
+                        || value.eq_ignore_ascii_case("yardim") =>
+                {
+                    "help"
+                }
+                value
+                    if value.eq_ignore_ascii_case("clear")
+                        || value.eq_ignore_ascii_case("temizle") =>
+                {
+                    "clear"
+                }
+                value
+                    if value.eq_ignore_ascii_case("about")
+                        || value.eq_ignore_ascii_case("hakkinda") =>
+                {
+                    "about"
+                }
+                value
+                    if value.eq_ignore_ascii_case("status")
+                        || value.eq_ignore_ascii_case("durum") =>
+                {
+                    "status"
+                }
+                value if value.eq_ignore_ascii_case("ls") || value.eq_ignore_ascii_case("dir") => {
+                    "ls"
+                }
+                value if value.eq_ignore_ascii_case("pwd") => "pwd",
+                value if value.eq_ignore_ascii_case("cd") => "cd",
+                value
+                    if value.eq_ignore_ascii_case("cat") || value.eq_ignore_ascii_case("read") =>
+                {
+                    "cat"
+                }
+                value if value.eq_ignore_ascii_case("mkdir") => "mkdir",
+                value if value.eq_ignore_ascii_case("touch") => "touch",
+                value if value.eq_ignore_ascii_case("write") => "write",
+                value if value.eq_ignore_ascii_case("cp") => "cp",
+                value
+                    if value.eq_ignore_ascii_case("mv") || value.eq_ignore_ascii_case("rename") =>
+                {
+                    "mv"
+                }
+                value if value.eq_ignore_ascii_case("rm") => "rm",
+                value => value,
+            };
+            match operation {
+                "help" => {
+                    append_terminal_line(&mut output, &mut output_len, "help  ls  pwd  cd  cat");
+                    append_terminal_line(
+                        &mut output,
+                        &mut output_len,
+                        "mkdir  touch  write  cp  mv  rm",
+                    );
+                    append_terminal_line(&mut output, &mut output_len, "clear  about  status");
+                    append_terminal_line(
+                        &mut output,
+                        &mut output_len,
+                        "Only built-ins run; storage is volatile RAMFS.",
+                    );
+                }
+                "clear" => {}
+                "about" => append_terminal_line(
+                    &mut output,
+                    &mut output_len,
+                    "YVANO OS 0.3.4 | Rust x86_64 UEFI kernel",
+                ),
+                "status" => append_terminal_line(
+                    &mut output,
+                    &mut output_len,
+                    "UEFI GOP + polled PS/2 | RAM-only filesystem | no process execution",
+                ),
+                "pwd" => {
+                    if self.terminal_directory == 0 {
+                        append_terminal_line(&mut output, &mut output_len, "/Home");
+                    } else {
+                        let mut ancestors = [0usize; 32];
+                        let mut count = 0usize;
+                        let mut current = self.terminal_directory;
+                        while current != 0 && count < ancestors.len() {
+                            ancestors[count] = current;
+                            count += 1;
+                            let Some(parent) = self.ramfs.parent(current) else {
+                                break;
+                            };
+                            current = parent;
+                        }
+                        append_terminal_text(&mut output, &mut output_len, "/Home");
+                        for index in ancestors[..count].iter().rev() {
+                            append_terminal_text(&mut output, &mut output_len, "/");
+                            if let Some(name) = self.ramfs.name(*index) {
+                                append_terminal_text(&mut output, &mut output_len, name);
+                            }
+                        }
+                        append_terminal_text(&mut output, &mut output_len, "\n");
+                    }
+                }
+                "ls" => {
+                    let directory = match words.next() {
+                        Some(path) => self
+                            .resolve_terminal_path(path)
+                            .filter(|index| self.ramfs.is_directory(*index)),
+                        None => Some(self.terminal_directory),
+                    };
+                    if let Some(directory) = directory {
+                        let count = self.ramfs.child_count(directory);
+                        if count == 0 {
+                            append_terminal_line(&mut output, &mut output_len, "(empty)");
+                        }
+                        for ordinal in 0..count {
+                            if let Some(index) = self.ramfs.child_at(directory, ordinal)
+                                && let Some(name) = self.ramfs.name(index)
+                            {
+                                append_terminal_text(&mut output, &mut output_len, name);
+                                append_terminal_line(
+                                    &mut output,
+                                    &mut output_len,
+                                    if self.ramfs.is_directory(index) {
+                                        "/"
+                                    } else {
+                                        ""
+                                    },
+                                );
+                            }
+                        }
+                    } else {
+                        append_terminal_line(&mut output, &mut output_len, "Not a directory.");
+                    }
+                }
+                "cd" => {
+                    if let Some(path) = words.next()
+                        && let Some(directory) = self
+                            .resolve_terminal_path(path)
+                            .filter(|index| self.ramfs.is_directory(*index))
+                    {
+                        self.terminal_directory = directory;
+                    } else {
+                        append_terminal_line(&mut output, &mut output_len, "Directory not found.");
+                    }
+                }
+                "cat" => {
+                    if let Some(path) = words.next()
+                        && let Some(index) = self.resolve_terminal_path(path)
+                        && let Some(content) = self.ramfs.content(index)
+                    {
+                        append_terminal_line(&mut output, &mut output_len, content);
+                    } else {
+                        append_terminal_line(&mut output, &mut output_len, "File not found.");
+                    }
+                }
+                "mkdir" => {
+                    if let Some(path) = words.next()
+                        && let Some((parent, name)) = self.terminal_parent_and_name(path)
+                        && self.ramfs.create_directory(parent, name).is_some()
+                    {
+                        mutated_filesystem = true;
+                        append_terminal_line(&mut output, &mut output_len, "Directory created.");
+                    } else {
+                        append_terminal_line(
+                            &mut output,
+                            &mut output_len,
+                            "mkdir: invalid path or name.",
+                        );
+                    }
+                }
+                "touch" => {
+                    if let Some(path) = words.next()
+                        && let Some((parent, name)) = self.terminal_parent_and_name(path)
+                    {
+                        match self.ramfs.find_child(parent, name) {
+                            Some(index) if !self.ramfs.is_directory(index) => {
+                                append_terminal_line(
+                                    &mut output,
+                                    &mut output_len,
+                                    "File already exists.",
+                                );
+                            }
+                            Some(_) => append_terminal_line(
+                                &mut output,
+                                &mut output_len,
+                                "A directory has that name.",
+                            ),
+                            None if self.ramfs.create_file(parent, name, "").is_some() => {
+                                mutated_filesystem = true;
+                                append_terminal_line(&mut output, &mut output_len, "File created.");
+                            }
+                            None => append_terminal_line(
+                                &mut output,
+                                &mut output_len,
+                                "Filesystem is full.",
+                            ),
+                        }
+                    } else {
+                        append_terminal_line(
+                            &mut output,
+                            &mut output_len,
+                            "touch: invalid path or name.",
+                        );
+                    }
+                }
+                "write" => {
+                    if let (Some(path), Some(content)) = (words.next(), words.next())
+                        && let Some(index) = self.resolve_terminal_path(path)
+                        && self.ramfs.write_file(index, content)
+                    {
+                        mutated_filesystem = true;
+                        append_terminal_line(&mut output, &mut output_len, "File written.");
+                    } else {
+                        append_terminal_line(
+                            &mut output,
+                            &mut output_len,
+                            "Usage: write <file> <single-word-content> (max 256 bytes).",
+                        );
+                    }
+                }
+                "cp" => {
+                    if let Some(path) = words.next()
+                        && let Some(index) = self.resolve_terminal_path(path)
+                        && self.ramfs.copy_entry(index).is_some()
+                    {
+                        mutated_filesystem = true;
+                        append_terminal_line(&mut output, &mut output_len, "Copy created.");
+                    } else {
+                        append_terminal_line(
+                            &mut output,
+                            &mut output_len,
+                            "cp: source unavailable.",
+                        );
+                    }
+                }
+                "mv" => {
+                    if let (Some(path), Some(name)) = (words.next(), words.next())
+                        && let Some(index) = self.resolve_terminal_path(path)
+                        && self.ramfs.rename(index, name)
+                    {
+                        mutated_filesystem = true;
+                        append_terminal_line(&mut output, &mut output_len, "Entry renamed.");
+                    } else {
+                        append_terminal_line(
+                            &mut output,
+                            &mut output_len,
+                            "Usage: mv <path> <new-name>.",
+                        );
+                    }
+                }
+                "rm" => {
+                    if let Some(path) = words.next()
+                        && let Some(index) = self.resolve_terminal_path(path)
+                        && self.ramfs.delete(index)
+                    {
+                        mutated_filesystem = true;
+                        append_terminal_line(&mut output, &mut output_len, "Entry removed.");
+                    } else {
+                        append_terminal_line(
+                            &mut output,
+                            &mut output_len,
+                            "rm: entry unavailable.",
+                        );
+                    }
+                }
+                _ => append_terminal_line(
+                    &mut output,
+                    &mut output_len,
+                    "Unknown command. Type help.",
+                ),
+            }
+        }
+
+        self.terminal_output = output;
+        self.terminal_output_len = output_len;
         self.terminal_len = 0;
         self.terminal_buffer.fill(0);
         self.terminal_commands = self.terminal_commands.saturating_add(1);
+        if mutated_filesystem {
+            self.file_operations = self.file_operations.saturating_add(1);
+        }
+    }
+
+    fn resolve_terminal_path(&self, path: &str) -> Option<usize> {
+        if path == "/" || path == "~" || path == "/Home" {
+            return Some(0);
+        }
+        let mut current = if path.starts_with('/') {
+            0
+        } else {
+            self.terminal_directory
+        };
+        for component in path.split('/') {
+            match component {
+                "" | "." => {}
+                ".." => current = self.ramfs.parent(current).unwrap_or(0),
+                "Home" if current == 0 => {}
+                name => {
+                    if !self.ramfs.is_directory(current) {
+                        return None;
+                    }
+                    current = self.ramfs.find_child(current, name)?;
+                }
+            }
+        }
+        Some(current)
+    }
+
+    fn terminal_parent_and_name<'a>(&self, path: &'a str) -> Option<(usize, &'a str)> {
+        let path = path.trim_end_matches('/');
+        let (parent_path, name) = path.rsplit_once('/').unwrap_or(("", path));
+        if name.is_empty() {
+            return None;
+        }
+        let parent = if parent_path.is_empty() {
+            if path.starts_with('/') {
+                0
+            } else {
+                self.terminal_directory
+            }
+        } else {
+            self.resolve_terminal_path(parent_path)?
+        };
+        self.ramfs.is_directory(parent).then_some((parent, name))
     }
 
     fn terminal_is_active(&self) -> bool {
@@ -2251,8 +3445,8 @@ impl Desktop {
 }
 
 fn draw_wallpaper(framebuffer: &mut Framebuffer, width: usize, height: usize) {
-    // Deep blue graphite gradient, matching the selected Inter-based desktop
-    // direction instead of the previous flat monochrome background.
+    // Reproduce the original 3.1 graphite-blue gradient and layered ridge
+    // silhouette, scaled from normalized screen coordinates.
     for y in 0..height {
         let progress = y.saturating_mul(100) / height.max(1);
         let glow_distance = progress.abs_diff(48);
@@ -2338,18 +3532,39 @@ fn draw_ridge(
         let scaled = x.saturating_mul(5);
         let segment = (scaled / width).min(4);
         let remainder = scaled.saturating_sub(segment * width);
-        let start = points[segment];
-        let end = points[segment + 1];
-        let y = if end >= start {
-            start + (end - start).saturating_mul(remainder) / width
-        } else {
-            start.saturating_sub(start - end).saturating_add(
-                (start - end).saturating_mul(width.saturating_sub(remainder)) / width,
-            )
-        }
-        .min(height.saturating_sub(1));
-        framebuffer.fill_rect(x, y, 1, height.saturating_sub(y), color);
+        let start = points[segment] as i64;
+        let end = points[segment + 1] as i64;
+        let denominator = width as i64;
+        let numerator = start * denominator + (end - start) * remainder as i64;
+        let y = numerator.div_euclid(denominator) as usize;
+        let fraction = numerator.rem_euclid(denominator) as usize;
+        let edge_y = y.min(height.saturating_sub(1));
+        let coverage = ((width.saturating_sub(fraction) * usize::from(u8::MAX)) / width)
+            .min(usize::from(u8::MAX));
+        framebuffer.draw_pixel_alpha(x, edge_y, color, coverage as u8);
+        framebuffer.fill_rect(
+            x,
+            edge_y.saturating_add(1),
+            1,
+            height.saturating_sub(edge_y.saturating_add(1)),
+            color,
+        );
     }
+}
+
+fn append_terminal_text(output: &mut [u8; 256], length: &mut usize, text: &str) {
+    let remaining = output.len().saturating_sub(*length);
+    let mut copied = text.len().min(remaining);
+    while !text.is_char_boundary(copied) {
+        copied -= 1;
+    }
+    output[*length..*length + copied].copy_from_slice(&text.as_bytes()[..copied]);
+    *length += copied;
+}
+
+fn append_terminal_line(output: &mut [u8; 256], length: &mut usize, text: &str) {
+    append_terminal_text(output, length, text);
+    append_terminal_text(output, length, "\n");
 }
 
 fn app_for_slot(slot: usize) -> Option<App> {
@@ -2365,8 +3580,9 @@ fn app_for_slot(slot: usize) -> Option<App> {
 fn dock_app_for_slot(slot: usize) -> Option<App> {
     match slot {
         0 => Some(App::Files),
-        1 => Some(App::Settings),
-        2 => Some(App::Terminal),
+        1 => Some(App::SystemInfo),
+        2 => Some(App::Settings),
+        3 => Some(App::Terminal),
         _ => None,
     }
 }
@@ -2375,7 +3591,7 @@ fn app_card_subtitle(app: App) -> &'static str {
     match app {
         App::Files => "Dosyalar ve klasörler",
         App::SystemInfo => "Çekirdek ve aygıt durumu",
-        App::Settings => "Ekran ve giriş durumu",
+        App::Settings => "Salt okunur sistem durumu",
         App::Terminal => "Yerleşik çekirdek komutları",
     }
 }
@@ -2396,6 +3612,22 @@ fn window_title(app: App) -> &'static str {
         App::Settings => "AYARLAR",
         App::Terminal => "TERMİNAL",
     }
+}
+
+fn app_matches_query(app: App, query: &str) -> bool {
+    if query.is_empty() {
+        return true;
+    }
+    let aliases = match app {
+        App::Files => "files file manager dosyalar dosya",
+        App::SystemInfo => "system info system information sistem bilgi",
+        App::Settings => "settings ayarlar",
+        App::Terminal => "terminal console",
+    };
+    aliases
+        .as_bytes()
+        .windows(query.len())
+        .any(|candidate| candidate.eq_ignore_ascii_case(query.as_bytes()))
 }
 
 fn is_turkish_character(character: char) -> bool {

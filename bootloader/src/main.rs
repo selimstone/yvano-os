@@ -62,7 +62,7 @@ fn read_slot_kernel(filesystem: &mut FileSystem, slot: BootSlot) -> Option<Vec<u
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
 #[unsafe(link_section = ".sbat")]
-static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.2,https://github.com/selimstone/yvano-os\n";
+static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.4,https://github.com/selimstone/yvano-os\n";
 /// UEFI application entry point.
 #[entry]
 fn main() -> Status {

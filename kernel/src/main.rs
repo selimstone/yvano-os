@@ -155,6 +155,7 @@ fn main() -> Status {
         let mut empty_slot_click_reported = false;
         let mut notification_target_reported = false;
         let mut notification_click_reported = false;
+        let mut first_left_click_location_reported = false;
 
         loop {
             controller.poll(&mut events);
@@ -217,6 +218,14 @@ fn main() -> Status {
             if before.cursor != after.cursor && !mouse_motion_reported {
                 serial_write(b"PS/2 mouse motion event: PASS\r\n");
                 mouse_motion_reported = true;
+            }
+            if left_click_seen && !first_left_click_location_reported {
+                serial_write(b"PS/2 first left click X: ");
+                serial_write_u64(after.cursor.0 as u64);
+                serial_write(b"\r\nPS/2 first left click Y: ");
+                serial_write_u64(after.cursor.1 as u64);
+                serial_write(b"\r\nPS/2 first left click location logged: PASS\r\n");
+                first_left_click_location_reported = true;
             }
             let notification_x = width.saturating_sub(46);
             let notification_y = height.saturating_sub(54);

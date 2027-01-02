@@ -235,6 +235,7 @@ pub fn scan_pci_region<A: PciConfigAccess>(
                     bus,
                     device,
                     function,
+                    segment_group: range.segment_group,
                     vendor_id,
                     device_id: (id >> 16) as u16,
                     class_code: (class >> 24) as u8,

@@ -78,7 +78,7 @@ jobs:
             & gh run watch ([string]$ciRun.databaseId) --repo $env:GITHUB_REPOSITORY --exit-status --interval 15
             if ($LASTEXITCODE -ne 0) { throw "Main CI did not pass." }
           }
-          else if ($ciRun.conclusion -ne "success") {
+          elseif ($ciRun.conclusion -ne "success") {
             throw "Main CI conclusion is $($ciRun.conclusion), not success."
           }
           Write-Host "Main CI validation: PASS ($env:TARGET_SHA)"

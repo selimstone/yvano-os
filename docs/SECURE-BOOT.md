@@ -2,7 +2,7 @@
 
 ## Güven zinciri
 
-MVP 0.3.0 Secure Boot medyası şu yapıyı kullanır:
+MVP 0.3.4 Secure Boot medyası şu yapıyı kullanır:
 
 1. `EFI/BOOT/BOOTX64.EFI`: Fedora shim 16.1-7 paketi içindeki Microsoft tarafından imzalanmış x86-64 shim.
 2. `EFI/BOOT/mmx64.efi`: shim'in Fedora Secure Boot CA ile imzalı MokManager uygulaması.
@@ -48,3 +48,12 @@ Betik doğrudan UEFI firmware değişkenlerine yazmaz. MOK kaydı ilk başlatmad
 ## Fiziksel test durumu
 
 Acer Aspire A315-56 üzerinde firmware'in SanDisk USB'yi `USB HDD: SanDisk` olarak gördüğü ve UEFI/Secure Boot durumları doğrulanmıştır. Henüz fiziksel YVANO kernel açılışı gerçekleştirilmemiştir. QEMU testleri fiziksel USB HID veya dizüstü klavye/touchpad desteğini kanıtlamaz; mevcut YVANO girdisi PS/2 polling'dir.
+
+
+## MVP 0.3.2 güncelleme davranışı
+
+Secure Boot USB güncelleyicisi Windows ana makinesinde çalışır. Güncellemeden önce hedef USB'deki shim (BOOTX64.EFI), MokManager (mmx64.efi), YVANO bootloader (grubx64.efi), kernel (YVANO.EFI) ve MOK public certificate dosyalarının varlığını kontrol eder. Shim'in Microsoft UEFI CA imzasını, MokManager'ın Fedora Secure Boot CA imzasını ve YVANO EFI imajlarının USB'deki MOK sertifikasıyla eşleşen imzasını doğrular.
+
+Release paketi host üzerinde attestation ve SHA-256 kontrollerinden geçtikten sonra yeni YVANO bootloader ve kernel, aynı USB'yi hazırlayan Windows kullanıcısının yerel MOK özel anahtarıyla imzalanır. Yalnızca grubx64.efi ve YVANO.EFI değiştirilir. BOOTX64.EFI shim, mmx64.efi MokManager ve YVANO-MOK.cer korunur.
+
+Yeni EFI dosyaları kopyalanmadan önce eski dosyalar USB'deki YVANO-UPDATE-BACKUPS klasörüne yedeklenir. Bu yedek, A/B boot slot veya güç kesintisine karşı atomik geri alma değildir. MOK özel anahtarı bulunamıyorsa, imza doğrulaması başarısızsa veya attestation geçersizse USB yazma aşamasına geçilmez.

@@ -1,4 +1,4 @@
-//! Pre-rasterized Inter glyph cache.
+//! Pre-rasterized Inter and DejaVu Sans Mono glyph caches.
 //!
 //! Fontdue allocates while parsing and rasterizing. This happens before
 //! ExitBootServices; only fixed-size glyph coverage bitmaps remain in the
@@ -12,11 +12,14 @@ const TURKISH: [char; 12] = ['ğ', 'Ğ', 'ü', 'Ü', 'ş', 'Ş', 'ı', 'İ', 'ö
 const CHARACTER_COUNT: usize = ASCII_COUNT + TURKISH.len();
 const SIZE_COUNT: usize = 2;
 const GLYPH_COUNT: usize = CHARACTER_COUNT * SIZE_COUNT;
+const MONO_GLYPH_COUNT: usize = CHARACTER_COUNT;
+const MONO_FONT_SIZE: f32 = 16.0;
 pub(super) const GLYPH_STRIDE: usize = 32;
 const GLYPH_AREA: usize = GLYPH_STRIDE * GLYPH_STRIDE;
 const FONT_SIZES: [f32; SIZE_COUNT] = [12.0, 18.0];
 
 static INTER_FONT: &[u8] = include_bytes!("../assets/fonts/InterVariable.ttf");
+static MONO_FONT: &[u8] = include_bytes!("../assets/fonts/DejaVuSansMono.ttf");
 
 #[derive(Clone, Copy)]
 pub(super) struct CachedGlyph {
@@ -40,11 +43,13 @@ impl CachedGlyph {
 }
 
 static mut ATLAS: [CachedGlyph; GLYPH_COUNT] = [CachedGlyph::EMPTY; GLYPH_COUNT];
+static mut MONO_ATLAS: [CachedGlyph; MONO_GLYPH_COUNT] = [CachedGlyph::EMPTY; MONO_GLYPH_COUNT];
 static mut ASCENTS: [u8; SIZE_COUNT] = [0; SIZE_COUNT];
+static mut MONO_ASCENT: u8 = 0;
 static mut READY: bool = false;
 
-/// Parse Inter and rasterize printable ASCII plus Turkish letters into static
-/// grayscale caches. Must be called before UEFI Boot Services are released.
+/// Parse both fonts and rasterize printable ASCII plus Turkish letters into
+/// static grayscale caches before UEFI Boot Services are released.
 pub(super) fn initialize() -> bool {
     let Ok(font) = Font::from_bytes(INTER_FONT, FontSettings::default()) else {
         return false;
@@ -67,6 +72,42 @@ pub(super) fn initialize() -> bool {
 
         for byte in ASCII_FIRST..=126 {
             if !cache_glyph(&font, byte as char, px, atlas, &mut index) {
+                return false;
+            }
+        }
+
+        let Ok(mono_font) = Font::from_bytes(MONO_FONT, FontSettings::default()) else {
+            return false;
+        };
+        let mono_ascent = mono_font
+            .horizontal_line_metrics(MONO_FONT_SIZE)
+            .map(|metrics| metrics.ascent as i16)
+            .unwrap_or(MONO_FONT_SIZE as i16);
+        // SAFETY: Initialization is single-threaded before ExitBootServices.
+        unsafe {
+            core::ptr::addr_of_mut!(MONO_ASCENT).write(mono_ascent.clamp(0, u8::MAX as i16) as u8);
+        }
+        let mono_atlas = core::ptr::addr_of_mut!(MONO_ATLAS).cast::<CachedGlyph>();
+        let mut mono_index = 0usize;
+        for byte in ASCII_FIRST..=126 {
+            if !cache_glyph(
+                &mono_font,
+                byte as char,
+                MONO_FONT_SIZE,
+                mono_atlas,
+                &mut mono_index,
+            ) {
+                return false;
+            }
+        }
+        for character in TURKISH {
+            if !cache_glyph(
+                &mono_font,
+                character,
+                MONO_FONT_SIZE,
+                mono_atlas,
+                &mut mono_index,
+            ) {
                 return false;
             }
         }
@@ -149,6 +190,33 @@ pub(super) fn glyph(character: char, size_index: usize) -> Option<&'static Cache
     // SAFETY: The atlas was fully initialized and is never mutated after READY.
     let pointer = unsafe { core::ptr::addr_of!(ATLAS).cast::<CachedGlyph>().add(index) };
     Some(unsafe { &*pointer })
+}
+
+pub(super) fn mono_glyph(character: char) -> Option<&'static CachedGlyph> {
+    if !unsafe { core::ptr::addr_of!(READY).read() } {
+        return None;
+    }
+    let character_index = if (ASCII_FIRST as u32..=126).contains(&(character as u32)) {
+        character as usize - ASCII_FIRST as usize
+    } else {
+        ASCII_COUNT
+            + TURKISH
+                .iter()
+                .position(|candidate| *candidate == character)?
+    };
+    let pointer = unsafe {
+        core::ptr::addr_of!(MONO_ATLAS)
+            .cast::<CachedGlyph>()
+            .add(character_index)
+    };
+    Some(unsafe { &*pointer })
+}
+
+pub(super) fn mono_ascent() -> usize {
+    if !unsafe { core::ptr::addr_of!(READY).read() } {
+        return MONO_FONT_SIZE as usize;
+    }
+    unsafe { core::ptr::addr_of!(MONO_ASCENT).read() as usize }
 }
 
 pub(super) fn ascent(size_index: usize) -> usize {

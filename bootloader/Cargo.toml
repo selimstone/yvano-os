@@ -14,6 +14,7 @@ bench = false
 [dependencies]
 log = "0.4"
 uefi = { version = "0.42", features = ["alloc", "global_allocator", "logger", "panic_handler"] }
+yvano-platform-core = { path = "../crates/platform-core" }
 
 [lints]
 workspace = true

@@ -4,6 +4,23 @@
 
 > **Geliştirme notu:** YVANO OS, Selim Aktaş tarafından ChatGPT desteğiyle geliştirilmektedir. ChatGPT; araştırma, mimari planlama, uygulama rehberliği, dokümantasyon ve kod incelemesine katkı sağlar. Projenin yönü ve depo sahipliği proje yürütücüsüne aittir.
 
+## MVP 0.3.4 — 3.1 koyu masaüstü
+
+`mvp/0.3.4`, özgün YVANO OS 3.1 grafit/mavi masaüstü görünümünü, kompakt merkez dock'u, özel başlat menüsünü, sol trafik ışığı pencere düğmelerini ve Jepri Creations W11 Cursor Light Free imleç varlıklarını kullanır. Terminal, desteklenen yerleşik komutlarla geçici RAMFS üzerinde çalışır; dosyalar yeniden başlatmada korunmaz ve genel süreç çalıştırma yoktur. Settings salt okunur durum görünümüdür. Pencere yöneticisi, File Manager CRUD, bildirim merkezi, RTC ve PS/2 girdi yolu korunur.
+
+Başlat menüsündeki **Kapat** ve **Yeniden Başlat** onay sonrası UEFI `ResetSystem` çağrısını sırasıyla `SHUTDOWN` ve `COLD` türleriyle ister. UEFI, Boot Services sonrasında bu işlemi desteklemiyorsa masaüstü başarısız isteği bildirir; QEMU kontrolü gerçek donanımın güç davranışını kanıtlamaz. RTC saniye değişimleri artık görünmeyen ekran değişikliği sayılmaz; dock yalnızca gerçek hover hedefi değişince yeniden çizilir.
+
+İmleç kaynağı/izinleri `kernel/assets/cursors/w11-light/ATTRIBUTION.txt` içinde belgelenmiştir. Türkçe QEMU test ve Windows rehberi için [`docs/INSTALL-WINDOWS.md`](docs/INSTALL-WINDOWS.md) dosyasına bakın.
+
+Bu sürüm UEFI üzerinden QEMU veya USB medyadan başlatılan bir işletim sistemi prototipidir; dahili diske kalıcı kurulum aracı değildir. Ayarlar ekranı salt okunurdur, ağ/ses/pil sürücüsü yoktur ve bu göstergeler gösterilmez. Fiziksel cihaz testi ayrıca yapılmalıdır.
+
+- [MVP 0.3.4 durum ve kapsamı](docs/MVP-0.3.4-STATUS.md)
+- [Kurulum ve QEMU ile başlatma](docs/INSTALLATION.md)
+- [Windows 11 kurulum, QEMU ve kullanıcı testi (Türkçe)](docs/INSTALL-WINDOWS.md)
+- [Test yönergeleri](docs/TESTING.md)
+- [Etkileşimli masaüstü](docs/INTERACTIVE-DESKTOP.md)
+- [Mimari](docs/ARCHITECTURE.md)
+
 ## Kararlı temel — MVP 0.1.0
 
 İlk MVP, UEFI üzerinden başlatılan küçük bir bootloader ve ayrı bir Rust `no_std` kernel imajından oluşur.
@@ -58,6 +75,20 @@ Ayrıntılar:
 - [docs/INSTALLATION.md](docs/INSTALLATION.md) — USB üzerinden güvenli deneme
 - [CHANGELOG.md](CHANGELOG.md) — sürüm notları
 
+## Güncelleme altyapısı — MVP 0.3.2 geliştirme aşaması
+
+mvp/0.3.2 dalı, gelecekteki sürüm dağıtımı için temel güncelleme araçlarını ekler: sürüm manifestosu ve SHA-256 metadata üretimi, GitHub Release paketleme/attestation akışı ve mevcut YVANO UEFI USB medyasını Windows üzerinden güncelleyen PowerShell aracı.
+
+**Önemli sınır:** Bu, henüz YVANO masaüstünün içinden çalışan otomatik güncelleme ekranı değildir. Kernel'de QEMU ile doğrulanmış e1000 MMIO + DHCP/ARP/DNS ağ yolu, primary IDE ATA PIO block-device ve sınırlı FAT32 root 8.3 file read/create desteği vardır; bu fiziksel laptop Wi-Fi/NVMe/USB depolama desteği anlamına gelmez. TLS/HTTPS sertifika doğrulaması, GitHub Release/asset indirme, OS içi artifact attestation doğrulaması, Slot B payload staging ve Settings update service henüz tamamlanmadı. Şu anki kullanılabilir güncelleme yolu Windows ana makinesinden FAT32 YVANO USB medyasını host-side updater ile güncellemektir. Ayarlar penceresi bilgi amaçlı kalır; sahte bir Güncelle düğmesi sunulmaz.
+
+- [Güncelleme mimarisi ve mevcut sınırlar](docs/UPDATE-SYSTEM.md)
+- [Sürüm oluşturma ve GitHub Release rehberi](docs/UPDATE-RELEASES.md)
+- [Güvenlik, attestation ve kurtarma](docs/UPDATE-SECURITY.md)
+- [3.1 ile entegrasyon notları](docs/UPDATE-INTEGRATION-0.3.1.md)
+
+Yerel paket hazırlama: önce .\scripts\build.ps1, ardından .\scripts\New-UpdatePackage.ps1 -Version 0.3.2 ve .\scripts\Test-UpdatePackage.ps1 -Version 0.3.2 komutlarını çalıştırın. Mevcut USB güncelleme adımları [USB kurulum/bakım rehberinde](docs/INSTALLATION.md) açıklanır. Yeni Release yayımlanmadan USB güncelleyici kullanılabilir bir hedef sürüm bulamaz.
+
+
 ## Mimari
 
 | Katman | Mevcut uygulama |
@@ -65,7 +96,7 @@ Ayrıntılar:
 | Firmware | x86-64 UEFI |
 | Bootloader | Rust `no_std` UEFI uygulaması |
 | Kernel | Rust `no_std` UEFI PE/COFF kernel imajı |
-| Ekran | GOP framebuffer CPU çizimi; Inter TTF glyph atlası ve alpha blending; UEFI metin konsolu açılış tanılaması |
+| Ekran | GOP framebuffer CPU çizimi; Inter UI ve DejaVu Sans Mono terminal atlası; anti-aliased şekiller ve alpha blending |
 | CPU tabloları | Ring-0 GDT ve fail-safe IDT; kesmeler devre dışı |
 | Bellek | UEFI conventional memory haritasından sınırlı 4 KiB fiziksel frame allocator; sanal eşleme/heap yok; masaüstü bileşenleri sabit kapasiteli RAM kullanır |
 | Tanılama | COM1 seri port |

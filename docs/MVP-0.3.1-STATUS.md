@@ -5,6 +5,7 @@
 - Görev çubuğu hover geçişlerinde yalnızca eski ve yeni etkileşim kontrolünün hasar alanları yeniden çizilir; boş panel alanlarında bütün alt çubuk yenilenmez.
 - Terminale karakter yazılırken yalnızca giriş satırı, komut yürütülünce konsolun çıktı/giriş bölgesi yeniden çizilir.
 - Dosya Yöneticisi'nde yeniden adlandırma moduna girme/çıkma yalnızca araç çubuğunu, isim yazımı ise yalnızca ad giriş kutusunu yeniden çizer.
+- GOP görüntüsü için 1920×1200'e kadar sınırlı RAM backbuffer kullanılır; birikmiş dirty-region alanları sahne çizimi bittikten sonra GOP'a aktarılır.
 - Üstteki opak pencere sürüklenirken eski/yeni pencere ve imleç alanları birleştirilip tek clipped scene pass ile yeniden birleştirilir.
 - Başlat menüsü ortadan kaldırılıp Başlat düğmesinin üstüne, sol kenarı düğmeyle hizalanacak şekilde taşındı. Çizim ve hit-test aynı geometriyi kullanır.
 - Başlat simgesi geometrik Y işaretiyle yenilendi.
@@ -23,7 +24,7 @@
 - Dosya adı dirty-region düzenlemesi ve terminal yeniden başlatma senaryosu eklendikten sonra yeni CI çalışması beklenmektedir; bu yeni commit için sonuç alınmadan PASS iddia edilmez.
 ## Henüz tamamlanmayan kapsam
 
-- GOP framebuffer doğrudan CPU ile çizilir. Donanımsal compositor, çift tamponlama, vsync ve GPU hızlandırması yoktur; siyah ekran/flicker sorununun tüm fiziksel donanımlarda çözüldüğü iddia edilmez.
+- Sahne çizimi CPU ile RAM backbuffer üzerinde yapılır ve dirty-region alanları GOP'a sunulur. Donanımsal compositor, page flipping, vsync ve GPU hızlandırması yoktur; fiziksel ekran flicker/tearing sorununun tüm cihazlarda çözüldüğü iddia edilmez. 1920×1200 üzerindeki modlarda doğrudan GOP çizimine geri düşülür.
 - Font atlasında Inter antialiasing bulunur; ancak farklı çözünürlük/DPI ölçekleri ve bütün Unicode kapsamı için tamamlanmış kalite/regresyon doğrulaması yoktur.
 - Gerçek Wi-Fi desteği için PCI keşfi, belirli kablosuz yonga seti sürücüsü, firmware yükleme ve ağ yığını henüz yoktur. Wi-Fi simgesi gerçek bağlantı desteği anlamına gelmez.
 - Saat kaynağı CMOS RTC'dir. Ağ zamanı/NTP, saat dilimi ve RTC düzeltme/ayarlama sistemi yoktur; fiziksel RTC'nin iki dakika geri kalması bu sürümde otomatik düzeltilmez.

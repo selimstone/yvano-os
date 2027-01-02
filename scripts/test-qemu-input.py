@@ -330,8 +330,13 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "06-desktop-context-menu.png")
         press_key(qmp, "esc")
 
-        # Search is a visual placeholder only. Clicking it must not open Start.
+        # The former sixth launcher position is now intentionally empty.
         dock_y = height - 38
+        move_to(width // 2 + 104, dock_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Taskbar removed launcher slot no-op: PASS")
+
+        # Search remains visible but inert until a real search provider exists.
         move_to(200, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Taskbar search click no-op: PASS")

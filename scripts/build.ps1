@@ -30,7 +30,8 @@ if (!(Test-Path $Kernel)) { throw "Kernel artifact not found: $Kernel" }
 Copy-Item $Bootloader (Join-Path $EspBoot "BOOTX64.EFI") -Force
 Copy-Item $Kernel (Join-Path $EspBoot "YVANO.EFI") -Force
 
-$EspSlotA = Join-Path $Root "build\\esp\\EFI\\YVANO\\A"
+$EspRoot = Join-Path $Root "build\esp"
+$EspSlotA = Join-Path $EspRoot "EFI\YVANO\A"
 New-Item -ItemType Directory -Force $EspSlotA | Out-Null
 Copy-Item $Kernel (Join-Path $EspSlotA "YVANO.EFI") -Force
 [IO.File]::WriteAllText(

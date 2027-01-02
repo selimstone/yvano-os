@@ -160,7 +160,9 @@ fn read_name<'a>(packet: &'a [u8], cursor: &mut usize) -> Result<&'a [u8], DnsEr
             let end = if consumed { start } else { position };
             return Ok(&packet[start..end]);
         }
-        let end = position.checked_add(length as usize).ok_or(DnsError::InvalidPacket)?;
+        let end = position
+            .checked_add(length as usize)
+            .ok_or(DnsError::InvalidPacket)?;
         packet.get(position..end).ok_or(DnsError::InvalidPacket)?;
         position = end;
     }
@@ -191,12 +193,16 @@ fn name_equals(encoded: &[u8], expected: &str) -> bool {
 }
 
 fn read_u16(packet: &[u8], offset: usize) -> Result<u16, DnsError> {
-    let bytes = packet.get(offset..offset + 2).ok_or(DnsError::InvalidPacket)?;
+    let bytes = packet
+        .get(offset..offset + 2)
+        .ok_or(DnsError::InvalidPacket)?;
     Ok(u16::from_be_bytes([bytes[0], bytes[1]]))
 }
 
 fn read_u32(packet: &[u8], offset: usize) -> Result<u32, DnsError> {
-    let bytes = packet.get(offset..offset + 4).ok_or(DnsError::InvalidPacket)?;
+    let bytes = packet
+        .get(offset..offset + 4)
+        .ok_or(DnsError::InvalidPacket)?;
     Ok(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
@@ -240,7 +246,10 @@ mod tests {
     #[test]
     fn rejects_wrong_transaction_id_and_invalid_hostname() {
         let mut output = [0u8; 64];
-        assert_eq!(build_a_query(1, "bad..name", &mut output), Err(DnsError::InvalidName));
+        assert_eq!(
+            build_a_query(1, "bad..name", &mut output),
+            Err(DnsError::InvalidName)
+        );
         assert_eq!(
             parse_a_response(&[0; 12], 2, "api.github.com"),
             Err(DnsError::TransactionMismatch)

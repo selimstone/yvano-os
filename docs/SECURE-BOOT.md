@@ -2,7 +2,7 @@
 
 ## Güven zinciri
 
-MVP 0.3.0 Secure Boot medyası şu yapıyı kullanır:
+MVP 0.3.4 Secure Boot medyası şu yapıyı kullanır:
 
 1. `EFI/BOOT/BOOTX64.EFI`: Fedora shim 16.1-7 paketi içindeki Microsoft tarafından imzalanmış x86-64 shim.
 2. `EFI/BOOT/mmx64.efi`: shim'in Fedora Secure Boot CA ile imzalı MokManager uygulaması.

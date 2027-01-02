@@ -161,22 +161,142 @@ impl Framebuffer {
         }
 
         let radius = radius.min(width / 2).min(height / 2);
-        for row in 0..height {
-            let edge_distance = row.min(height - 1 - row);
-            let depth = radius.saturating_sub(edge_distance);
-            let remaining = radius.saturating_mul(radius).saturating_sub(depth * depth);
-            let mut root = 0usize;
-            while (root + 1).saturating_mul(root + 1) <= remaining {
-                root += 1;
+        if radius == 0 {
+            self.fill_rect(x, y, width, height, color);
+            return;
+        }
+
+        self.fill_rect(
+            x.saturating_add(radius),
+            y,
+            width.saturating_sub(radius * 2),
+            height,
+            color,
+        );
+        self.fill_rect(
+            x,
+            y.saturating_add(radius),
+            radius,
+            height.saturating_sub(radius * 2),
+            color,
+        );
+        self.fill_rect(
+            x.saturating_add(width.saturating_sub(radius)),
+            y.saturating_add(radius),
+            radius,
+            height.saturating_sub(radius * 2),
+            color,
+        );
+
+        self.draw_rounded_corner(x, y, radius, false, false, color);
+        self.draw_rounded_corner(
+            x.saturating_add(width).saturating_sub(radius),
+            y,
+            radius,
+            true,
+            false,
+            color,
+        );
+        self.draw_rounded_corner(
+            x,
+            y.saturating_add(height).saturating_sub(radius),
+            radius,
+            false,
+            true,
+            color,
+        );
+        self.draw_rounded_corner(
+            x.saturating_add(width).saturating_sub(radius),
+            y.saturating_add(height).saturating_sub(radius),
+            radius,
+            true,
+            true,
+            color,
+        );
+    }
+
+    fn draw_rounded_corner(
+        &mut self,
+        x: usize,
+        y: usize,
+        radius: usize,
+        flip_x: bool,
+        flip_y: bool,
+        color: u32,
+    ) {
+        const SAMPLES: usize = 4;
+        let radius = radius as f32;
+        let radius_squared = radius * radius;
+        for row in 0..radius as usize {
+            for column in 0..radius as usize {
+                let mut covered = 0u16;
+                for sample_y in 0..SAMPLES {
+                    for sample_x in 0..SAMPLES {
+                        let px = column as f32 + (sample_x as f32 + 0.5) / SAMPLES as f32;
+                        let py = row as f32 + (sample_y as f32 + 0.5) / SAMPLES as f32;
+                        let dx = if flip_x { px } else { radius - px };
+                        let dy = if flip_y { py } else { radius - py };
+                        if dx * dx + dy * dy <= radius_squared {
+                            covered += 1;
+                        }
+                    }
+                }
+                if covered != 0 {
+                    let alpha = ((covered * u16::from(u8::MAX)) / (SAMPLES * SAMPLES) as u16) as u8;
+                    self.draw_pixel_alpha(x + column, y + row, color, alpha);
+                }
             }
-            let inset = radius.saturating_sub(root);
-            self.fill_rect(
-                x.saturating_add(inset),
-                y.saturating_add(row),
-                width.saturating_sub(inset.saturating_mul(2)),
-                1,
-                color,
-            );
+        }
+    }
+
+    pub(super) fn fill_polygon(&mut self, points: &[(isize, isize)], color: u32, opacity: u8) {
+        const SAMPLES: usize = 4;
+        if points.len() < 3 || opacity == 0 {
+            return;
+        }
+
+        let (mut min_x, mut min_y) = points[0];
+        let (mut max_x, mut max_y) = points[0];
+        for &(x, y) in &points[1..] {
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        }
+        let mut left = min_x.max(0) as usize;
+        let mut top = min_y.max(0) as usize;
+        let mut right = max_x.min(self.width as isize).max(0) as usize;
+        let mut bottom = max_y.min(self.height as isize).max(0) as usize;
+        if let Some(clip) = self.clip {
+            left = left.max(clip.left);
+            top = top.max(clip.top);
+            right = right.min(clip.right);
+            bottom = bottom.min(clip.bottom);
+        }
+        if left >= right || top >= bottom {
+            return;
+        }
+
+        for y in top..bottom {
+            for x in left..right {
+                let mut covered = 0u16;
+                for sample_y in 0..SAMPLES {
+                    for sample_x in 0..SAMPLES {
+                        let px = x as f32 + (sample_x as f32 + 0.5) / SAMPLES as f32;
+                        let py = y as f32 + (sample_y as f32 + 0.5) / SAMPLES as f32;
+                        if point_in_polygon(points, px, py) {
+                            covered += 1;
+                        }
+                    }
+                }
+                if covered != 0 {
+                    let coverage =
+                        ((covered * u16::from(u8::MAX)) / (SAMPLES * SAMPLES) as u16) as u8;
+                    let alpha =
+                        (u16::from(coverage) * u16::from(opacity) / u16::from(u8::MAX)) as u8;
+                    self.draw_pixel_alpha(x, y, color, alpha);
+                }
+            }
         }
     }
 
@@ -244,7 +364,39 @@ impl Framebuffer {
         }
     }
 
-    fn draw_pixel_alpha(&mut self, x: usize, y: usize, color: u32, alpha: u8) {
+    pub(super) fn draw_monospace_text(&mut self, mut x: usize, y: usize, text: &str, color: u32) {
+        let ascent = font::mono_ascent() as isize;
+        for character in text.chars() {
+            if let Some(glyph) = font::mono_glyph(character) {
+                let origin_x = x as isize + isize::from(glyph.offset_x);
+                let origin_y = y as isize + ascent + isize::from(glyph.offset_y);
+                for row in 0..usize::from(glyph.height) {
+                    for column in 0..usize::from(glyph.width) {
+                        let coverage = glyph.coverage[row * font::GLYPH_STRIDE + column];
+                        let pixel_x = origin_x + column as isize;
+                        let pixel_y = origin_y + row as isize;
+                        if coverage != 0 && pixel_x >= 0 && pixel_y >= 0 {
+                            self.draw_pixel_alpha(
+                                pixel_x as usize,
+                                pixel_y as usize,
+                                color,
+                                coverage,
+                            );
+                        }
+                    }
+                }
+                x = x.saturating_add(usize::from(glyph.advance));
+            } else {
+                self.draw_text(x, y, "?", color, 1);
+                x = x.saturating_add(10);
+            }
+            if x >= self.width {
+                break;
+            }
+        }
+    }
+
+    pub(super) fn draw_pixel_alpha(&mut self, x: usize, y: usize, color: u32, alpha: u8) {
         if alpha == 0 || x >= self.width || y >= self.height {
             return;
         }
@@ -336,6 +488,25 @@ impl Framebuffer {
             self.base.add(offset + 3).write_volatile(0);
         }
     }
+}
+
+fn point_in_polygon(points: &[(isize, isize)], x: f32, y: f32) -> bool {
+    let mut inside = false;
+    let mut previous = points.len() - 1;
+    for current in 0..points.len() {
+        let (x_current, y_current) = points[current];
+        let (x_previous, y_previous) = points[previous];
+        let y_current = y_current as f32;
+        let y_previous = y_previous as f32;
+        if (y_current > y) != (y_previous > y)
+            && x < (x_previous - x_current) as f32 * (y - y_current) / (y_previous - y_current)
+                + x_current as f32
+        {
+            inside = !inside;
+        }
+        previous = current;
+    }
+    inside
 }
 
 fn glyph_for(character: char) -> [u8; 7] {

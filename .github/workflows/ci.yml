@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "mvp/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "mvp/**"]
 
 permissions:
   contents: read
@@ -227,12 +227,13 @@ jobs:
           grep -F "YVANO OS" build/qemu-serial.log
           grep -F "Minimal Operating System" build/qemu-serial.log
           grep -F "Kernel successfully started." build/qemu-serial.log
-          grep -F "MVP Version 0.1.0" build/qemu-serial.log
+          grep -F "MVP Version 0.3.4" build/qemu-serial.log
           grep -F "GDT/IDT initialization: PASS" build/qemu-serial.log
           grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
           grep -F "Input mode: bounded PS/2 polling" build/qemu-serial.log
           grep -F "Inter font atlas: READY" build/qemu-serial.log
+          grep -F "DejaVu Sans Mono atlas: READY" build/qemu-serial.log
           grep -F "RTC time source: READY" build/qemu-serial.log
 
       - name: Boot YVANO in QEMU with 1024 MB RAM
@@ -323,25 +324,62 @@ jobs:
             build/qemu-input-serial.log \
             build/screenshots
 
+          kill "$QEMU_PID"
+          wait "$QEMU_PID" 2>/dev/null || true
+          trap - EXIT
+
+          cp "$VARS_SOURCE" build/OVMF_INPUT_1024_VARS.fd
+          rm -f build/qemu-input-1024-qmp.sock build/qemu-input-1024-serial.log
+          qemu-system-x86_64 \
+            -machine q35 \
+            -accel tcg \
+            -smp 1 \
+            -m 512M \
+            -rtc base=localtime \
+            -vga none \
+            -device VGA,edid=on,xres=1024,yres=768 \
+            -drive if=pflash,format=raw,readonly=on,file="$CODE" \
+            -drive if=pflash,format=raw,file=build/OVMF_INPUT_1024_VARS.fd \
+            -device qemu-xhci,id=xhci \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
+            -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
+            -qmp unix:build/qemu-input-1024-qmp.sock,server=on,wait=off \
+            -display none \
+            -serial file:build/qemu-input-1024-serial.log \
+            -monitor none \
+            -no-reboot \
+            > /dev/null 2>&1 &
+          QEMU_PID=$!
+          cleanup() {
+            kill "$QEMU_PID" 2>/dev/null || true
+            wait "$QEMU_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          python3 scripts/test-qemu-input.py \
+            build/qemu-input-1024-qmp.sock \
+            build/qemu-input-1024-serial.log \
+            build/screenshots/1024x768
+
       - name: Upload QEMU desktop screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-qemu-desktop-screenshots
+          name: yvano-os-0.3.4-qemu-desktop-screenshots
           path: build/screenshots/
           if-no-files-found: ignore
 
       - name: Upload Secure Boot media template
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-secure-boot-template
+          name: yvano-os-0.3.4-secure-boot-template
           path: build/secure-boot/
           if-no-files-found: error
 
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-uefi-media
+          name: yvano-os-0.3.4-uefi-media
           path: build/esp/
           if-no-files-found: error
 
@@ -412,6 +450,6 @@ jobs:
       - name: Upload Windows UEFI media
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-windows-uefi-media
+          name: yvano-os-0.3.4-windows-uefi-media
           path: build/esp/
           if-no-files-found: error

@@ -18,7 +18,7 @@ Bu belge, mevcut kod ile henüz bulunmayan donanım sürücülerini birbirinden 
 | NVMe / SATA | Yok | Dahili depolama sürücüsü yok. |
 | USB Mass Storage | Yok | USB block-device sürücüsü yok. |
 | FAT32 | Yok | RAMFS dışında kalıcı filesystem yok. |
-| Wi-Fi / ses / pil | Yok | Sistem tepsisindeki ikonlar görseldir; gerçek telemetri yoktur. |
+| Wi-Fi / ses / pil | Yok | Sürücü ve telemetri bulunmadığı için MVP 0.3.4 sistem tepsisinde bu durumları göstermemektedir. |
 | NVIDIA GPU | Yok | RTX 5050 için özel sürücü veya hızlandırma yoktur. |
 
 ## GOP sınırı

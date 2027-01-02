@@ -16,11 +16,11 @@ $OutputEncoding = $Utf8Encoding
 
 $ErrorActionPreference = "Stop"
 $Repo = "selimstone/yvano-os"
-$Artifact = "yvano-os-0.3.0-secure-boot-template"
+$Artifact = "yvano-os-0.3.4-secure-boot-template"
 $DriveLetter = $DriveLetter.ToUpperInvariant()
 $Stage = Join-Path $env:TEMP "yvano-secure-boot-$RunId"
 $KeyDirectory = Join-Path $env:USERPROFILE "YVANO-SecureBoot"
-$CertificateSubject = "CN=YVANO OS Secure Boot MVP 0.3.0"
+$CertificateSubject = "CN=YVANO OS Secure Boot MVP 0.3.4"
 
 if ($RunId -notmatch '^\d+$') { throw "RunId yalnızca rakam içermelidir." }
 if ($DriveLetter.Length -ne 1 -or $DriveLetter -notmatch '^[A-Z]$') { throw "DriveLetter tek bir sürücü harfi olmalıdır." }
@@ -164,7 +164,7 @@ Write-Host ""
 Write-Host "Hazırlanacak USB: $($DriveLetter): ($([math]::Round($Disk.Size / 1GB, 1)) GB)" -ForegroundColor Yellow
 Write-Host "Özel anahtar yalnızca bu bilgisayarda kalacak: $privateKeyBackupPath"
 Write-Host "UEFI NVRAM, PK, KEK, db, dbx, Secure Boot ve Windows Boot Manager ayarlarına yazılmayacak."
-$confirmUsb = Read-Host "Yalnızca USB'yi biçimlendirip Secure Boot MVP3 hazırlamak için YVANO-USB yaz"
+$confirmUsb = Read-Host "Yalnızca USB'yi biçimlendirip Secure Boot MVP 0.3.4 hazırlamak için YVANO-USB yaz"
 if ($confirmUsb -cne "YVANO-USB") { throw "İşlem iptal edildi. USB biçimlendirilmedi." }
 
 $Partition = Get-Partition -DriveLetter $DriveLetter

@@ -4,6 +4,7 @@
 //! YVANO kernel entry point. The first interactive shell currently uses the
 //! firmware-provided framebuffer and a polled legacy PS/2 compatibility path.
 
+mod cursor;
 mod desktop;
 mod font;
 mod graphics;
@@ -13,6 +14,7 @@ mod memory;
 mod notifications;
 mod ramfs;
 mod rtc;
+mod theme;
 
 use desktop::Desktop;
 use graphics::{Framebuffer, PixelOrder};
@@ -25,14 +27,15 @@ use uefi::{
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
 #[unsafe(link_section = ".sbat")]
-static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.0,https://github.com/selimstone/yvano-os\n";
+static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.4,https://github.com/selimstone/yvano-os\n";
 
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
 
     // Build the static font cache while firmware allocation is available.
-    let inter_ready = font::initialize();
+    let font_atlases_ready = font::initialize();
+    let cursors_ready = cursor::initialize();
 
     let mut framebuffer = capture_framebuffer();
     uefi::println!("");
@@ -51,10 +54,20 @@ fn main() -> Status {
     let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
-    serial_write(if inter_ready {
+    serial_write(if font_atlases_ready {
         b"Inter font atlas: READY\r\n"
     } else {
         b"Inter font atlas: UNAVAILABLE\r\n"
+    });
+    serial_write(if font_atlases_ready {
+        b"DejaVu Sans Mono atlas: READY\r\n"
+    } else {
+        b"DejaVu Sans Mono atlas: UNAVAILABLE\r\n"
+    });
+    serial_write(if cursors_ready {
+        b"W11 Cursor Light Free assets: READY\r\n"
+    } else {
+        b"W11 Cursor Light Free assets: UNAVAILABLE\r\n"
     });
     serial_write(b"Installing GDT and fail-safe IDT...\r\n");
     unsafe { interrupts::initialize() };
@@ -62,8 +75,8 @@ fn main() -> Status {
     serial_write(b"YVANO OS\r\n");
     serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");
-    serial_write(b"MVP Version 0.1.0\r\n");
-    serial_write(b"YVANO OS 0.2.0 interactive input milestone\r\n");
+    serial_write(b"MVP Version 0.3.4\r\n");
+    serial_write(b"YVANO OS MVP 0.3.4 desktop\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
     serial_write(b"Conventional memory regions: ");
     serial_write_u64(frame_allocator.region_count() as u64);
@@ -137,6 +150,7 @@ fn main() -> Status {
         let mut focused_click_reported = false;
         let mut window_move_fast_path_reported = false;
         let mut window_drag_action_reported = false;
+        let mut window_drag_in_progress = false;
         let mut cursor_redraw_reported = false;
         let mut taskbar_switches = 0u8;
 
@@ -145,6 +159,7 @@ fn main() -> Status {
             let before = desktop.snapshot();
             let mut left_click_seen = false;
             let mut window_drag_moved = false;
+            let mut window_drag_completed = false;
 
             clock_poll_counter = clock_poll_counter.wrapping_add(1);
             if clock_poll_counter >= 10_000_000 {
@@ -159,11 +174,16 @@ fn main() -> Status {
                     InputEvent::MouseMove { .. } => {
                         let old_window_position = desktop.snapshot().top_window_position;
                         let _ = desktop.handle_event(event);
-                        window_drag_moved |=
-                            old_window_position != desktop.snapshot().top_window_position;
+                        let moved = old_window_position != desktop.snapshot().top_window_position;
+                        window_drag_moved |= moved;
+                        window_drag_in_progress |= moved;
                     }
                     InputEvent::MouseButtons { buttons } => {
                         left_click_seen |= buttons & 1 != 0;
+                        if buttons & 1 == 0 && window_drag_in_progress {
+                            window_drag_completed = true;
+                            window_drag_in_progress = false;
+                        }
                         let _ = desktop.handle_event(event);
                     }
                     _ => {
@@ -173,6 +193,17 @@ fn main() -> Status {
             }
 
             let after = desktop.snapshot();
+            if window_drag_completed && let Some((x, y)) = after.top_window_position {
+                serial_write(b"Desktop window drag position: ");
+                serial_write_u64(x as u64);
+                serial_write(b",");
+                serial_write_u64(y as u64);
+                serial_write(b"; cursor: ");
+                serial_write_u64(after.cursor.0 as u64);
+                serial_write(b",");
+                serial_write_u64(after.cursor.1 as u64);
+                serial_write(b"\r\n");
+            }
             if after.turkish_input_chars > before.turkish_input_chars {
                 serial_write(b"Turkish Q keyboard mapping: PASS\r\n");
             }
@@ -190,16 +221,29 @@ fn main() -> Status {
                 });
             }
             if after.file_operations > before.file_operations {
-                serial_write(b"File Manager filesystem mutation: PASS\r\n");
+                serial_write(b"RAM filesystem mutation: PASS\r\n");
+            }
+            if before.current_directory != after.current_directory {
+                serial_write(b"File Manager directory navigation: PASS\r\n");
             }
             if !before.start_menu_open && after.start_menu_open {
                 serial_write(b"Desktop Start menu click: PASS\r\n");
+            }
+            if before.context_menu_open != after.context_menu_open {
+                serial_write(if after.context_menu_open {
+                    b"Desktop context menu open: PASS\r\n"
+                } else {
+                    b"Desktop context menu close: PASS\r\n"
+                });
             }
             if after.open_windows > before.open_windows {
                 serial_write(b"Desktop window open action: PASS\r\n");
             }
             if after.open_windows < before.open_windows {
                 serial_write(b"Desktop window close action: PASS\r\n");
+            }
+            if after.search_launches > before.search_launches {
+                serial_write(b"Desktop search result launch: PASS\r\n");
             }
             if before.open_windows == after.open_windows
                 && after.open_windows > 0
@@ -216,6 +260,9 @@ fn main() -> Status {
             }
             if after.terminal_commands > before.terminal_commands {
                 serial_write(b"Terminal command execution: PASS\r\n");
+                if after.terminal_output_len > 0 {
+                    serial_write(b"Terminal command output: PASS\r\n");
+                }
             }
             if after.minimized_windows > before.minimized_windows {
                 serial_write(b"Desktop window minimize action: PASS\r\n");

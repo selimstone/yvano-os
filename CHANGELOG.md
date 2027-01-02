@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.4] — 3.1 koyu masaüstü (geliştirme sürümü)
+
+- Özgün YVANO OS 3.1 grafit/mavi paleti ve prosedürel dağ sırtı duvar kâğıdı uygulandı.
+- Sol masaüstü uygulama kısayolları kaldırıldı; YVANO başlatıcısı ve dört uygulama için kompakt, ekran boyutuna göre ölçülen merkez dock eklendi.
+- Başlat menüsü özel YVANO işareti, uygulama kartları ve klavye aramasıyla yenilendi.
+- Jepri Creations W11 Cursor Light Free'den ok, el, I-beam ve boyutlandırma `.cur` varlıkları orijinal piksel/hotspot'larıyla önceden çözümlenip atıf/izin metni eklendi.
+- Pencere başlık çubuğunun soluna işlevsel macOS tipi kırmızı/sarı/yeşil kapat/küçült/büyüt düğmeleri eklendi.
+- Dosya Yöneticisi ve menüler mevcut RAMFS CRUD işlemlerini korur. Terminal'e gerçek, sabit kapasiteli RAMFS listeleme/gezinme/okuma/yazma/oluşturma/kopyalama/yeniden adlandırma/silme komutları eklendi.
+- CPU tabanlı framebuffer, Boot Services sonrası statik font/imleç önbelleği ve dirty-region etkileşim yolu korunur.
+- Ağ/ses/pil sürücüsü olmadığı için sahte sistem tepsisi göstergeleri kaldırıldı; Settings salt okunur olduğunu ve storage RAM-only olduğunu açıkça gösterir.
+- QEMU PS/2 regresyonu menü/arama, filesystem, Terminal komutları, pencere düğmeleri ve dirty-region etkileşimlerini 1280×720 ile 1024×768 çözünürlüklerde sınar.
+- Türkçe Windows 11 derleme, QEMU kullanımı, masaüstü kontrol listesi ve donanım/depolama sınırları `docs/INSTALL-WINDOWS.md` içinde belgeli.
+- UEFI/CI/USB yönergelerindeki sürüm işaretleri MVP 0.3.4'e taşındı; pull request CI tetikleyicisi `mvp/**` hedef dallarını kapsar.
+- `Cargo.lock`, var olan `fontdue` manifest bağımlılığının eksik çözüm kayıtları eklenerek `--locked` doğrulamasıyla uyumlu hale getirildi.
+
+**Sınırlar:** Bu değişiklik framebuffer masaüstü kabuğunu yeniler; login/lock screen, gerçek ayar denetimleri, USB HID, kalıcı dosya sistemi, donanım telemetrisi, compositor ve fiziksel cihaz testi eklemez. Dosya Yöneticisi sınırlı ve geçici RAMFS kullanmaya devam eder.
+
 ## [0.3.0] — masaüstü ve uygulama dalı (henüz yayın değil)
 
 - Inter Variable TTF, `fontdue` ile Boot Services öncesinde rasterize edilip ASCII/Türkçe glyph atlasına alınır; framebuffer çiziminde coverage alpha blending kullanılır.

@@ -23,6 +23,14 @@ function Get-Sha256 {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
+function Get-UsbTargetPath {
+    param([Parameter(Mandatory = $true)][string]$Name)
+    if ($Name -eq "YVANO-A.EFI") {
+        return Join-Path $DriveRoot "EFI\YVANO\A\YVANO.EFI"
+    }
+    return Join-Path $EfiBootDirectory $Name
+}
+
 try {
     $partition = Get-Partition -DriveLetter $DriveLetter -ErrorAction Stop
     $disk = Get-Disk -Number $partition.DiskNumber -ErrorAction Stop
@@ -50,7 +58,7 @@ try {
         $fromVersion -notmatch '^\d+\.\d+\.\d+$' -or
         $toVersion -notmatch '^\d+\.\d+\.\d+$' -or
         $manifest.secure_boot -isnot [bool] -or
-        @($manifest.files).Count -ne 3) {
+        @($manifest.files).Count -notin @(3, 4)) {
         throw "Yedek manifesti ürün, sürüm veya şema doğrulamasından geçemedi."
     }
 
@@ -64,7 +72,11 @@ try {
         throw "Yedek hedef sürümü $toVersion; USB şu anda $activeVersion."
     }
     $bootloaderName = if ($secureBoot) { "grubx64.efi" } else { "BOOTX64.EFI" }
-    $expectedNames = @($bootloaderName, "YVANO.EFI", "YVANO.VERSION")
+    $expectedNames = @($bootloaderName, "YVANO.EFI")
+    if (@($manifest.files | Where-Object { $_.name -eq "YVANO-A.EFI" }).Count -eq 1) {
+        $expectedNames += "YVANO-A.EFI"
+    }
+    $expectedNames += "YVANO.VERSION"
     $fileMap = @{}
     foreach ($entry in $manifest.files) {
         $name = [string]$entry.name
@@ -97,7 +109,7 @@ try {
         $mokPath = Join-Path $EfiBootDirectory "YVANO-MOK.cer"
         if (-not (Test-Path -LiteralPath $mokPath -PathType Leaf)) { throw "Secure Boot USB'sinde YVANO-MOK.cer bulunamadı." }
         $mok = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($mokPath)
-        foreach ($name in @("grubx64.efi", "YVANO.EFI")) {
+        foreach ($name in @("grubx64.efi", "YVANO.EFI") + @($expectedNames | Where-Object { $_ -eq "YVANO-A.EFI" })) {
             if (-not $fileMap[$name].existed) { throw "Secure Boot EFI yedeği eksik: $name" }
             $signature = Get-AuthenticodeSignature -FilePath (Join-Path $backupFullPath $name)
             if ($null -eq $signature.SignerCertificate -or
@@ -111,7 +123,7 @@ try {
     $requiredRestoreBytes = [int64](8MB)
     foreach ($name in $expectedNames) {
         if ($fileMap[$name].existed) { $requiredRestoreBytes += [int64]$fileMap[$name].size_bytes }
-        $currentPath = Join-Path $EfiBootDirectory $name
+        $currentPath = Get-UsbTargetPath -Name $name
         if (Test-Path -LiteralPath $currentPath -PathType Leaf) {
             $requiredRestoreBytes += [int64](Get-Item -LiteralPath $currentPath).Length
         }
@@ -142,7 +154,7 @@ try {
     $safetyEntries = @()
     try {
         foreach ($name in $expectedNames) {
-            $destination = Join-Path $EfiBootDirectory $name
+            $destination = Get-UsbTargetPath -Name $name
             if (Test-Path -LiteralPath $destination -PathType Leaf) {
                 $safetyFile = Join-Path $safetyDirectory $name
                 Copy-Item -LiteralPath $destination -Destination $safetyFile -Force
@@ -188,7 +200,10 @@ try {
         )
 
         # Restore the version marker last so it describes the final file set.
-        foreach ($name in @($bootloaderName, "YVANO.EFI", "YVANO.VERSION")) {
+        $restoreOrder = @($bootloaderName, "YVANO.EFI")
+        if ($expectedNames -contains "YVANO-A.EFI") { $restoreOrder += "YVANO-A.EFI" }
+        $restoreOrder += "YVANO.VERSION"
+        foreach ($name in $restoreOrder) {
             $destination = Join-Path $EfiBootDirectory $name
             if ($fileMap[$name].existed) {
                 Move-Item -LiteralPath (Join-Path $stageDirectory $name) -Destination $destination -Force
@@ -204,7 +219,7 @@ try {
 
         if ($secureBoot) {
             foreach ($name in @("grubx64.efi", "YVANO.EFI")) {
-                $signature = Get-AuthenticodeSignature -FilePath (Join-Path $EfiBootDirectory $name)
+                $signature = Get-AuthenticodeSignature -FilePath (Get-UsbTargetPath -Name $name)
                 if ($null -eq $signature.SignerCertificate -or
                     $signature.SignerCertificate.Thumbprint -ne $mok.Thumbprint -or
                     [string]$signature.Status -in @("NotSigned", "HashMismatch")) {

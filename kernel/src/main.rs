@@ -4,6 +4,7 @@
 //! YVANO kernel entry point. The first interactive shell currently uses the
 //! firmware-provided framebuffer and a polled legacy PS/2 compatibility path.
 
+mod ata;
 mod boot_control;
 mod desktop;
 mod e1000;
@@ -74,6 +75,32 @@ fn main() -> Status {
     } else {
         b"\r\nPCI inventory complete.\r\n"
     });
+
+    // Probe the legacy-compatible primary IDE master. This is read-only:
+    // startup never writes to an attached system disk.
+    let mut ata_sector_zero = [0u8; 512];
+    let ata_storage_ready = match unsafe { ata::AtaPio::probe(ata::AtaDrive::Master) } {
+        Ok(mut device) => match yvano_platform_core::storage::read_exact(
+            &mut device,
+            0,
+            1,
+            &mut ata_sector_zero,
+        ) {
+            Ok(()) => {
+                serial_write(b"ATA primary master sector read: PASS\r\n");
+                true
+            }
+            Err(_) => {
+                serial_write(b"ATA primary master read: FAILED\r\n");
+                false
+            }
+        },
+        Err(_) => {
+            serial_write(b"ATA primary master: NOT AVAILABLE\r\n");
+            false
+        }
+    };
+    let _ = ata_storage_ready;
 
     let mut network_device = None;
     for device in pci_inventory.devices[..pci_inventory.len]

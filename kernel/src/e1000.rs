@@ -1,11 +1,11 @@
 //! Polling driver for the QEMU/Intel 82540EM (e1000) Ethernet controller.
 //!
-//! The first implementation uses the legacy I/O BAR and fixed, statically
-//! allocated DMA rings. It deliberately disables interrupts and limits frames
-//! to 2048 bytes; it is intended for early bring-up, not high-throughput use.
+//! The first implementation uses BAR0 MMIO and fixed, statically allocated DMA
+//! rings. It deliberately disables interrupts and limits frames to 2048 bytes;
+//! it is intended for early bring-up, not high-throughput use.
 
 use crate::pci::{self, PciDevice};
-use core::{arch::asm, cell::UnsafeCell};
+use core::cell::UnsafeCell;
 
 const RX_COUNT: usize = 64;
 const TX_COUNT: usize = 16;
@@ -107,7 +107,7 @@ static TX_BUFFERS: Dma<[[u8; BUFFER_SIZE]; TX_COUNT]> =
 
 /// A configured, interrupt-free e1000 network interface.
 pub struct E1000 {
-    io_base: u16,
+    mmio_base: usize,
     receive_index: usize,
     transmit_index: usize,
     mac_address: [u8; 6],
@@ -128,28 +128,42 @@ impl E1000 {
             return Err("unsupported PCI network device");
         }
 
-        // The emulated 82540EM exposes its legacy I/O register aperture in BAR1.
-        let bar1 =
-            unsafe { pci::read_config_dword(device.bus, device.device, device.function, 0x14) };
-        if bar1 & 1 == 0 {
-            return Err("e1000 I/O BAR is not available");
+        // The 82540EM register bank is the memory BAR0. QEMU's legacy I/O
+        // aperture is intentionally inert, so all device registers use MMIO.
+        let bar0 =
+            unsafe { pci::read_config_dword(device.bus, device.device, device.function, 0x10) };
+        if bar0 & 1 != 0 {
+            return Err("e1000 BAR0 is not a memory BAR");
         }
-        let io_base = (bar1 & 0xffff_fffc) as u16;
-        if io_base == 0 || io_base > u16::MAX - 4 {
-            return Err("e1000 I/O BAR is outside the supported port range");
+        let bar_type = (bar0 >> 1) & 0x03;
+        let mut mmio_address = (bar0 & 0xffff_fff0) as u64;
+        match bar_type {
+            0 => {}
+            2 => {
+                let upper = unsafe {
+                    pci::read_config_dword(device.bus, device.device, device.function, 0x14)
+                };
+                mmio_address |= (upper as u64) << 32;
+            }
+            _ => return Err("unsupported e1000 BAR0 memory type"),
+        }
+        let mmio_base =
+            usize::try_from(mmio_address).map_err(|_| "e1000 MMIO address is not addressable")?;
+        if mmio_base == 0 || mmio_base & 3 != 0 {
+            return Err("e1000 MMIO BAR0 is invalid or unaligned");
         }
 
-        // Enable I/O-space decoding and PCI bus mastering for DMA.
+        // Enable PCI memory-space decoding and bus mastering for descriptor DMA.
         let command_status =
             unsafe { pci::read_config_dword(device.bus, device.device, device.function, 0x04) };
-        let command = (command_status as u16) | 0x0005;
+        let command = (command_status as u16) | 0x0006;
         let updated = command as u32;
         unsafe {
             pci::write_config_dword(device.bus, device.device, device.function, 0x04, updated)
         };
 
         let mut nic = Self {
-            io_base,
+            mmio_base,
             receive_index: 0,
             transmit_index: 0,
             mac_address: [0; 6],
@@ -321,42 +335,18 @@ impl E1000 {
     }
 
     fn read_register(&self, offset: u16) -> u32 {
-        let value: u32;
-        // SAFETY: The initialized PCI function owns the I/O BAR and the caller
-        // executes at ring 0. The device uses the legacy I/O address/data pair.
-        unsafe {
-            asm!(
-                "out dx, ax",
-                in("dx") self.io_base,
-                in("ax") offset,
-                options(nostack, preserves_flags)
-            );
-            asm!(
-                "in eax, dx",
-                in("dx") self.io_base + 4,
-                out("eax") value,
-                options(nostack, preserves_flags)
-            );
-        }
-        value
+        let address = self.mmio_base + offset as usize;
+        // SAFETY: BAR0 is the device's 128 KiB MMIO register aperture. The
+        // kernel continues with the UEFI-provided x86-64 address mappings,
+        // and all register offsets used here are 32-bit aligned.
+        unsafe { core::ptr::read_volatile(address as *const u32) }
     }
 
     fn write_register(&self, offset: u16, value: u32) {
-        // SAFETY: The initialized PCI function owns the I/O BAR and the caller
-        // executes at ring 0. The device uses the legacy I/O address/data pair.
-        unsafe {
-            asm!(
-                "out dx, ax",
-                in("dx") self.io_base,
-                in("ax") offset,
-                options(nostack, preserves_flags)
-            );
-            asm!(
-                "out dx, eax",
-                in("dx") self.io_base + 4,
-                in("eax") value,
-                options(nostack, preserves_flags)
-            );
-        }
+        let address = self.mmio_base + offset as usize;
+        // SAFETY: BAR0 is the device's 128 KiB MMIO register aperture. The
+        // kernel continues with the UEFI-provided x86-64 address mappings,
+        // and all register offsets used here are 32-bit aligned.
+        unsafe { core::ptr::write_volatile(address as *mut u32, value) };
     }
 }

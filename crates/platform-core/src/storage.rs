@@ -5,7 +5,7 @@ pub const DEFAULT_SECTOR_SIZE: usize = 512;
 /// Maximum number of GPT entries retained by the bounded kernel table.
 pub const MAX_PARTITIONS: usize = 128;
 const GPT_HEADER_MIN_SIZE: usize = 92;
-const GPT_ENTRY_MIN_SIZE: usize = 128;
+const GPT_ENTRY_MIN_SIZE: u32 = 128;
 
 /// Errors returned by storage parsers and block-device implementations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

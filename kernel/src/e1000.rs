@@ -12,6 +12,7 @@ const TX_COUNT: usize = 16;
 const BUFFER_SIZE: usize = 2048;
 
 const REG_CTRL: u16 = 0x0000;
+const REG_EERD: u16 = 0x0014;
 const REG_IMC: u16 = 0x00d8;
 const REG_RCTL: u16 = 0x0100;
 const REG_TCTL: u16 = 0x0400;
@@ -30,6 +31,8 @@ const REG_RAL: u16 = 0x5400;
 const REG_RAH: u16 = 0x5404;
 
 const CTRL_RST: u32 = 1 << 26;
+const EERD_START: u32 = 1;
+const EERD_DONE: u32 = 1 << 1;
 const RCTL_EN: u32 = 1 << 1;
 const RCTL_BAM: u32 = 1 << 15;
 const RCTL_SECRC: u32 = 1 << 26;
@@ -212,12 +215,24 @@ impl E1000 {
             high as u8,
             (high >> 8) as u8,
         ];
-        if nic
-            .mac_address
-            .iter()
-            .all(|byte| *byte == 0 || *byte == 0xff)
-        {
-            return Err("e1000 reported an invalid MAC address");
+
+        // Some firmware leaves the receive-address registers unloaded after
+        // reset. Read the permanent MAC address from the EEPROM as a fallback.
+        if nic.mac_address.iter().all(|byte| *byte == 0 || *byte == 0xff) {
+            let word0 = nic.read_eeprom_word(0)?;
+            let word1 = nic.read_eeprom_word(1)?;
+            let word2 = nic.read_eeprom_word(2)?;
+            nic.mac_address = [
+                word0 as u8,
+                (word0 >> 8) as u8,
+                word1 as u8,
+                (word1 >> 8) as u8,
+                word2 as u8,
+                (word2 >> 8) as u8,
+            ];
+        }
+        if nic.mac_address.iter().all(|byte| *byte == 0 || *byte == 0xff) {
+            return Err("e1000 EEPROM reported an invalid MAC address");
         }
 
         Ok(nic)
@@ -283,6 +298,18 @@ impl E1000 {
         self.receive_index = (index + 1) % RX_COUNT;
         let tail = (self.receive_index + RX_COUNT - 1) % RX_COUNT;
         self.write_register(REG_RDT, tail as u32);
+    }
+
+    fn read_eeprom_word(&self, address: u8) -> Result<u16, &'static str> {
+        self.write_register(REG_EERD, ((address as u32) << 8) | EERD_START);
+        for _ in 0..1_000_000 {
+            let value = self.read_register(REG_EERD);
+            if value & EERD_DONE != 0 {
+                return Ok((value >> 16) as u16);
+            }
+            core::hint::spin_loop();
+        }
+        Err("e1000 EEPROM read timed out")
     }
 
     fn read_register(&self, offset: u16) -> u32 {

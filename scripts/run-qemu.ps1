@@ -30,8 +30,7 @@ $QemuArgs = @(
     "-device", "qemu-xhci,id=xhci",
     "-drive", "if=none,id=usbstick,format=raw,file=fat:rw:build/esp",
     "-device", "usb-storage,bus=xhci.0,drive=usbstick,bootindex=1",
-    "-serial", "stdio",
-    "-no-reboot"
+    "-serial", "stdio"
 )
 & $Qemu @QemuArgs
 if ($LASTEXITCODE -ne 0) { throw "QEMU exited with code $LASTEXITCODE" }

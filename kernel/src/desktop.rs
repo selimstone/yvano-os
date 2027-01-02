@@ -2684,9 +2684,9 @@ fn draw_ridge(
         ((color >> 8) & 0xff) as u8,
         (color & 0xff) as u8,
     );
-    let edge_color = ((u32::from(red.saturating_add(24).min(255))) << 16)
-        | ((u32::from(green.saturating_add(31).min(255))) << 8)
-        | u32::from(blue.saturating_add(38).min(255));
+    let edge_color = (u32::from(red.saturating_add(24)) << 16)
+        | (u32::from(green.saturating_add(31)) << 8)
+        | u32::from(blue.saturating_add(38));
     for segment in 0..5 {
         let start_x = width.saturating_mul(segment) / 5;
         let end_x = width.saturating_mul(segment + 1) / 5;

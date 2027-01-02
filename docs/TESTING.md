@@ -2,6 +2,14 @@
 
 > **Kapsam:** Bu belge `mvp/0.3.6` dalındaki MVP 0.3.6 uygulamasını ve QEMU/CI doğrulama sınırlarını anlatır.
 
+## Hardware Core ve PCI Discovery doğrulaması
+
+Platform-core host testleri; ham PCI kimliklerinin korunmasını, bilinmeyen base-class kodlarının Other(code) olarak saklanmasını, sabit kapasite sınırını ve yalnızca tam PCI kimliği + sınıf eşleşmesine sahip e1000 aygıtının sürücü adayı olmasını doğrular. Eşleştirme donanıta erişmez ve sürücüyü başlatmaz.
+
+QEMU 1024 MB açılış testi, Hardware Core PCI taramasının tamamlandığını, test makinesindeki 8086:100e e1000 işlevinin tam eşleşmeyle aday olarak seçildiğini ve e1000 sürücüsünün başlatıldığını seri günlük işaretleriyle doğrular. Eşleşmeyen aygıtlar envanterde tutulur; bunlar için sürücü başlatma denenmez.
+
+PCI Configuration Mechanism #1 şu an x86 PC uyumlu I/O port erişimi üzerinden erken açılışta, tek iş parçacıklı keşif olarak kullanılır. Bu aşama PCI Express ECAM/MCFG, ACPI tabloları, USB aygıt alt ağacı veya fiziksel laptop donanımı uyumluluğu sağlamaz. Sürücü adayı, sürücünün çalıştığı anlamına gelmez.
+
 ## MVP 0.3.6 kalite kontrolleri
 
 Bu dalın host tarafında platform-core birim testleri bulunur. Kernel UEFI hedefinde çalıştığından masaüstü etkileşimi ayrıca QEMU QMP ile doğrulanır.

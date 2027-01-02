@@ -12,6 +12,7 @@ mod dock;
 mod e1000;
 mod font;
 mod graphics;
+mod hardware;
 mod input;
 mod interrupts;
 mod memory;
@@ -78,20 +79,58 @@ fn main() -> Status {
         b"Platform core self-check: FAIL\r\n"
     });
 
-    let pci_inventory = pci::PciInventory::scan();
+    serial_write(b"Hardware Core PCI discovery: starting...\r\n");
+    let hardware_inventory = hardware::discover();
+    serial_write(b"Hardware Core PCI discovery: PASS\r\n");
     serial_write(b"PCI functions discovered: ");
-    serial_write_u64(pci_inventory.len as u64);
+    serial_write_u64(hardware_inventory.len() as u64);
     serial_write(b"\r\nPCI network controllers: ");
-    serial_write_u64(pci_inventory.network_controller_count() as u64);
+    serial_write_u64(hardware_inventory.network_controller_count() as u64);
     serial_write(b"\r\nPCI mass-storage controllers: ");
-    serial_write_u64(pci_inventory.mass_storage_controller_count() as u64);
+    serial_write_u64(hardware_inventory.mass_storage_controller_count() as u64);
     serial_write(b"\r\nPCI USB host controllers: ");
-    serial_write_u64(pci_inventory.usb_host_controller_count() as u64);
-    serial_write(if pci_inventory.truncated {
+    serial_write_u64(hardware_inventory.usb_host_controller_count() as u64);
+    serial_write(b"\r\nPCI unknown class codes retained: ");
+    serial_write_u64(hardware_inventory.unknown_class_count() as u64);
+    serial_write(if hardware_inventory.is_truncated() {
         b"\r\nPCI inventory truncated at fixed capacity.\r\n"
     } else {
         b"\r\nPCI inventory complete.\r\n"
     });
+
+    // Emit every retained PCI identity. Unmatched devices remain visible and
+    // are never passed to a device-specific initializer.
+    for index in 0..hardware_inventory.len() {
+        let Some(device) = hardware_inventory.device(index) else {
+            continue;
+        };
+        serial_write(b"PCI ");
+        serial_write_u64(device.pci.bus as u64);
+        serial_write(b":");
+        serial_write_u64(device.pci.device as u64);
+        serial_write(b".");
+        serial_write_u64(device.pci.function as u64);
+        serial_write(b" VID:DID=");
+        serial_write_hex_u16(device.pci.vendor_id);
+        serial_write(b":");
+        serial_write_hex_u16(device.pci.device_id);
+        serial_write(b" class=");
+        serial_write_hex_u8(device.pci.class_code);
+        serial_write(b"/");
+        serial_write_hex_u8(device.pci.subclass);
+        serial_write(b"/");
+        serial_write_hex_u8(device.pci.programming_interface);
+        serial_write(b" category=");
+        serial_write(device.category.name().as_bytes());
+        match device.driver_candidate {
+            Some(driver) => {
+                serial_write(b" driver-candidate=");
+                serial_write(driver.name().as_bytes());
+            }
+            None => serial_write(b" driver-candidate=none; device retained"),
+        }
+        serial_write(b"\r\n");
+    }
 
     // Probe the legacy-compatible primary IDE master. Disk writes are only
     // enabled after finding a FAT32 volume explicitly labelled "YVANO DATA".
@@ -204,29 +243,30 @@ fn main() -> Status {
     };
 
     let mut network_device = None;
-    for device in pci_inventory.devices[..pci_inventory.len]
-        .iter()
-        .flatten()
-        .copied()
-    {
-        if device.vendor_id == 0x8086 && device.device_id == 0x100e {
-            // SAFETY: PCI discovery found the QEMU/Intel 82540EM function and
-            // no other kernel driver currently owns this device.
-            match unsafe { e1000::E1000::initialize(device) } {
-                Ok(interface) => {
-                    serial_write(b"e1000 Ethernet controller: READY\r\n");
-                    network_device = Some(interface);
-                }
-                Err(message) => {
-                    serial_write(b"e1000 Ethernet initialization failed: ");
-                    serial_write(message.as_bytes());
-                    serial_write(b"\r\n");
-                }
-            }
-            break;
+    for index in 0..hardware_inventory.len() {
+        let Some(device) = hardware_inventory.device(index) else {
+            continue;
+        };
+        if device.driver_candidate != Some(yvano_platform_core::hardware::DriverId::Intel82540Em) {
+            continue;
         }
+
+        // SAFETY: the explicit PCI allowlist matched this exact 82540EM
+        // function, and no other kernel driver currently owns this device.
+        match unsafe { e1000::E1000::initialize(device.pci) } {
+            Ok(interface) => {
+                serial_write(b"e1000 Ethernet controller: READY\r\n");
+                network_device = Some(interface);
+            }
+            Err(message) => {
+                serial_write(b"e1000 Ethernet initialization failed: ");
+                serial_write(message.as_bytes());
+                serial_write(b"\r\n");
+            }
+        }
+        break;
     }
-    if network_device.is_none() && pci_inventory.network_controller_count() == 0 {
+    if network_device.is_none() && hardware_inventory.network_controller_count() == 0 {
         serial_write(b"No PCI network controller detected.\r\n");
     }
 
@@ -912,6 +952,23 @@ fn serial_write_ipv4(address: [u8; 4]) {
         }
         serial_write_u64(*octet as u64);
     }
+}
+
+fn serial_write_hex_u8(value: u8) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let bytes = [HEX[(value >> 4) as usize], HEX[(value & 0x0f) as usize]];
+    serial_write(&bytes);
+}
+
+fn serial_write_hex_u16(value: u16) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let bytes = [
+        HEX[((value >> 12) & 0x0f) as usize],
+        HEX[((value >> 8) & 0x0f) as usize],
+        HEX[((value >> 4) & 0x0f) as usize],
+        HEX[(value & 0x0f) as usize],
+    ];
+    serial_write(&bytes);
 }
 
 fn serial_write_u64(mut value: u64) {

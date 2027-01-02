@@ -11,6 +11,7 @@ pub mod arp;
 pub mod dhcp;
 pub mod dns;
 pub mod fat32;
+pub mod hardware;
 pub mod manifest;
 pub mod network;
 pub mod persistence;

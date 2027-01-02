@@ -7,47 +7,10 @@ use core::arch::asm;
 
 const CONFIG_ADDRESS: u16 = 0x0cf8;
 const CONFIG_DATA: u16 = 0x0cfc;
-const MAX_DEVICES: usize = 128;
+const MAX_DEVICES: usize = yvano_platform_core::hardware::MAX_PCI_FUNCTIONS;
 
-/// A PCI function discovered on buses 0 through 255.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PciDevice {
-    /// PCI bus number.
-    pub bus: u8,
-    /// Device number on the bus.
-    pub device: u8,
-    /// Function number on the device.
-    pub function: u8,
-    /// PCI vendor identifier.
-    pub vendor_id: u16,
-    /// PCI device identifier.
-    pub device_id: u16,
-    /// Base class code.
-    pub class_code: u8,
-    /// Subclass code.
-    pub subclass: u8,
-    /// Programming interface.
-    pub programming_interface: u8,
-    /// Header type, with the multifunction bit removed.
-    pub header_type: u8,
-}
-
-impl PciDevice {
-    /// True for Ethernet or another network controller (base class 0x02).
-    pub const fn is_network_controller(self) -> bool {
-        self.class_code == 0x02
-    }
-
-    /// True for mass-storage controllers (base class 0x01).
-    pub const fn is_mass_storage_controller(self) -> bool {
-        self.class_code == 0x01
-    }
-
-    /// True for USB host controllers (class 0x0c, subclass 0x03).
-    pub const fn is_usb_host_controller(self) -> bool {
-        self.class_code == 0x0c && self.subclass == 0x03
-    }
-}
+/// Shared PCI function identity used by discovery, inventory and drivers.
+pub use yvano_platform_core::hardware::PciFunction as PciDevice;
 
 /// Bounded PCI inventory collected during kernel startup.
 #[derive(Debug, Clone, Copy)]

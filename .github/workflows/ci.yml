@@ -349,6 +349,9 @@ jobs:
           grep -F "Kernel successfully started." build/qemu-1024-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-1024-serial.log
           grep -F "A/B boot health confirmation: PASS" build/qemu-1024-serial.log
+          grep -F "Hardware Core PCI discovery: PASS" build/qemu-1024-serial.log
+          grep -F "driver-candidate=Intel 82540EM / e1000" build/qemu-1024-serial.log
+          grep -F "e1000 Ethernet controller: READY" build/qemu-1024-serial.log
 
           grep -F "Framebuffer resolution: 1280x720" build/qemu-1024-serial.log
 

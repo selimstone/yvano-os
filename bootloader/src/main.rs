@@ -1,9 +1,9 @@
 #![no_main]
 #![no_std]
 
-extern crate alloc;
-
 //! First-stage UEFI application for YVANO OS.
+
+extern crate alloc;
 
 use alloc::vec::Vec;
 use log::info;

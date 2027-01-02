@@ -5,8 +5,9 @@
 
 use crate::font;
 
-const BACKBUFFER_MAX_WIDTH: usize = 1920;
-const BACKBUFFER_MAX_HEIGHT: usize = 1200;
+const SUPERSAMPLE_SCALE: usize = 2;
+const BACKBUFFER_MAX_WIDTH: usize = 3840;
+const BACKBUFFER_MAX_HEIGHT: usize = 2400;
 const DIRTY_RECT_CAPACITY: usize = 32;
 
 static mut BACKBUFFER: [u32; BACKBUFFER_MAX_WIDTH * BACKBUFFER_MAX_HEIGHT] =
@@ -35,8 +36,12 @@ pub(super) struct Framebuffer {
     display_base: *mut u8,
     display_size: usize,
     display_stride: usize,
+    // Logical GOP dimensions and the potentially supersampled RAM surface.
     width: usize,
     height: usize,
+    render_width: usize,
+    render_height: usize,
+    render_scale: usize,
     order: PixelOrder,
     clip: Option<ClipRect>,
     shadow_enabled: bool,
@@ -75,6 +80,9 @@ impl Framebuffer {
             display_stride: stride,
             width,
             height,
+            render_width: width,
+            render_height: height,
+            render_scale: 1,
             order,
             clip: None,
             shadow_enabled: false,
@@ -91,13 +99,18 @@ impl Framebuffer {
     /// presentation target. Unsupported display modes safely keep direct GOP
     /// rendering rather than attempting an out-of-bounds allocation.
     pub(super) fn enable_backbuffer(&mut self) -> bool {
-        if self.width > BACKBUFFER_MAX_WIDTH || self.height > BACKBUFFER_MAX_HEIGHT {
+        let Some(render_width) = self.width.checked_mul(SUPERSAMPLE_SCALE) else {
+            return false;
+        };
+        let Some(render_height) = self.height.checked_mul(SUPERSAMPLE_SCALE) else {
+            return false;
+        };
+        if render_width > BACKBUFFER_MAX_WIDTH || render_height > BACKBUFFER_MAX_HEIGHT {
             return false;
         }
 
-        let Some(byte_len) = self
-            .width
-            .checked_mul(self.height)
+        let Some(byte_len) = render_width
+            .checked_mul(render_height)
             .and_then(|pixels| pixels.checked_mul(core::mem::size_of::<u32>()))
         else {
             return false;
@@ -112,7 +125,10 @@ impl Framebuffer {
 
         self.base = backbuffer;
         self.size = byte_len;
-        self.stride = self.width;
+        self.stride = render_width;
+        self.render_width = render_width;
+        self.render_height = render_height;
+        self.render_scale = SUPERSAMPLE_SCALE;
         self.shadow_enabled = true;
         self.full_dirty = true;
         self.dirty = [None; DIRTY_RECT_CAPACITY];
@@ -196,47 +212,68 @@ impl Framebuffer {
             return;
         }
 
+        let scale = self.render_scale;
         let Some(source_row_bytes) = self.stride.checked_mul(4) else {
             return;
         };
         let Some(display_row_bytes) = self.display_stride.checked_mul(4) else {
             return;
         };
+        let sample_count = (scale * scale) as u32;
+        if sample_count == 0 {
+            return;
+        }
 
+        // Downsample the high-resolution composition into the firmware GOP
+        // surface. Each logical pixel is the average of its supersample block.
         for y in top..bottom {
-            let Some(source_start) = y
-                .checked_mul(source_row_bytes)
-                .and_then(|offset| offset.checked_add(left.saturating_mul(4)))
-            else {
-                continue;
-            };
-            let Some(display_start) = y
-                .checked_mul(display_row_bytes)
-                .and_then(|offset| offset.checked_add(left.saturating_mul(4)))
-            else {
-                continue;
-            };
-            let Some(row_bytes) = (right - left).checked_mul(4) else {
-                continue;
-            };
-            if source_start.saturating_add(row_bytes) > self.size
-                || display_start.saturating_add(row_bytes) > self.display_size
-            {
-                continue;
-            }
+            for x in left..right {
+                let mut first_sum = 0u32;
+                let mut green_sum = 0u32;
+                let mut third_sum = 0u32;
 
-            for column in 0..(right - left) {
-                // SAFETY: Both row ranges were checked against their backing
-                // sizes. The source is normal RAM; the destination is GOP MMIO.
-                let pixel = unsafe {
-                    self.base
-                        .add(source_start + column * 4)
-                        .cast::<u32>()
-                        .read()
+                for sample_y in 0..scale {
+                    for sample_x in 0..scale {
+                        let source_pixel_x = x * scale + sample_x;
+                        let source_pixel_y = y * scale + sample_y;
+                        let Some(source_offset) = source_pixel_y
+                            .checked_mul(source_row_bytes)
+                            .and_then(|offset| offset.checked_add(source_pixel_x * 4))
+                        else {
+                            continue;
+                        };
+                        if source_offset.saturating_add(4) > self.size {
+                            continue;
+                        }
+
+                        // SAFETY: Supersample offsets stay within the
+                        // checked render dimensions and backbuffer byte length.
+                        let pixel = unsafe {
+                            self.base.add(source_offset).cast::<u32>().read()
+                        };
+                        first_sum += pixel & 0xff;
+                        green_sum += (pixel >> 8) & 0xff;
+                        third_sum += (pixel >> 16) & 0xff;
+                    }
+                }
+
+                let Some(display_offset) = y
+                    .checked_mul(display_row_bytes)
+                    .and_then(|offset| offset.checked_add(x * 4))
+                else {
+                    continue;
                 };
+                if display_offset.saturating_add(4) > self.display_size {
+                    continue;
+                }
+
+                let pixel = (first_sum / sample_count)
+                    | ((green_sum / sample_count) << 8)
+                    | ((third_sum / sample_count) << 16);
+                // SAFETY: Destination is inside the validated GOP framebuffer.
                 unsafe {
                     self.display_base
-                        .add(display_start + column * 4)
+                        .add(display_offset)
                         .cast::<u32>()
                         .write_volatile(pixel);
                 }
@@ -246,16 +283,20 @@ impl Framebuffer {
 
     /// Restrict subsequent drawing to a screen-space rectangle.
     pub(super) fn set_clip(&mut self, x: usize, y: usize, width: usize, height: usize) {
-        let left = x.min(self.width);
-        let top = y.min(self.height);
-        let clip = ClipRect {
-            left,
-            top,
+        let logical = ClipRect {
+            left: x.min(self.width),
+            top: y.min(self.height),
             right: x.saturating_add(width).min(self.width),
             bottom: y.saturating_add(height).min(self.height),
         };
-        self.clip = Some(clip);
-        self.record_dirty(clip);
+        let scale = self.render_scale;
+        self.clip = Some(ClipRect {
+            left: logical.left * scale,
+            top: logical.top * scale,
+            right: logical.right * scale,
+            bottom: logical.bottom * scale,
+        });
+        self.record_dirty(logical);
     }
 
     pub(super) fn clear_clip(&mut self) {
@@ -270,10 +311,28 @@ impl Framebuffer {
         height: usize,
         color: u32,
     ) {
-        let mut x_start = x.min(self.width);
-        let mut y_start = y.min(self.height);
-        let mut x_end = x.saturating_add(width).min(self.width);
-        let mut y_end = y.saturating_add(height).min(self.height);
+        let scale = self.render_scale;
+        self.fill_rect_render(
+            x.saturating_mul(scale),
+            y.saturating_mul(scale),
+            width.saturating_mul(scale),
+            height.saturating_mul(scale),
+            color,
+        );
+    }
+
+    fn fill_rect_render(
+        &mut self,
+        x: usize,
+        y: usize,
+        width: usize,
+        height: usize,
+        color: u32,
+    ) {
+        let mut x_start = x.min(self.render_width);
+        let mut y_start = y.min(self.render_height);
+        let mut x_end = x.saturating_add(width).min(self.render_width);
+        let mut y_end = y.saturating_add(height).min(self.render_height);
         if let Some(clip) = self.clip {
             x_start = x_start.max(clip.left);
             y_start = y_start.max(clip.top);
@@ -284,9 +343,6 @@ impl Framebuffer {
             return;
         }
 
-        // Pack the pixel once and perform one aligned 32-bit volatile write
-        // per pixel. This avoids four byte stores and repeated per-pixel
-        // bounds/offset calculations on large filled areas.
         let red = (color >> 16) & 0xff;
         let green = (color >> 8) & 0xff;
         let blue = color & 0xff;
@@ -316,12 +372,12 @@ impl Framebuffer {
                 continue;
             }
 
-            // SAFETY: from_raw validates u32 alignment; row offsets are
-            // multiples of four and the complete span is within framebuffer.
+            // SAFETY: The backbuffer is u32-aligned and the checked row span
+            // stays within its allocation.
             let row = unsafe { self.base.add(start_offset).cast::<u32>() };
             for column in 0..(x_end - x_start) {
                 unsafe {
-                    row.add(column).write_volatile(pixel);
+                    row.add(column).write(pixel);
                 }
             }
         }
@@ -339,21 +395,27 @@ impl Framebuffer {
         radius: usize,
         color: u32,
     ) {
+        let scale = self.render_scale;
+        let x = x.saturating_mul(scale);
+        let y = y.saturating_mul(scale);
+        let width = width.saturating_mul(scale);
+        let height = height.saturating_mul(scale);
+        let radius = radius.saturating_mul(scale);
         if width == 0 || height == 0 {
             return;
         }
 
         let radius = radius.min(width / 2).min(height / 2);
         if radius == 0 {
-            self.fill_rect(x, y, width, height, color);
+            self.fill_rect_render(x, y, width, height, color);
             return;
         }
 
         let inner_width = width.saturating_sub(radius.saturating_mul(2));
         let middle_height = height.saturating_sub(radius.saturating_mul(2));
-        self.fill_rect(x.saturating_add(radius), y, inner_width, height, color);
-        self.fill_rect(x, y.saturating_add(radius), radius, middle_height, color);
-        self.fill_rect(
+        self.fill_rect_render(x.saturating_add(radius), y, inner_width, height, color);
+        self.fill_rect_render(x, y.saturating_add(radius), radius, middle_height, color);
+        self.fill_rect_render(
             x.saturating_add(width.saturating_sub(radius)),
             y.saturating_add(radius),
             radius,
@@ -422,11 +484,15 @@ impl Framebuffer {
         }
 
         const SAMPLE_OFFSETS: [f32; 4] = [0.125, 0.375, 0.625, 0.875];
+        let scale = self.render_scale as f32;
+        let center_x = center_x * scale;
+        let center_y = center_y * scale;
+        let radius = radius * scale;
         let padding = radius + 1.0;
-        let min_x = floor_clamped(center_x - padding, self.width);
-        let min_y = floor_clamped(center_y - padding, self.height);
-        let max_x = ceil_clamped(center_x + padding, self.width);
-        let max_y = ceil_clamped(center_y + padding, self.height);
+        let min_x = floor_clamped(center_x - padding, self.render_width);
+        let min_y = floor_clamped(center_y - padding, self.render_height);
+        let max_x = ceil_clamped(center_x + padding, self.render_width);
+        let max_y = ceil_clamped(center_y + padding, self.render_height);
         let radius_squared = radius * radius;
 
         for py in min_y..max_y {
@@ -464,17 +530,24 @@ impl Framebuffer {
         thickness: f32,
         color: u32,
     ) {
-        if thickness <= 0.0 || self.width == 0 || self.height == 0 {
+        if thickness <= 0.0 || self.render_width == 0 || self.render_height == 0 {
             return;
         }
+
+        let scale = self.render_scale as f32;
+        let x1 = x1 * scale;
+        let y1 = y1 * scale;
+        let x2 = x2 * scale;
+        let y2 = y2 * scale;
+        let thickness = thickness * scale;
 
         const SAMPLE_OFFSETS: [f32; 4] = [0.125, 0.375, 0.625, 0.875];
         let half_width = thickness.max(1.0) * 0.5;
         let padding = half_width + 1.0;
-        let min_x = floor_clamped(x1.min(x2) - padding, self.width);
-        let min_y = floor_clamped(y1.min(y2) - padding, self.height);
-        let max_x = ceil_clamped(x1.max(x2) + padding, self.width);
-        let max_y = ceil_clamped(y1.max(y2) + padding, self.height);
+        let min_x = floor_clamped(x1.min(x2) - padding, self.render_width);
+        let min_y = floor_clamped(y1.min(y2) - padding, self.render_height);
+        let max_x = ceil_clamped(x1.max(x2) + padding, self.render_width);
+        let max_y = ceil_clamped(y1.max(y2) + padding, self.render_height);
         let delta_x = x2 - x1;
         let delta_y = y2 - y1;
         let length_squared = delta_x * delta_x + delta_y * delta_y;
@@ -573,19 +646,23 @@ impl Framebuffer {
 
     pub(super) fn draw_text(
         &mut self,
-        mut x: usize,
+        x: usize,
         y: usize,
         text: &str,
         color: u32,
         scale: usize,
     ) {
-        let size_index = usize::from(scale >= 2);
+        let base_size_index = usize::from(scale >= 2);
+        let size_index = base_size_index + if self.render_scale > 1 { 2 } else { 0 };
         let ascent = font::ascent(size_index) as isize;
+        let render_scale = self.render_scale;
+        let mut pen_x = x.saturating_mul(render_scale) as isize;
+        let origin_y = y.saturating_mul(render_scale) as isize + ascent;
 
         for character in text.chars() {
             if let Some(glyph) = font::glyph(character, size_index) {
-                let origin_x = x as isize + isize::from(glyph.offset_x);
-                let origin_y = y as isize + ascent + isize::from(glyph.offset_y);
+                let glyph_x = pen_x + isize::from(glyph.offset_x);
+                let glyph_y = origin_y + isize::from(glyph.offset_y);
 
                 for row in 0..usize::from(glyph.height) {
                     for column in 0..usize::from(glyph.width) {
@@ -594,8 +671,8 @@ impl Framebuffer {
                             continue;
                         }
 
-                        let pixel_x = origin_x + column as isize;
-                        let pixel_y = origin_y + row as isize;
+                        let pixel_x = glyph_x + column as isize;
+                        let pixel_y = glyph_y + row as isize;
                         if pixel_x >= 0 && pixel_y >= 0 {
                             self.draw_pixel_alpha(
                                 pixel_x as usize,
@@ -607,21 +684,19 @@ impl Framebuffer {
                     }
                 }
 
-                x = x.saturating_add(usize::from(glyph.advance));
+                pen_x = pen_x.saturating_add(isize::from(glyph.advance));
             } else {
-                // Never switch to the legacy block bitmap font. The Inter atlas
-                // is the sole text renderer; unsupported glyphs keep spacing.
-                x = x.saturating_add(7 * scale.max(1));
+                pen_x = pen_x.saturating_add((7 * scale * render_scale) as isize);
             }
 
-            if x >= self.width {
+            if pen_x >= self.render_width as isize {
                 break;
             }
         }
     }
 
     fn draw_pixel_alpha(&mut self, x: usize, y: usize, color: u32, alpha: u8) {
-        if alpha == 0 || x >= self.width || y >= self.height {
+        if alpha == 0 || x >= self.render_width || y >= self.render_height {
             return;
         }
         if let Some(clip) = self.clip
@@ -675,7 +750,7 @@ impl Framebuffer {
     }
 
     fn draw_pixel(&mut self, x: usize, y: usize, color: u32) {
-        if x >= self.width || y >= self.height {
+        if x >= self.render_width || y >= self.render_height {
             return;
         }
         if let Some(clip) = self.clip

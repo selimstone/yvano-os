@@ -322,25 +322,55 @@ jobs:
             build/qemu-input-serial.log \
             build/screenshots
 
+          # Repeat the full desktop interaction suite at a second GOP mode.
+          cp "$VARS_SOURCE" build/OVMF_INPUT_1024_VARS.fd
+          rm -f build/qemu-input-1024-qmp.sock build/qemu-input-1024-serial.log
+          qemu-system-x86_64 \
+            -machine q35 \
+            -accel tcg \
+            -smp 1 \
+            -m 512M \
+            -rtc base=localtime \
+            -vga none \
+            -device VGA,edid=on,xres=1024,yres=768 \
+            -drive if=pflash,format=raw,readonly=on,file="$CODE" \
+            -drive if=pflash,format=raw,file=build/OVMF_INPUT_1024_VARS.fd \
+            -device qemu-xhci,id=xhci \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
+            -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
+            -qmp unix:build/qemu-input-1024-qmp.sock,server=on,wait=off \
+            -display none \
+            -serial file:build/qemu-input-1024-serial.log \
+            -monitor none \
+            > /dev/null 2>&1 &
+          QEMU_PID=$!
+          mkdir -p build/screenshots-1024x768
+          python3 scripts/test-qemu-input.py \
+            build/qemu-input-1024-qmp.sock \
+            build/qemu-input-1024-serial.log \
+            build/screenshots-1024x768
+
       - name: Upload QEMU desktop screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-qemu-desktop-screenshots
-          path: build/screenshots/
+          name: yvano-os-0.3.1-qemu-desktop-screenshots
+          path: |
+            build/screenshots/
+            build/screenshots-1024x768/
           if-no-files-found: ignore
 
       - name: Upload Secure Boot media template
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-secure-boot-template
+          name: yvano-os-0.3.1-secure-boot-template
           path: build/secure-boot/
           if-no-files-found: error
 
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-uefi-media
+          name: yvano-os-0.3.1-uefi-media
           path: build/esp/
           if-no-files-found: error
 
@@ -411,6 +441,6 @@ jobs:
       - name: Upload Windows UEFI media
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-windows-uefi-media
+          name: yvano-os-0.3.1-windows-uefi-media
           path: build/esp/
           if-no-files-found: error

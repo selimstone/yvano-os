@@ -95,6 +95,12 @@ impl WindowSnapshot {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct RedrawReport {
+    pub(super) used_window_move_fast_path: bool,
+    pub(super) full_taskbar_redraw: bool,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 struct DamageRect {
     x: usize,
@@ -118,7 +124,7 @@ pub(super) struct DesktopSnapshot {
     context_hover: Option<usize>,
     pub(super) active_window: Option<usize>,
     pub(super) cursor_on_taskbar: bool,
-    taskbar_hover: Option<u8>,
+    pub(super) taskbar_hover: Option<u8>,
     menu_hover: Option<u8>,
     power_button_pressed: bool,
     window_control_hover: Option<(usize, u8)>,
@@ -323,20 +329,26 @@ impl Desktop {
         framebuffer: &mut Framebuffer,
         before: DesktopSnapshot,
         after: DesktopSnapshot,
-    ) -> bool {
+    ) -> RedrawReport {
         let no_visual_change = before == after
             || (!before.interaction_changed(after)
                 && before.cursor == after.cursor
                 && before.cursor_kind == after.cursor_kind);
         if no_visual_change {
-            return false;
+            return RedrawReport::default();
         }
 
         if self.redraw_window_move(framebuffer, before, after) {
-            return true;
+            return RedrawReport {
+                used_window_move_fast_path: true,
+                full_taskbar_redraw: false,
+            };
         }
         if self.redraw_window_raise(framebuffer, before, after) {
-            return false;
+            return RedrawReport {
+                used_window_move_fast_path: false,
+                full_taskbar_redraw: true,
+            };
         }
 
         let mut damage: [Option<DamageRect>; 24] = [None; 24];
@@ -377,8 +389,15 @@ impl Desktop {
                 },
             );
 
+            // Dock hover affects only the old/new control surfaces. Repainting
+            // the full bottom strip on every hover transition makes pointer
+            // motion look like a continuous desktop refresh on GOP scanout.
             if before.taskbar_hover != after.taskbar_hover {
-                taskbar_changed = true;
+                for (x, y) in [before.cursor, after.cursor] {
+                    if let Some(bounds) = self.taskbar_hover_bounds(x, y) {
+                        Self::push_damage(&mut damage, bounds);
+                    }
+                }
             }
 
             if before.window_control_hover != after.window_control_hover {
@@ -593,7 +612,10 @@ impl Desktop {
 
         framebuffer.clear_clip();
         self.draw_cursor(framebuffer);
-        false
+        RedrawReport {
+            used_window_move_fast_path: false,
+            full_taskbar_redraw: taskbar_changed,
+        }
     }
 
     fn redraw_taskbar(&self, framebuffer: &mut Framebuffer) {
@@ -2433,6 +2455,44 @@ impl Desktop {
                         || ((24..144).contains(&local_x) && (126..234).contains(&local_y))
                         || (local_x >= 158 && local_y >= 130)
                 })
+    }
+
+    fn taskbar_hover_bounds(&self, x: usize, y: usize) -> Option<DamageRect> {
+        let (dock_x, dock_y, _, dock_height, icon_size, _) = self.dock_metrics();
+        let icon_y = dock_y + (dock_height - icon_size) / 2;
+        let start_x = dock_x + 10;
+
+        if (start_x..start_x + icon_size).contains(&x) && (icon_y..icon_y + icon_size).contains(&y)
+        {
+            return Some(DamageRect {
+                x: start_x.saturating_sub(1),
+                y: icon_y.saturating_sub(1),
+                width: icon_size + 2,
+                height: icon_size + 2,
+            });
+        }
+
+        for slot in 0..4 {
+            let app_x = self.taskbar_app_x(slot);
+            if (app_x..app_x + icon_size).contains(&x) && (icon_y..icon_y + icon_size).contains(&y)
+            {
+                return Some(DamageRect {
+                    x: app_x.saturating_sub(3),
+                    y: icon_y.saturating_sub(3),
+                    width: icon_size + 6,
+                    height: icon_size + 6,
+                });
+            }
+        }
+
+        let (bell_x, bell_y, bell_width, bell_height) = self.notification_button_bounds();
+        ((bell_x..bell_x + bell_width).contains(&x) && (bell_y..bell_y + bell_height).contains(&y))
+            .then_some(DamageRect {
+                x: bell_x,
+                y: bell_y,
+                width: bell_width,
+                height: bell_height,
+            })
     }
 
     fn taskbar_hover_target(&self) -> Option<u8> {

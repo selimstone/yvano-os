@@ -215,6 +215,29 @@ def start_menu_geometry(width: int, height: int) -> tuple[int, int, int, int]:
     return menu_x, menu_y, card_width, card_height
 
 
+def assert_cursor_visible(
+    frame: tuple[int, int, bytes], x: int, y: int, label: str
+) -> None:
+    width, height, pixels = frame
+    left = max(0, x - 24)
+    top = max(0, y - 24)
+    right = min(width, x + 24)
+    bottom = min(height, y + 24)
+    bright = 0
+    for row in range(top, bottom):
+        start = (row * width + left) * 3
+        end = (row * width + right) * 3
+        for offset in range(start, end, 3):
+            red, green, blue = pixels[offset:offset + 3]
+            if red > 205 and green > 205 and blue > 205:
+                bright += 1
+    if bright < 12:
+        raise RuntimeError(
+            f"Software cursor missing during pointer motion: {label} ({bright} bright pixels)"
+        )
+    print(f"Software cursor visible during motion: PASS ({label})")
+
+
 def assert_same_visual_frame(
     first: tuple[int, int, bytes],
     second: tuple[int, int, bytes],
@@ -392,13 +415,49 @@ def main() -> int:
         cursor_x, cursor_y = target_x, target_y
         time.sleep(0.12)
 
+    def move_with_cursor_checks(target_x: int, target_y: int, label: str) -> None:
+        nonlocal cursor_x, cursor_y
+        target_x = max(0, min(width - 1, target_x))
+        target_y = max(0, min(height - 1, target_y))
+        step_index = 0
+        while cursor_x != target_x or cursor_y != target_y:
+            dx = max(-12, min(12, target_x - cursor_x))
+            dy = max(-12, min(12, target_y - cursor_y))
+            mouse_move_fast(qmp, dx, dy)
+            cursor_x += dx
+            cursor_y += dy
+            step_index += 1
+            time.sleep(0.05)
+            motion_frame = qmp.screendump(
+                screenshot_dir / f"cursor-motion-{label}-{step_index:02d}.png"
+            )
+            assert_cursor_visible(
+                motion_frame, cursor_x, cursor_y, f"{label}-{step_index}"
+            )
+
     try:
         # Capture the actual GOP desktop frame before interacting with it.
         baseline_frame = qmp.screendump(screenshot_dir / "01-desktop.png")
+        assert_cursor_visible(baseline_frame, cursor_x, cursor_y, "initial")
         assert_stable_frame(qmp, screenshot_dir, width, height, "stationary-desktop")
+
+        # Check the pointer at each intermediate position during ordinary motion.
+        motion_points = [
+            (width // 2 + 72, height // 2 - 64),
+            (width // 2 + 112, height // 2 - 12),
+            (width // 2 + 40, height // 2 + 28),
+            (width // 2, height // 2),
+        ]
+        for index, (target_x, target_y) in enumerate(motion_points):
+            move_with_cursor_checks(target_x, target_y, f"leg-{index + 1}")
 
         start_x, dock_click_y, _, _, app_centers = dock_geometry(width, height)
         move_to(start_x, dock_click_y)
+        wait_for_log(log_path, "Dock hover localized damage: PASS")
+        assert_cursor_visible(
+            qmp.screendump(screenshot_dir / "cursor-dock-hover.png"),
+            cursor_x, cursor_y, "dock-hover"
+        )
         assert_stable_frame(qmp, screenshot_dir, width, height, "dock-hover")
         for _ in range(3):
             move_to(width // 2, height // 2)

@@ -264,6 +264,7 @@ fn main() -> Status {
         let mut window_drag_in_progress = false;
         let mut cursor_redraw_reported = false;
         let mut rtc_invisible_tick_reported = false;
+        let mut dock_hover_redraw_reported = false;
         let mut taskbar_switches = 0u8;
         let mut network_buffer = [0u8; 2048];
         let mut transmit_buffer = [0u8; 600];
@@ -625,9 +626,17 @@ fn main() -> Status {
             }
             if before != after {
                 let interaction_changed = before.interaction_changed(after);
-                let used_window_move_fast_path = desktop.redraw_changes(fb, before, after);
+                let redraw_report = desktop.redraw_changes(fb, before, after);
+                if before.taskbar_hover != after.taskbar_hover
+                    && (before.taskbar_hover.is_some() || after.taskbar_hover.is_some())
+                    && !redraw_report.full_taskbar_redraw
+                    && !dock_hover_redraw_reported
+                {
+                    serial_write(b"Dock hover localized damage: PASS\r\n");
+                    dock_hover_redraw_reported = true;
+                }
                 if window_drag_moved
-                    && used_window_move_fast_path
+                    && redraw_report.used_window_move_fast_path
                     && !window_move_fast_path_reported
                 {
                     serial_write(b"Window drag exposed-region redraw: PASS\r\n");

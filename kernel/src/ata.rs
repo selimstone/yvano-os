@@ -24,6 +24,7 @@ const CMD_IDENTIFY: u8 = 0xec;
 const CMD_READ_SECTORS: u8 = 0x20;
 const CMD_WRITE_SECTORS: u8 = 0x30;
 const CMD_CACHE_FLUSH: u8 = 0xe7;
+const WORDS_PER_SECTOR: usize = 256;
 const MAX_LBA28: u64 = 0x0fff_ffff;
 const POLL_LIMIT: usize = 1_000_000;
 

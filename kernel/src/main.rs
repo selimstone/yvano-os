@@ -151,6 +151,7 @@ fn main() -> Status {
         let mut cursor_redraw_reported = false;
         let mut taskbar_switches = 0u8;
         let mut file_name_typing_reported = false;
+        let mut search_click_reported = false;
 
         loop {
             controller.poll(&mut events);
@@ -234,6 +235,15 @@ fn main() -> Status {
             }
             if !before.start_menu_open && after.start_menu_open {
                 serial_write(b"Desktop Start menu click: PASS\r\n");
+            }
+            if left_click_seen
+                && before.cursor_on_taskbar
+                && (130..450).contains(&before.cursor.0)
+                && before.start_menu_open == after.start_menu_open
+                && !search_click_reported
+            {
+                serial_write(b"Taskbar search click no-op: PASS\r\n");
+                search_click_reported = true;
             }
             if after.open_windows > before.open_windows {
                 serial_write(b"Desktop window open action: PASS\r\n");

@@ -615,6 +615,7 @@ impl Desktop {
         RedrawReport {
             used_window_move_fast_path: false,
             full_taskbar_redraw: taskbar_changed,
+            cursor_only_fast_path: false,
         }
     }
 

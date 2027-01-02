@@ -14,7 +14,11 @@ pub struct Version {
 impl Version {
     /// Construct a version.
     pub const fn new(major: u32, minor: u32, patch: u32) -> Self {
-        Self { major, minor, patch }
+        Self {
+            major,
+            minor,
+            patch,
+        }
     }
 
     /// Parse MAJOR.MINOR.PATCH. Prerelease/build suffixes are rejected until
@@ -27,7 +31,11 @@ impl Version {
         if parts.next().is_some() {
             return None;
         }
-        Some(Self { major, minor, patch })
+        Some(Self {
+            major,
+            minor,
+            patch,
+        })
     }
 }
 
@@ -121,7 +129,10 @@ pub enum UpdateStage {
 pub struct InvalidTransition;
 
 /// Check a state transition. Invalid transitions leave state unchanged.
-pub fn transition(current: UpdateStage, next: UpdateStage) -> Result<UpdateStage, InvalidTransition> {
+pub fn transition(
+    current: UpdateStage,
+    next: UpdateStage,
+) -> Result<UpdateStage, InvalidTransition> {
     let allowed = matches!(
         (current, next),
         (UpdateStage::Idle, UpdateStage::Checking)
@@ -143,7 +154,11 @@ pub fn transition(current: UpdateStage, next: UpdateStage) -> Result<UpdateStage
             | (UpdateStage::Confirmed, UpdateStage::Idle)
             | (UpdateStage::Failed, UpdateStage::Idle)
     );
-    if allowed { Ok(next) } else { Err(InvalidTransition) }
+    if allowed {
+        Ok(next)
+    } else {
+        Err(InvalidTransition)
+    }
 }
 
 #[cfg(test)]
@@ -172,11 +187,17 @@ mod tests {
         };
         assert_eq!(evaluate_release(baseline), ReleaseDecision::UpdateAvailable);
         assert_eq!(
-            evaluate_release(ReleaseCompatibility { candidate: Version::new(0, 2, 9), ..baseline }),
+            evaluate_release(ReleaseCompatibility {
+                candidate: Version::new(0, 2, 9),
+                ..baseline
+            }),
             ReleaseDecision::NoUpdate
         );
         assert_eq!(
-            evaluate_release(ReleaseCompatibility { candidate_architecture: 2, ..baseline }),
+            evaluate_release(ReleaseCompatibility {
+                candidate_architecture: 2,
+                ..baseline
+            }),
             ReleaseDecision::Incompatible
         );
     }

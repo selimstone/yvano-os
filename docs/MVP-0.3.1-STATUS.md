@@ -13,10 +13,9 @@
 
 ## Son doğrulama durumu
 
-- CI commit `3bb86ff664252cfe7f7bca3bf196a2693da3b33d` üzerinde: `cargo fmt`, Clippy, UEFI derleme, lockfile kontrolü, Secure Boot açık izole OVMF açılışı, normal OVMF açılışı ve 1024 MB OVMF açılışı başarılıdır.
-- Aynı commit için Windows PowerShell build, iki EFI imza kontrolü ve Secure Boot hazırlama betiği sözdizimi başarılıdır.
-- QEMU masaüstü etkileşim testi hızlı terminal yazımı adımına kadar ilerledi; güç menüsünün fare-bırakma adımında QMP bağlantısı kapandığı için test süreci hata verdi. UEFI kapatma basma olayında gerçekleşebildiğinden test yalnızca basma olayı gönderip QEMU kapanışını bekleyecek şekilde düzeltilmiştir; bu düzeltme için yeni CI sonucu beklenmektedir.
-- QEMU testleri gerçek donanımın GPU/tarama davranışını kanıtlamaz. Piksel başına frame-time/flicker ölçümü henüz yoktur.
+- CI run [#53226257406](https://github.com/selimstone/yvano-os/actions/runs/53226257406), commit `04739a3ba2c393f4870df6256d4fc953e99a9af8` üzerinde tamamen başarılıdır: `cargo fmt`, Clippy, UEFI derlemesi, lockfile kontrolü, Secure Boot açık izole OVMF açılışı, normal OVMF açılışı, 1024 MB OVMF açılışı, QEMU masaüstü etkileşimi ve Windows PowerShell build/Authenticode kontrolleri PASS.
+- QEMU masaüstü etkileşim testi başarıyla tamamlandı: pencere taşıma/yeniden çizim, görev çubuğu hover geçişleri, hızlı terminal yazımı, dosya yöneticisi/çoklu pencere akışı ve Başlat menüsünden UEFI kapatma PASS. Sanal kapatma testi yalnızca düğmeye basma olayını gönderir; guest kapandığında QMP bağlantısının kapanması beklenir.
+- QEMU testleri 1280×720 sanal GOP ekranında işlevsel etkileşimi doğrular; gerçek donanımın GPU/tarama davranışını kanıtlamaz. Piksel başına frame-time/flicker ölçümü henüz yoktur.
 
 ## Henüz tamamlanmayan kapsam
 
@@ -26,7 +25,7 @@
 - Saat kaynağı CMOS RTC'dir. Ağ zamanı/NTP, saat dilimi ve RTC düzeltme/ayarlama sistemi yoktur; fiziksel RTC'nin iki dakika geri kalması bu sürümde otomatik düzeltilmez.
 - RAMFS geçicidir; yeniden başlatmada dosyalar silinir. Kalıcı blok aygıtı/FAT sürücüsü henüz yoktur.
 - USB HID/I2C HID ve fiziksel dizüstü touchpad/klavye doğrulaması yapılmamıştır; mevcut giriş yolu PS/2 polling'dir.
-- QEMU güç kapatma testi son CI düzeltmesinden sonra doğrulanmalıdır. Yeniden başlatma komutunun ayrıca uçtan uca QEMU doğrulaması beklenmektedir.
+- Yeniden başlatma komutu koda eklenmiştir; ancak ayrı bir uçtan uca QEMU reboot döngüsü testi henüz yapılmamıştır. Menüden kapatma QEMU'da doğrulanmıştır.
 
 ## Güvenlik sınırı
 

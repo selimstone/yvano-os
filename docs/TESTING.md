@@ -1,5 +1,7 @@
 # YVANO OS MVP 0.3.1 — Test
 
+> **Dal kapsamı (MVP 0.3.1):** Bu dal 0.1.0–0.3.0 masaüstü temelinin üzerine dirty-region/backbuffer çizim iyileştirmelerini ve UEFI güç menüsü işlemlerini ekler. 0.3.2 ağ, ATA/FAT32 ve host-side updater altyapısı ile 0.3.4 yeni koyu masaüstü tasarımı bu dalda yoktur.
+
 ## QEMU / OVMF doğrulaması
 
 Windows PowerShell'de depo kökünden:
@@ -71,3 +73,7 @@ Bu sürümde doğrulama yalnızca izole QEMU/OVMF konuğunda yapılmalıdır. An
 - Grafikler GOP framebuffer'a CPU yazımıdır; GPU hızlandırması veya compositor yoktur.
 
 QEMU testleri fiziksel Acer donanım desteğini, USB HID uyumluluğunu veya kalıcı depolamayı kanıtlamaz. Yerel Windows QEMU testi ayrıca çalıştırılmalı; fiziksel donanım testi ayrıca yapılmalıdır.
+
+## Dal başındaki CI sonucu (2 Ocak 2027)
+
+`mvp/0.3.1` dal başı CI çalışması [#53237051028](https://github.com/selimstone/yvano-os/actions/runs/53237051028), Windows PowerShell build'ini tamamladı; ancak QEMU etkileşim testi kernel seri çıktısında bulunmayan `Taskbar removed launcher slot no-op: PASS` işaretçisini beklerken zaman aşımına uğradı. Bu nedenle bu dal için CI tamamen başarılı olarak raporlanmamalıdır. Test betiği ile kernel'in ürettiği marker sözleşmesi yeniden eşleştirilmelidir.

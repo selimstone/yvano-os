@@ -1,5 +1,7 @@
 # YVANO OS MVP 0.3.0 — geliştirme durumu
 
+> **Dal kapsamı (MVP 0.3.1):** Bu dal 0.1.0–0.3.0 masaüstü temelinin üzerine dirty-region/backbuffer çizim iyileştirmelerini ve UEFI güç menüsü işlemlerini ekler. 0.3.2 ağ, ATA/FAT32 ve host-side updater altyapısı ile 0.3.4 yeni koyu masaüstü tasarımı bu dalda yoktur.
+
 ## Bu dalda uygulananlar
 
 - Alt panel, referanstaki düzene göre üç bölüme ayrıldı: sol tarafta YVANO başlatıcısı ve arama alanı; merkezde Dosyalar, Ayarlar, Terminal ve uygulama ızgarası; sağda sistem tepsisi, saat/tarih ve bildirim düğmesi.

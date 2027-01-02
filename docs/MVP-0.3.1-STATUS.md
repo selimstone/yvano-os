@@ -1,5 +1,7 @@
 # YVANO OS MVP 0.3.1 — geliştirme durumu
 
+> **Dal kapsamı (MVP 0.3.1):** Bu dal 0.1.0–0.3.0 masaüstü temelinin üzerine dirty-region/backbuffer çizim iyileştirmelerini ve UEFI güç menüsü işlemlerini ekler. 0.3.2 ağ, ATA/FAT32 ve host-side updater altyapısı ile 0.3.4 yeni koyu masaüstü tasarımı bu dalda yoktur.
+
 ## Uygulanan değişiklikler
 
 - Görev çubuğu hover geçişlerinde yalnızca eski ve yeni etkileşim kontrolünün hasar alanları yeniden çizilir; boş panel alanlarında bütün alt çubuk yenilenmez.
@@ -21,7 +23,7 @@
 - QEMU logları `QEMU UEFI Runtime Reboot from Start menu: PASS` ve `QEMU UEFI Runtime Shutdown from Start menu: PASS` işaretlerini verdi. Reboot testi QMP RESET olayını ve masaüstünün yeniden başlatma sonrası ikinci kez hazırlanmasını bekler.
 - Ekran görüntüleri CI artifact olarak saklandı: [QEMU desktop screenshots](https://github.com/selimstone/yvano-os/actions/runs/53227956230/artifacts).
 - QEMU testleri 1280×720 sanal GOP ekranında işlevsel etkileşimi doğrular; gerçek donanımın GPU/tarama davranışını kanıtlamaz. Piksel başına frame-time/flicker ölçümü henüz yoktur.
-- Dosya adı dirty-region düzenlemesi ve terminal yeniden başlatma senaryosu eklendikten sonra yeni CI çalışması beklenmektedir; bu yeni commit için sonuç alınmadan PASS iddia edilmez.
+- 2 Ocak 2027 tarihli dal başı CI çalışması [#53237051028](https://github.com/selimstone/yvano-os/actions/runs/53237051028) **başarısızdır**: Windows PowerShell build işi geçti; Rust/QEMU işi masaüstü etkileşim testinde `Taskbar removed launcher slot no-op: PASS` seri işaretçisini beklerken zaman aşımına uğradı. Kernel logu bu işaretçiyi üretmediği için bu sonuç test-harness ile kernel log sözleşmesinin uyumsuz olduğunu gösterir; dalın CI durumu yine de yeşil değildir.
 ## Henüz tamamlanmayan kapsam
 
 - Sahne çizimi CPU ile RAM backbuffer üzerinde yapılır ve dirty-region alanları GOP'a sunulur. Donanımsal compositor, page flipping, vsync ve GPU hızlandırması yoktur; fiziksel ekran flicker/tearing sorununun tüm cihazlarda çözüldüğü iddia edilmez. 1920×1200 üzerindeki modlarda doğrudan GOP çizimine geri düşülür.

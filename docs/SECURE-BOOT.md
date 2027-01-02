@@ -1,5 +1,7 @@
 # Secure Boot — MVP 0.3.1 doğrulama notu
 
+> **Dal kapsamı (MVP 0.3.1):** Bu dal 0.1.0–0.3.0 masaüstü temelinin üzerine dirty-region/backbuffer çizim iyileştirmelerini ve UEFI güç menüsü işlemlerini ekler. 0.3.2 ağ, ATA/FAT32 ve host-side updater altyapısı ile 0.3.4 yeni koyu masaüstü tasarımı bu dalda yoktur.
+
 ## Kesin kullanım sınırı
 
 **Bu belge fiziksel bilgisayarda Secure Boot kurulumu veya MOK kaydı yapmak için değildir. MVP 0.3.1 testleri yalnızca GitHub Actions içindeki izole QEMU/OVMF konuğunda yapılır.** Kullanıcı bilgisayarının firmware değişkenleri, Secure Boot anahtarları, TPM, BitLocker veya Windows önyükleme bölümleri değiştirilmez.

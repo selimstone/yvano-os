@@ -1,5 +1,7 @@
 # YVANO OS Mimarisi
 
+> **Dal kapsamı (MVP 0.3.1):** Bu dal 0.1.0–0.3.0 masaüstü temelinin üzerine dirty-region/backbuffer çizim iyileştirmelerini ve UEFI güç menüsü işlemlerini ekler. 0.3.2 ağ, ATA/FAT32 ve host-side updater altyapısı ile 0.3.4 yeni koyu masaüstü tasarımı bu dalda yoktur.
+
 ## Açılış zinciri
 
 1. UEFI firmware, `EFI/BOOT/BOOTX64.EFI` dosyasını başlatır.

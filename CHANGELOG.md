@@ -1,5 +1,7 @@
 # Changelog
 
+> **Dal kapsamı (MVP 0.3.1):** Bu dal 0.1.0–0.3.0 masaüstü temelinin üzerine dirty-region/backbuffer çizim iyileştirmelerini ve UEFI güç menüsü işlemlerini ekler. 0.3.2 ağ, ATA/FAT32 ve host-side updater altyapısı ile 0.3.4 yeni koyu masaüstü tasarımı bu dalda yoktur.
+
 ## [0.3.1] — masaüstü çizim ve güvenli sanal test iyileştirmeleri (geliştirme aşaması)
 
 - Görev çubuğu hover geçişlerinde yalnızca değişen kontrol alanları dirty-region olarak yeniden çizilir.

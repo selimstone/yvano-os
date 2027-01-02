@@ -312,9 +312,12 @@ def main() -> int:
         # Capture the actual GOP desktop frame before interacting with it.
         qmp.screendump(screenshot_dir / "01-desktop.png")
 
-        # Open the real notification center from the tray bell.
+        # Verify that PS/2 relative motion reaches the bell target before
+        # sending a click; then assert the click event and panel state separately.
         move_to(width - 30, height - 37)
+        wait_for_log(log_path, "PS/2 notification target position: PASS")
         left_click(qmp)
+        wait_for_log(log_path, "PS/2 notification click event: PASS")
         wait_for_log(log_path, "Desktop notification panel open: PASS")
         qmp.screendump(screenshot_dir / "07-notifications.png")
         move_to(width - 360, 160)

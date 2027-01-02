@@ -1711,10 +1711,10 @@ impl Desktop {
         let grip_y = y + h.saturating_sub(18);
         for offset in [4.0_f32, 8.0, 12.0] {
             framebuffer.draw_line(
-                (grip_x + offset) as f32,
+                grip_x as f32 + offset,
                 (grip_y + 12) as f32,
                 (grip_x + 12) as f32,
-                (grip_y + offset) as f32,
+                grip_y as f32 + offset,
                 1.4,
                 0x7595f5,
             );

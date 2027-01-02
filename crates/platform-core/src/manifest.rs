@@ -87,7 +87,8 @@ pub fn parse_manifest(input: &[u8]) -> Result<ParsedManifest<'_>, ManifestError>
     if parse_version(string(required(
         compatibility,
         b"minimum_supported_version",
-    )?)?)? != minimum_supported_version
+    )?)?)?
+        != minimum_supported_version
         || string(required(compatibility, b"architecture")?)? != b"x86_64"
         || string(required(compatibility, b"firmware")?)? != b"UEFI"
         || number(required(compatibility, b"boot_protocol_version")?)? != 1

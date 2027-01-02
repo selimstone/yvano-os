@@ -238,12 +238,12 @@ try {
     try {
         $oldBootHash = [BitConverter]::ToString($sha256.ComputeHash($oldBootloader)).Replace("-", "").ToLowerInvariant()
         $oldKernelHash = [BitConverter]::ToString($sha256.ComputeHash($oldKernel)).Replace("-", "").ToLowerInvariant()
+        $expectedOldSlotHash = [BitConverter]::ToString($sha256.ComputeHash($oldSlotKernel)).Replace("-", "").ToLowerInvariant()
         }
     finally { $sha256.Dispose() }
     $restoredBootHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "BOOTX64.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
     $restoredKernelHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "YVANO.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
     $oldSlotKernelHash = (Get-FileHash -LiteralPath $slotAKernelPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    $expectedOldSlotHash = [BitConverter]::ToString($sha256.ComputeHash($oldSlotKernel)).Replace("-", "").ToLowerInvariant()
     if ($restoredBootHash -ne $oldBootHash -or
         $restoredKernelHash -ne $oldKernelHash -or
         $oldSlotKernelHash -ne $expectedOldSlotHash) {

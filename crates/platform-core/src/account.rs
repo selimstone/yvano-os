@@ -128,31 +128,40 @@ fn valid_username(username: &str) -> Option<&[u8]> {
 }
 
 fn password_digest(salt: &[u8; PASSWORD_SALT_SIZE], password: &[u8]) -> [u8; 32] {
-    let mut material = [0u8; PASSWORD_SALT_SIZE + 128];
-    material[..PASSWORD_SALT_SIZE].copy_from_slice(salt);
-    material[PASSWORD_SALT_SIZE..PASSWORD_SALT_SIZE + password.len()].copy_from_slice(password);
-    {
-        let mut key = [0u8; 64];
-        key[..PASSWORD_SALT_SIZE + password.len()]
-            .copy_from_slice(&material[..PASSWORD_SALT_SIZE + password.len()]);
-        let mut inner_pad = [0x36u8; 64];
-        let mut outer_pad = [0x5cu8; 64];
-        for index in 0..64 {
-            inner_pad[index] ^= key[index];
-            outer_pad[index] ^= key[index];
+    let mut salt_block = [0u8; PASSWORD_SALT_SIZE + 4];
+    salt_block[..PASSWORD_SALT_SIZE].copy_from_slice(salt);
+    salt_block[PASSWORD_SALT_SIZE..].copy_from_slice(&1u32.to_be_bytes());
+    let mut u = hmac_sha256(password, &salt_block);
+    let mut result = u;
+    for _ in 1..PASSWORD_KDF_ROUNDS {
+        u = hmac_sha256(password, &u);
+        for index in 0..32 {
+            result[index] ^= u[index];
         }
-        let mut inner = [0u8; 64 + 32];
-        inner[..64].copy_from_slice(&inner_pad);
-        let mut digest = sha256::digest(&inner[..64]);
-        for _ in 1..PASSWORD_KDF_ROUNDS {
-            inner[64..].copy_from_slice(&digest);
-            digest = sha256::digest(&inner);
-        }
-        let mut outer = [0u8; 96];
-        outer[..64].copy_from_slice(&outer_pad);
-        outer[64..].copy_from_slice(&digest);
-        sha256::digest(&outer)
     }
+    result
+}
+
+fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    let mut normalized_key = [0u8; 64];
+    if key.len() > 64 {
+        normalized_key[..32].copy_from_slice(&sha256::digest(key));
+    } else {
+        normalized_key[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = [0u8; 64 + PASSWORD_SALT_SIZE + 4];
+    for index in 0..64 {
+        inner[index] = normalized_key[index] ^ 0x36;
+    }
+    let inner_len = 64 + message.len();
+    inner[64..inner_len].copy_from_slice(message);
+    let inner_digest = sha256::digest(&inner[..inner_len]);
+    let mut outer = [0u8; 96];
+    for index in 0..64 {
+        outer[index] = normalized_key[index] ^ 0x5c;
+    }
+    outer[64..].copy_from_slice(&inner_digest);
+    sha256::digest(&outer)
 }
 
 #[cfg(test)]

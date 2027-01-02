@@ -350,6 +350,9 @@ jobs:
           grep -F "Interactive framebuffer desktop initialized." build/qemu-1024-serial.log
           grep -F "A/B boot health confirmation: PASS" build/qemu-1024-serial.log
           grep -F "Hardware Core PCI discovery: PASS" build/qemu-1024-serial.log
+          grep -F "ACPI RSDP: READY" build/qemu-1024-serial.log
+          grep -F "ACPI MCFG: READY" build/qemu-1024-serial.log
+          grep -F "PCI discovery transport: pcie-ecam" build/qemu-1024-serial.log
           grep -F "driver-candidate=Intel 82540EM / e1000" build/qemu-1024-serial.log
           grep -F "e1000 Ethernet controller: READY" build/qemu-1024-serial.log
 

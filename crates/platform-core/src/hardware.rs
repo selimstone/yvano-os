@@ -15,6 +15,8 @@ pub struct PciFunction {
     pub device: u8,
     /// Function number on the device.
     pub function: u8,
+    /// PCI segment group number.
+    pub segment_group: u16,
     /// PCI vendor identifier.
     pub vendor_id: u16,
     /// PCI device identifier.
@@ -72,6 +74,9 @@ impl PciFunction {
 
     /// Return an approved driver candidate without touching the device.
     pub const fn driver_candidate(self) -> Option<DriverId> {
+        if self.segment_group != 0 {
+            return None;
+        }
         match (
             self.vendor_id,
             self.device_id,
@@ -504,6 +509,7 @@ mod tests {
             bus: 0,
             device: 3,
             function: 0,
+            segment_group: 0,
             vendor_id,
             device_id,
             class_code,
@@ -569,6 +575,7 @@ mod tests {
                 bus: 0,
                 device: 3,
                 function: 1,
+                segment_group: 0,
                 vendor_id: 0x1234,
                 device_id: 0xabcd,
                 class_code: 0x42,

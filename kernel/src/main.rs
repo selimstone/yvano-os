@@ -49,6 +49,10 @@ static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.c
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
 
+    // UEFI configuration tables and ACPI physical tables are inspected before
+    // ExitBootServices; only validated metadata survives into kernel discovery.
+    let firmware_inventory = hardware::discover_firmware();
+
     // Measure the TSC against the firmware timer for dock animation pacing.
     let cycles_per_ms = calibrate_tsc();
     let cursor_ready = cursor::initialize();
@@ -80,9 +84,52 @@ fn main() -> Status {
     });
 
     serial_write(b"Hardware Core PCI discovery: starting...\r\n");
-    let hardware_inventory = hardware::discover();
+    let (hardware_inventory, pci_report) = hardware::discover(&firmware_inventory);
     serial_write(b"Hardware Core PCI discovery: PASS\r\n");
-    serial_write(b"PCI functions discovered: ");
+    if let Some(revision) = firmware_inventory.rsdp_revision {
+        serial_write(b"ACPI RSDP: READY revision ");
+        serial_write_u64(revision as u64);
+        serial_write(b"\r\n");
+    } else {
+        serial_write(b"ACPI RSDP: not found or invalid\r\n");
+    }
+    if let Some(signature) = firmware_inventory.root_signature {
+        serial_write(b"ACPI root table: ");
+        serial_write(&signature);
+        serial_write(b" entries=");
+        serial_write_u64(firmware_inventory.root_table_entries as u64);
+        serial_write(b"\r\n");
+    }
+    if firmware_inventory.mcfg.is_empty() {
+        serial_write(b"ACPI MCFG: unavailable; PCI legacy fallback permitted\r\n");
+    } else {
+        serial_write(b"ACPI MCFG: READY regions=");
+        serial_write_u64(firmware_inventory.mcfg.len() as u64);
+        serial_write(b"\r\n");
+    }
+    if let Some(madt) = firmware_inventory.madt {
+        serial_write(b"ACPI MADT: READY local-apic=");
+        serial_write_u64(madt.local_apic_count as u64);
+        serial_write(b" io-apic=");
+        serial_write_u64(madt.io_apic_count as u64);
+        serial_write(b" x2apic=");
+        serial_write_u64(madt.x2apic_count as u64);
+        serial_write(b"\r\n");
+    }
+    if firmware_inventory.table_errors != 0 {
+        serial_write(b"ACPI tables skipped after validation errors: ");
+        serial_write_u64(firmware_inventory.table_errors as u64);
+        serial_write(b"\r\n");
+    }
+    serial_write(b"PCI discovery transport: ");
+    serial_write(pci_report.transport.name().as_bytes());
+    serial_write(b"\r\nPCI ECAM regions: ");
+    serial_write_u64(pci_report.ecam_regions as u64);
+    serial_write(b"\r\nPCI buses scanned: ");
+    serial_write_u64(pci_report.buses_scanned as u64);
+    serial_write(b"\r\nPCI config access errors: ");
+    serial_write_u64(pci_report.access_errors as u64);
+    serial_write(b"\r\nPCI functions discovered: ");
     serial_write_u64(hardware_inventory.len() as u64);
     serial_write(b"\r\nPCI network controllers: ");
     serial_write_u64(hardware_inventory.network_controller_count() as u64);
@@ -104,7 +151,9 @@ fn main() -> Status {
         let Some(device) = hardware_inventory.device(index) else {
             continue;
         };
-        serial_write(b"PCI ");
+        serial_write(b"PCI segment=");
+        serial_write_u64(device.pci.segment_group as u64);
+        serial_write(b" ");
         serial_write_u64(device.pci.bus as u64);
         serial_write(b":");
         serial_write_u64(device.pci.device as u64);

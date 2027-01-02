@@ -1,5 +1,7 @@
 # YVANO OS MVP 0.3.0 — Secure Boot ile USB denemesi
 
+> **Dal kapsamı (MVP 0.3.0):** Bu dal 0.1.0–0.2.0 temeli üzerine Inter font atlasını, RTC saat/tarihini, bildirim panelini, Türkçe Q klavye eşlemesini ve geçici RAMFS Dosya Yöneticisi işlemlerini ekler. 0.3.1 çizim iyileştirmeleri, 0.3.2 ağ/depolama/güncelleme altyapısı ve 0.3.4 masaüstü tasarımı bu dalda yoktur.
+
 Bu yönerge, Secure Boot açık x86-64 UEFI bilgisayar için hazırlanmıştır. Standart `build.ps1` çıktısını doğrudan başlatmayın; oradaki YVANO EFI dosyaları imzasız geliştirme imajlarıdır.
 
 ## 1. Ön koşullar

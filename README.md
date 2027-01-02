@@ -13,7 +13,7 @@
   </a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024%20Edition-orange?logo=rust">
   <img alt="Platform" src="https://img.shields.io/badge/Platform-x86__64%20UEFI-blue">
-  <img alt="Version" src="https://img.shields.io/badge/Version-0.3.4-6478d0">
+  <img alt="Version" src="https://img.shields.io/badge/Version-0.3.5-6478d0">
   <img alt="License" src="https://img.shields.io/badge/License-MIT-green">
 </p>
 
@@ -21,7 +21,7 @@ YVANO OS, klasik bir masaüstü işletim sistemi deneyiminin temel bileşenlerin
 
 Proje; ayrı bir UEFI bootloader ve kernel, GOP framebuffer üzerinde çalışan grafik masaüstü, PS/2 klavye/fare girdisi, pencere yönetimi, yerleşik uygulamalar ve donanım altyapısına yönelik bağımsız no_std modüller içerir.
 
-**Güncel ana dal:** main — **MVP 0.3.4**
+**Bu geliştirme dalı:** `mvp/0.3.5` — `main` dalı, bu çalışma birleştirilene kadar MVP 0.3.4 olarak kalır.
 
 > YVANO OS hâlâ geliştirme aşamasında bir prototiptir. Günlük kullanım için tamamlanmış bir işletim sistemi, dahili diske kurulum aracı veya Windows yerine geçebilecek kararlı bir ürün değildir.
 
@@ -62,14 +62,14 @@ MVP 0.3.4, YVANO OS'un masaüstü görünümünü 3.1 tasarım çizgisiyle yenil
 
 - **Dock ve Başlat menüsü:** Uygulamalar merkez dock üzerinden açılır. Başlat menüsünde uygulama kartları ve klavyeyle çalışan arama bulunur.
 - **Pencere kontrolleri:** Başlık çubuğundaki kırmızı, sarı ve yeşil kontroller sırasıyla kapatma, küçültme ve büyütme/geri yükleme işlemlerine bağlıdır.
-- **Fare imleci:** Ok, el, metin ve boyutlandırma imleçleri için .cur varlıkları kullanılır. Kaynak ve kullanım koşulları [ATTRIBUTION.txt](kernel/assets/cursors/w11-light/ATTRIBUTION.txt) dosyasında belirtilmiştir.
+- **Fare imleci:** Ok, el, metin ve boyutlandırma imleçleri YVANO için Rust içinde sıfırdan tanımlanmış geometrik/piksel şekilleridir. Üçüncü taraf `.cur` veya `.ani` dosyası kullanılmaz. Opak, kontrastlı çizim ve save-under katmanı hareket sırasında imlecin kaybolmasını önler.
 - **Dosya Yöneticisi:** Home, Belgeler ve Projeler alanlarında gezinme; dosya ve klasör oluşturma, önizleme, kopyalama, yeniden adlandırma ve silme işlemleri sunulur.
 - **Terminal:** help, clear, about, status, ls, pwd, cd, cat, mkdir, touch, write, cp, mv ve rm gibi yerleşik komutlar desteklenir. Komutlar sınırlı RAM dosya sistemi üzerinde çalışır; harici süreç başlatılmaz.
 - **Sistem Bilgisi ve Ayarlar:** Sistem Bilgisi mevcut platform durumunu gösterir. Ayarlar ekranı şu an bilgi amaçlıdır; donanım veya kalıcı sistem ayarı değiştiren servisler sunmaz.
 - **Bildirim ve saat:** Bildirim paneli ve CMOS RTC üzerinden okunan saat/tarih masaüstüne entegredir.
 - **Güç menüsü:** Kapatma ve yeniden başlatma kontrolleri onay sonrası UEFI ResetSystem çağrısını ister. QEMU testleri isteğin UEFI katmanına ulaştığını doğrular; fiziksel cihazın firmware davranışını garanti etmez.
 
-Masaüstünün ayrıntılı kapsamı ve bilinen sınırlamaları için [Etkileşimli Masaüstü](docs/INTERACTIVE-DESKTOP.md) ve [MVP 0.3.4 Durum Raporu](docs/MVP-0.3.4-STATUS.md) belgelerine bakın.
+Masaüstünün ayrıntılı kapsamı için [Etkileşimli Masaüstü](docs/INTERACTIVE-DESKTOP.md), [Grafik ve İmleç Mimarisi](docs/GRAPHICS.md) ve [MVP 0.3.5 Durum Raporu](docs/MVP-0.3.5-STATUS.md) belgelerine bakın.
 
 ## Teknik mimari
 
@@ -208,7 +208,8 @@ Bu altyapı **masaüstü içinden otomatik güncelleme değildir**. Kernel için
 | **0.3.0** | Inter font atlası, RTC, bildirim paneli, Türkçe Q eşlemesi ve RAMFS Dosya Yöneticisi. |
 | **0.3.1** | Dirty-region/backbuffer çizim iyileştirmeleri, masaüstü hover ve pencere redraw düzenlemeleri, UEFI güç menüsü. |
 | **0.3.2** | Platform-core ağ/depolama algoritmaları, QEMU e1000 ve ATA PIO temeli, A/B boot-control ve Windows host-side USB update araçları. |
-| **0.3.4** | 3.1 koyu masaüstü tasarımı, merkez dock, yenilenmiş Başlat menüsü, özel imleç varlıkları, pencere kontrolleri ve fare/dock çizim regresyon düzeltmeleri. |
+| **0.3.4** | 3.1 koyu masaüstü tasarımı, merkez dock, yenilenmiş Başlat menüsü ve pencere kontrolleri. |
+| **0.3.5** | YVANO'ya özel imleç çizimi, save-under pointer katmanı, fare hareketinde sahne çizimini atlayan yol ve Başlat menüsünde hedef-bazlı hover invalidation. |
 
 Bu tablo sürüm dallarındaki gelişimi özetler; her sürümün kapsamı ve sınırlamaları ilgili durum/test belgelerinde ayrıntılıdır.
 
@@ -231,7 +232,7 @@ YVANO OS prototipinin bugün desteklemediği veya tamamlamadığı başlıca ala
 yvano-os/
 ├── bootloader/          # UEFI bootloader
 ├── kernel/              # no_std kernel ve masaüstü
-│   ├── assets/          # Font ve imleç varlıkları
+│   ├── assets/          # Font varlıkları
 │   └── src/             # Grafik, girdi, pencere ve sistem kodu
 ├── crates/
 │   ├── boot-info/       # Boot bilgisi sözleşmeleri
@@ -246,4 +247,4 @@ yvano-os/
 
 Hata bildirimi veya katkı göndermeden önce ilgili sürüm kapsamını ve [test yönergelerini](docs/TESTING.md) inceleyin. Donanım desteği, güvenlik veya veri yazımı içeren değişikliklerde QEMU testinin gerçek donanım doğrulaması olmadığını açıkça belirtin.
 
-Proje [MIT Lisansı](LICENSE) ile dağıtılır. Üçüncü taraf font ve imleç varlıklarının kendi lisans/atıf koşulları ilgili asset klasörlerinde bulunur.
+Proje [MIT Lisansı](LICENSE) ile dağıtılır. Üçüncü taraf font varlıklarının kendi lisans/atıf koşulları ilgili asset klasörlerinde bulunur; imleç çizimleri proje içinde özgün olarak tanımlanmıştır.

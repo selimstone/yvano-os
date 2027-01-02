@@ -223,19 +223,23 @@ def assert_cursor_visible(
     top = max(0, y - 24)
     right = min(width, x + 24)
     bottom = min(height, y + 24)
-    bright = 0
+    accent_pixels = 0
+    light_pixels = 0
     for row in range(top, bottom):
         start = (row * width + left) * 3
         end = (row * width + right) * 3
         for offset in range(start, end, 3):
             red, green, blue = pixels[offset:offset + 3]
-            if red > 205 and green > 205 and blue > 205:
-                bright += 1
-    if bright < 12:
+            if (red, green, blue) == (54, 185, 255):
+                accent_pixels += 1
+            if red > 230 and green > 230 and blue > 230:
+                light_pixels += 1
+    if accent_pixels < 3 or light_pixels < 6:
         raise RuntimeError(
-            f"Software cursor missing during pointer motion: {label} ({bright} bright pixels)"
+            "Original YVANO cursor signature missing during pointer motion: "
+            f"{label} (accent={accent_pixels}, light={light_pixels})"
         )
-    print(f"Software cursor visible during motion: PASS ({label})")
+    print(f"Original YVANO cursor signature visible: PASS ({label})")
 
 
 def assert_same_visual_frame(
@@ -506,6 +510,21 @@ def main() -> int:
         wait_for_log(log_path, "Start menu power controls visible: PASS")
         qmp.screendump(screenshot_dir / "04-start-menu.png")
         assert_stable_frame(qmp, screenshot_dir, width, height, "start-menu")
+
+        # Move repeatedly inside one app card. Pointer-only motion must not
+        # recompose the open Start menu or any other desktop scene.
+        card_x, card_y = start_menu_card_center(width, height, 0)
+        for index, (offset_x, offset_y) in enumerate(
+            ((-5, -4), (5, -4), (5, 4), (-5, 4), (0, 0))
+        ):
+            move_with_cursor_checks(
+                card_x + offset_x,
+                card_y + offset_y,
+                f"start-menu-card-{index + 1}",
+            )
+        wait_for_log(log_path, "Start menu cursor-only motion fast path: PASS")
+        menu_motion_frame = qmp.screendump(screenshot_dir / "cursor-start-menu-motion.png")
+        assert_cursor_visible(menu_motion_frame, cursor_x, cursor_y, "start-menu-card-motion")
 
         move_to(*start_menu_power_button_center(width, height, 0))
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])

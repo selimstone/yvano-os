@@ -623,8 +623,8 @@ impl Framebuffer {
 
                 for px in first_x..last_x {
                     let mut coverage = 0u16;
-                    for sample_y in SAMPLE_OFFSETS {
-                        for sample_x in SAMPLE_OFFSETS {
+                    for sample_y in sample_offsets.iter().copied() {
+                        for sample_x in sample_offsets.iter().copied() {
                             let point_x = px as f32 + sample_x;
                             let point_y = py as f32 + sample_y;
                             let relative_x = point_x - x1;
@@ -646,7 +646,7 @@ impl Framebuffer {
                     }
 
                     if coverage > 0 {
-                        let alpha = ((coverage * 255) / 16) as u8;
+                        let alpha = ((coverage * 255) / sample_count) as u8;
                         self.draw_pixel_alpha(px, py, color, alpha);
                     }
                 }

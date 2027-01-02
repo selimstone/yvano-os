@@ -1143,7 +1143,11 @@ impl Desktop {
             52,
             52,
             16,
-            if launcher_emphasis { 0x729ac8 } else { 0x344d6b },
+            if launcher_emphasis {
+                0x729ac8
+            } else {
+                0x344d6b
+            },
         );
         framebuffer.fill_rounded_rect(
             launcher_x + 1,
@@ -1159,7 +1163,11 @@ impl Desktop {
             46,
             46,
             13,
-            if launcher_emphasis { 0x203e60 } else { 0x192f49 },
+            if launcher_emphasis {
+                0x203e60
+            } else {
+                0x192f49
+            },
         );
         framebuffer.fill_rounded_rect(
             launcher_x + 8,
@@ -1167,7 +1175,11 @@ impl Desktop {
             36,
             2,
             1,
-            if launcher_emphasis { 0x567da8 } else { 0x314d6c },
+            if launcher_emphasis {
+                0x567da8
+            } else {
+                0x314d6c
+            },
         );
 
         // Fine shield outline: a distinctive silhouette around the Y mark.
@@ -1187,7 +1199,11 @@ impl Desktop {
                 edge[1].0,
                 edge[1].1,
                 1.25,
-                if launcher_emphasis { 0x8db7e7 } else { 0x59789d },
+                if launcher_emphasis {
+                    0x8db7e7
+                } else {
+                    0x59789d
+                },
             );
         }
 

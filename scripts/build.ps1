@@ -23,4 +23,4 @@ Write-Host ""
 Write-Host "Build completed. UEFI media files:" -ForegroundColor Green
 Get-ChildItem (Join-Path $Root "build\esp") -Recurse -File | Select-Object FullName, Length
 Write-Host ""
-Write-Host "USB root content is in: $($Root)\build\esp"
+Write-Host "QEMU virtual media directory: $($Root)\build\esp"

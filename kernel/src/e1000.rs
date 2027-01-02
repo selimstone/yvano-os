@@ -218,7 +218,11 @@ impl E1000 {
 
         // Some firmware leaves the receive-address registers unloaded after
         // reset. Read the permanent MAC address from the EEPROM as a fallback.
-        if nic.mac_address.iter().all(|byte| *byte == 0 || *byte == 0xff) {
+        if nic
+            .mac_address
+            .iter()
+            .all(|byte| *byte == 0 || *byte == 0xff)
+        {
             let word0 = nic.read_eeprom_word(0)?;
             let word1 = nic.read_eeprom_word(1)?;
             let word2 = nic.read_eeprom_word(2)?;

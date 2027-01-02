@@ -107,7 +107,6 @@ impl DhcpClient {
             output,
             self.transaction_id,
             self.mac_address,
-            [0; 4],
             &options[..length],
         )?;
         self.state = DhcpState::DiscoverSent;
@@ -153,6 +152,9 @@ impl DhcpClient {
         address.copy_from_slice(&message[16..20]);
         let options = parse_options(&message[240..])?;
         let message_type = options.message_type.ok_or(DhcpError::InvalidOptions)?;
+        if options.server != Some(ipv4.source) {
+            return Err(DhcpError::InvalidOptions);
+        }
 
         match (self.state, message_type) {
             (DhcpState::DiscoverSent, 2) => {
@@ -216,7 +218,6 @@ impl DhcpClient {
             output,
             self.transaction_id,
             self.mac_address,
-            offer.server,
             &options[..length],
         )?;
         self.state = DhcpState::RequestSent;
@@ -329,7 +330,6 @@ fn build_frame(
     output: &mut [u8],
     xid: u32,
     mac: [u8; 6],
-    server_ip: [u8; 4],
     options: &[u8],
 ) -> Result<usize, DhcpError> {
     let dhcp_len = BOOTP_FIXED + 4 + options.len();
@@ -369,7 +369,7 @@ fn build_frame(
     message[4..8].copy_from_slice(&xid.to_be_bytes());
     message[10..12].copy_from_slice(&0x8000u16.to_be_bytes());
     message[12..16].copy_from_slice(&[0; 4]);
-    message[16..20].copy_from_slice(&server_ip);
+    message[16..20].fill(0);
     message[28..34].copy_from_slice(&mac);
     message[236..240].copy_from_slice(&DHCP_COOKIE);
     message[240..240 + options.len()].copy_from_slice(options);

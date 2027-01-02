@@ -58,7 +58,11 @@ pub struct BlockGeometry {
 impl BlockGeometry {
     /// Validate geometry and return the byte length of a request.
     pub fn request_bytes(self, blocks: u32) -> Result<usize, StorageError> {
-        if self.block_size < 512 || !self.block_size.is_power_of_two() || self.block_count == 0 {
+        if blocks == 0
+            || self.block_size < 512
+            || !self.block_size.is_power_of_two()
+            || self.block_count == 0
+        {
             return Err(StorageError::InvalidGeometry);
         }
         (self.block_size as usize)
@@ -537,6 +541,9 @@ pub fn fat32_entry_location(
     geometry: Fat32Geometry,
     cluster: u32,
 ) -> Result<(u64, usize), StorageError> {
+    if cluster < 2 || cluster - 2 >= geometry.cluster_count {
+        return Err(StorageError::InvalidFat32Cluster);
+    }
     let fat_bytes = (cluster as u64)
         .checked_mul(4)
         .ok_or(StorageError::ArithmeticOverflow)?;
@@ -650,6 +657,72 @@ mod tests {
             Fat32ClusterLink::EndOfChain
         );
         assert_eq!(decode_fat32_cluster(17), Fat32ClusterLink::Next(17));
+    }
+
+
+    #[test]
+    fn validates_gpt_header_and_partition_array_crc() {
+        let mut entries = [0u8; 128];
+        entries[..16].fill(0x11);
+        entries[16..32].fill(0x22);
+        entries[32..40].copy_from_slice(&40u64.to_le_bytes());
+        entries[40..48].copy_from_slice(&100u64.to_le_bytes());
+        let entries_crc = crc32(&entries);
+
+        let mut header = [0u8; 512];
+        header[..8].copy_from_slice(b"EFI PART");
+        header[8..12].copy_from_slice(&0x0001_0000u32.to_le_bytes());
+        header[12..16].copy_from_slice(&92u32.to_le_bytes());
+        header[24..32].copy_from_slice(&1u64.to_le_bytes());
+        header[32..40].copy_from_slice(&999u64.to_le_bytes());
+        header[40..48].copy_from_slice(&34u64.to_le_bytes());
+        header[48..56].copy_from_slice(&966u64.to_le_bytes());
+        header[72..80].copy_from_slice(&2u64.to_le_bytes());
+        header[80..84].copy_from_slice(&1u32.to_le_bytes());
+        header[84..88].copy_from_slice(&128u32.to_le_bytes());
+        header[88..92].copy_from_slice(&entries_crc.to_le_bytes());
+        let header_crc = crc32(&header[..92]);
+        header[16..20].copy_from_slice(&header_crc.to_le_bytes());
+
+        let parsed = parse_gpt_header(&header, 1000).unwrap();
+        let table = parse_gpt_entries(&entries, parsed).unwrap();
+        assert_eq!(table.len, 1);
+        assert_eq!(table.entries[0].unwrap().first_lba, 40);
+
+        header[48] ^= 1;
+        assert_eq!(
+            parse_gpt_header(&header, 1000),
+            Err(StorageError::InvalidGptHeaderCrc)
+        );
+    }
+
+    #[test]
+    fn validates_fat32_geometry_and_cluster_locations() {
+        let mut sector = [0u8; 512];
+        sector[11..13].copy_from_slice(&512u16.to_le_bytes());
+        sector[13] = 1;
+        sector[14..16].copy_from_slice(&32u16.to_le_bytes());
+        sector[16] = 2;
+        sector[17..19].copy_from_slice(&0u16.to_le_bytes());
+        sector[19..21].copy_from_slice(&0u16.to_le_bytes());
+        sector[22..24].copy_from_slice(&0u16.to_le_bytes());
+        sector[32..36].copy_from_slice(&131_072u32.to_le_bytes());
+        sector[36..40].copy_from_slice(&512u32.to_le_bytes());
+        sector[44..48].copy_from_slice(&2u32.to_le_bytes());
+        sector[510..512].copy_from_slice(&[0x55, 0xaa]);
+
+        let geometry = parse_fat32_bpb(&sector).unwrap();
+        assert_eq!(geometry.bytes_per_sector, 512);
+        assert_eq!(geometry.cluster_count, 130_016);
+        assert_eq!(fat32_cluster_lba(2048, geometry, 2), Ok(2048 + 1056));
+        assert_eq!(
+            fat32_cluster_lba(2048, geometry, 1),
+            Err(StorageError::InvalidFat32Cluster)
+        );
+        assert_eq!(
+            fat32_entry_location(2048, geometry, 2),
+            Ok((2080, 8))
+        );
     }
 
     #[test]

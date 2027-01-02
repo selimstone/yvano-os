@@ -161,7 +161,6 @@ pub fn transition(
     }
 }
 
-
 /// Stable boot slot identifier used by the A/B boot-control record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]

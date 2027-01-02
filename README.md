@@ -62,7 +62,7 @@ Ayrıntılar:
 
 mvp/0.3.2 dalı, gelecekteki sürüm dağıtımı için temel güncelleme araçlarını ekler: sürüm manifestosu ve SHA-256 metadata üretimi, GitHub Release paketleme/attestation akışı ve mevcut YVANO UEFI USB medyasını Windows üzerinden güncelleyen PowerShell aracı.
 
-**Önemli sınır:** Bu, henüz YVANO masaüstünün içinden çalışan otomatik güncelleme ekranı değildir. Mevcut kernel'de internet/ağ yığını, USB Mass Storage, kalıcı dosya sistemi, yazılabilir blok aygıtı ve kullanıcı alanı bulunmadığından kernel kendi kendini güvenli biçimde indirme ve güncelleme yeteneğine sahip değildir. Bu dalda desteklenen gerçek kullanım, Windows ana makinesinden FAT32 YVANO USB medyasını doğrulanmış GitHub Release paketiyle güncellemek. Ayarlar penceresi bilgi amaçlı kalır; sahte bir Güncelle düğmesi sunulmaz.
+**Önemli sınır:** Bu, henüz YVANO masaüstünün içinden çalışan otomatik güncelleme ekranı değildir. Kernel'de QEMU ile doğrulanmış e1000 MMIO + DHCP/ARP/DNS ağ yolu, primary IDE ATA PIO block-device ve sınırlı FAT32 root 8.3 file read/create desteği vardır; bu fiziksel laptop Wi-Fi/NVMe/USB depolama desteği anlamına gelmez. TLS/HTTPS sertifika doğrulaması, GitHub Release/asset indirme, OS içi artifact attestation doğrulaması, Slot B payload staging ve Settings update service henüz tamamlanmadı. Şu anki kullanılabilir güncelleme yolu Windows ana makinesinden FAT32 YVANO USB medyasını host-side updater ile güncellemektir. Ayarlar penceresi bilgi amaçlı kalır; sahte bir Güncelle düğmesi sunulmaz.
 
 - [Güncelleme mimarisi ve mevcut sınırlar](docs/UPDATE-SYSTEM.md)
 - [Sürüm oluşturma ve GitHub Release rehberi](docs/UPDATE-RELEASES.md)

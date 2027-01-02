@@ -16,6 +16,7 @@ pub const MAX_RECORD_SIZE: usize = BANK_FILE_SIZE - 24;
 
 const HEADER_SIZE: usize = 20;
 const MAGIC: &[u8; 8] = b"YVANOD01";
+/// Maximum number of independent journal slots.
 pub const MAX_SLOTS: u8 = 16;
 
 fn bank_name(slot: u8, bank: u8) -> [u8; 11] {
@@ -100,10 +101,10 @@ impl<D: BlockDevice> PersistentStore<D> {
             }
         }
 
-        if let Some((_, payload_len)) = best {
-            if payload_len > output.len() {
-                return Err(PersistenceError::OutputBufferTooSmall);
-            }
+        if let Some((_, payload_len)) = best
+            && payload_len > output.len()
+        {
+            return Err(PersistenceError::OutputBufferTooSmall);
         }
         Ok(best)
     }

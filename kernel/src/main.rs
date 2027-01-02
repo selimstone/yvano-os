@@ -82,16 +82,16 @@ fn main() -> Status {
             // no other kernel driver currently owns this device.
             match unsafe { e1000::E1000::initialize(device) } {
                 Ok(interface) => {
-                    serial_write(b"e1000 Ethernet controller: READY\\r\\n");
+                    serial_write(b"e1000 Ethernet controller: READY\r\n");
                     network_device = Some(interface);
                 }
-                Err(_) => serial_write(b"e1000 Ethernet controller: INITIALIZATION FAILED\\r\\n"),
+                Err(_) => serial_write(b"e1000 Ethernet controller: INITIALIZATION FAILED\r\n"),
             }
             break;
         }
     }
     if network_device.is_none() && pci_inventory.network_controller_count() == 0 {
-        serial_write(b"No PCI network controller detected.\\r\\n");
+        serial_write(b"No PCI network controller detected.\r\n");
     }
     serial_write(if inter_ready {
         b"Inter font atlas: READY\r\n"
@@ -196,7 +196,7 @@ fn main() -> Status {
                     if crate::platform_core::network::parse_ethernet(&network_buffer[..length]).is_ok()
                         && !network_frame_reported
                     {
-                        serial_write(b"e1000 Ethernet RX frame: PASS\\r\\n");
+                        serial_write(b"e1000 Ethernet RX frame: PASS\r\n");
                         network_frame_reported = true;
                     }
                 }

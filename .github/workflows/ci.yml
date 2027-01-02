@@ -257,6 +257,9 @@ jobs:
           grep -F "DHCP Discover transmitted: PASS" build/qemu-serial.log
           grep -F "DHCP Request transmitted: PASS" build/qemu-serial.log
           grep -F "DHCP lease acquired: 10.0.2." build/qemu-serial.log
+          grep -F "DNS server ARP resolution: PASS" build/qemu-serial.log
+          grep -F "DNS api.github.com query transmitted: PASS" build/qemu-serial.log
+          grep -F "DNS api.github.com resolved:" build/qemu-serial.log
           grep -F "Inter font atlas: READY" build/qemu-serial.log
           grep -F "RTC time source: READY" build/qemu-serial.log
 

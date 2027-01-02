@@ -3,6 +3,7 @@
 ## [0.3.1] — masaüstü çizim ve güvenli sanal test iyileştirmeleri (geliştirme aşaması)
 
 - Görev çubuğu hover geçişlerinde yalnızca değişen kontrol alanları dirty-region olarak yeniden çizilir.
+- 1920×1200'e kadar RAM backbuffer ve birleştirilmiş dirty-region sunumu eklendi; donanımsal page flipping/vsync iddia edilmez.
 - Terminal karakter girişinde yalnızca giriş satırı, komut çalıştırıldığında ilgili konsol alanı yeniden çizilir.
 - Dosya Yöneticisi yeniden adlandırma sırasında yalnızca ad giriş alanı; moda geçişte yalnızca araç çubuğu yeniden çizilir.
 - Üstteki opak pencere sürüklenirken eski/yeni pencere ve imleç alanı tek clipped scene pass içinde birleştirilir.

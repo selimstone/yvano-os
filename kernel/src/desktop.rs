@@ -249,7 +249,8 @@ impl Desktop {
     pub(super) fn report_power_action_unavailable(&mut self) {
         self.terminal_output = "Firmware guc istegini tamamlayamadi";
         self.terminal_commands = self.terminal_commands.saturating_add(1);
-        self.notifications.push("Firmware guc islemini desteklemiyor");
+        self.notifications
+            .push("Firmware guc islemini desteklemiyor");
         self.notifications.mark_all_read();
         self.notification_open = true;
     }

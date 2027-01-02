@@ -316,6 +316,7 @@ def main() -> int:
         # sending a click; then assert the click event and panel state separately.
         move_to(width - 30, height - 37)
         left_click(qmp)
+        wait_for_log(log_path, "PS/2 nonzero mouse button event: PASS")
         wait_for_log(log_path, "PS/2 first left click location logged: PASS")
         wait_for_log(log_path, "PS/2 notification click event: PASS")
         wait_for_log(log_path, "Desktop notification panel open: PASS")

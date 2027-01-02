@@ -70,6 +70,24 @@ function Read-Host {
     throw "Unexpected confirmation prompt in integration test: $Prompt"
 }
 
+$script:injectMoveFailure = $false
+$script:moveCallCount = 0
+function Move-Item {
+    [CmdletBinding()]
+    param(
+        [string]$LiteralPath,
+        [string]$Destination,
+        [switch]$Force
+    )
+    if ($script:injectMoveFailure) {
+        $script:moveCallCount++
+        if ($script:moveCallCount -eq 2) {
+            throw "Injected test failure after the first EFI file was replaced."
+        }
+    }
+    Microsoft.PowerShell.Management\Move-Item -LiteralPath $LiteralPath -Destination $Destination -Force:$Force
+}
+
 $ghCmd = @'
 @echo off
 pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0gh.ps1" %*
@@ -121,6 +139,35 @@ try {
 
     $updater = Join-Path $PSScriptRoot "Update-Usb.ps1"
     $restoreTool = Join-Path $PSScriptRoot "Restore-Usb.ps1"
+
+    # Force the second staged rename to fail. The first replacement must be
+    # restored from the already verified backup before the script exits.
+    $script:injectMoveFailure = $true
+    $script:moveCallCount = 0
+    $rollbackObserved = $false
+    try {
+        & $updater -DriveLetter $driveLetter -CurrentVersion "0.3.0" -TargetVersion "0.3.2"
+        throw "The injected partial-write failure did not stop the update."
+    }
+    catch {
+        if ($_.Exception.Message -like "*önceki doğrulanmış dosyalar geri yüklendi*") {
+            $rollbackObserved = $true
+        }
+        else { throw }
+    }
+    finally { $script:injectMoveFailure = $false }
+
+    if (-not $rollbackObserved) { throw "Updater did not report successful automatic rollback." }
+    $versionAfterFailure = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
+    if ($versionAfterFailure -ne "0.3.0") { throw "Automatic rollback left a wrong version marker: $versionAfterFailure" }
+    if ([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $efiDirectory "BOOTX64.EFI"))) -ne [Convert]::ToBase64String($oldBootloader) -or
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $efiDirectory "YVANO.EFI"))) -ne [Convert]::ToBase64String($oldKernel)) {
+        throw "Automatic rollback did not restore the original EFI files after an injected partial write."
+    }
+
+    Get-ChildItem -LiteralPath (Join-Path $usbRoot "YVANO-UPDATE-BACKUPS") -Directory |
+        Where-Object { $_.Name -like "from-0.3.0-to-0.3.2-*" } |
+        Remove-Item -Recurse -Force
 
     & $updater -DriveLetter $driveLetter -CurrentVersion "0.3.0" -TargetVersion "0.3.2"
     $newVersion = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
@@ -199,7 +246,7 @@ try {
     $forwardVersion = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
     if ($forwardVersion -ne "0.3.2") { throw "Pre-restore safety snapshot did not restore the new version: $forwardVersion" }
 
-    Write-Host "USB updater + verified backup + reversible manual recovery integration test: PASS" -ForegroundColor Green
+    Write-Host "USB updater + injected partial-write rollback + verified backup + reversible manual recovery integration test: PASS" -ForegroundColor Green
 }
 finally {
     $env:Path = $oldPath

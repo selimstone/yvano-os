@@ -1011,8 +1011,8 @@ impl Desktop {
 
         let bell_x = self.width.saturating_sub(46);
         let bell_y = control_y + 9;
-        if (bell_x.saturating_sub(5)..bell_x.saturating_add(33)).contains(&x)
-            && (bell_y.saturating_sub(5)..bell_y.saturating_add(33)).contains(&y)
+        if (bell_x.saturating_sub(5)..bell_x.saturating_add(38)).contains(&x)
+            && (bell_y.saturating_sub(5)..bell_y.saturating_add(38)).contains(&y)
         {
             return Some(DamageRect {
                 x: bell_x.saturating_sub(5),
@@ -1060,8 +1060,12 @@ impl Desktop {
             13,
             if launcher_hover { 0x344b70 } else { 0x1a2a40 },
         );
-        framebuffer.fill_rounded_rect(launcher_x + 7, control_y + 7, 38, 38, 10, 0x385d9c);
-        framebuffer.draw_text(launcher_x + 18, control_y + 15, "Y", 0xffffff, 2);
+        framebuffer.fill_rounded_rect(launcher_x + 7, control_y + 7, 38, 38, 10, 0x294a79);
+        // A compact Y-shaped geometric mark replaces the generic text glyph.
+        framebuffer.fill_rect(launcher_x + 14, control_y + 14, 7, 7, 0xb8d1ff);
+        framebuffer.fill_rect(launcher_x + 28, control_y + 14, 7, 7, 0xb8d1ff);
+        framebuffer.fill_rect(launcher_x + 21, control_y + 21, 7, 7, 0xf4f7fc);
+        framebuffer.fill_rect(launcher_x + 21, control_y + 28, 7, 8, 0xf4f7fc);
 
         let search_x = 130;
         let search_width = 320usize.min(self.width.saturating_sub(340));
@@ -1475,7 +1479,7 @@ impl Desktop {
 
         match window.app {
             App::SystemInfo => {
-                framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.3.0", 0xe8eef8, 2);
+                framebuffer.draw_text(x + 22, y + 64, "YVANO OS 0.3.1", 0xe8eef8, 2);
                 if h >= 340 {
                     framebuffer.draw_text(x + 22, y + 108, "ÇEKİRDEK", 0x91a6c4, 2);
                     framebuffer.draw_text(x + 22, y + 130, "RUST NO-STD X86-64 UEFI", 0xe8eef8, 2);
@@ -2272,7 +2276,7 @@ impl Desktop {
             ""
         } else if command.eq_ignore_ascii_case("hakkinda") || command.eq_ignore_ascii_case("about")
         {
-            "YVANO 0.3.0 | Rust x86_64 UEFI cekirdegi"
+            "YVANO 0.3.1 | Rust x86_64 UEFI cekirdegi"
         } else if command.eq_ignore_ascii_case("durum") || command.eq_ignore_ascii_case("status") {
             "GOP + PS2 | RAM dosya sistemi"
         } else if command.is_empty() {

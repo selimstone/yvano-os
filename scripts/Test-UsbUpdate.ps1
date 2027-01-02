@@ -1,0 +1,168 @@
+#Requires -Version 5.1
+[CmdletBinding()]
+param(
+    [string]$PackageDirectory = "build\update-test"
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+$oldConfirmPreference = $ConfirmPreference
+$ConfirmPreference = "None"
+$repositoryRoot = Split-Path -Parent $PSScriptRoot
+$packageRoot = if ([IO.Path]::IsPathRooted($PackageDirectory)) { $PackageDirectory } else { Join-Path $repositoryRoot $PackageDirectory }
+$manifestPath = Join-Path $packageRoot "manifest.json"
+$manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$packagePath = Join-Path $packageRoot ([string]$manifest.package.file)
+if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw "Test fixture package not found: $packagePath" }
+
+$testRoot = Join-Path $env:TEMP ("yvano-usb-integration-" + [Guid]::NewGuid().ToString("N"))
+$usbRoot = Join-Path $testRoot "usb"
+$efiDirectory = Join-Path $usbRoot "EFI\BOOT"
+$ghDirectory = Join-Path $testRoot "fake-gh"
+New-Item -ItemType Directory -Path $efiDirectory -Force | Out-Null
+New-Item -ItemType Directory -Path $ghDirectory -Force | Out-Null
+
+$driveLetter = "Y"
+if (Get-PSDrive -Name $driveLetter -ErrorAction SilentlyContinue) { $driveLetter = "X" }
+if (Get-PSDrive -Name $driveLetter -ErrorAction SilentlyContinue) {
+    throw "No free temporary PowerShell drive (Y: or X:) is available."
+}
+
+$oldBootloader = [byte[]](1..127)
+$oldKernel = [byte[]](128..255)
+[IO.File]::WriteAllBytes((Join-Path $efiDirectory "BOOTX64.EFI"), $oldBootloader)
+[IO.File]::WriteAllBytes((Join-Path $efiDirectory "YVANO.EFI"), $oldKernel)
+[IO.File]::WriteAllText((Join-Path $efiDirectory "YVANO.VERSION"), ("0.3.0" + [Environment]::NewLine), [Text.Encoding]::ASCII)
+
+$null = New-PSDrive -Name $driveLetter -PSProvider FileSystem -Root $usbRoot -Scope Script
+
+function global:Get-Partition {
+    param([string]$DriveLetter)
+    [pscustomobject]@{ DiskNumber = 777 }
+}
+function global:Get-Disk {
+    param([int]$Number)
+    [pscustomobject]@{
+        Number = $Number
+        BusType = "USB"
+        IsBoot = $false
+        IsSystem = $false
+        FriendlyName = "YVANO CI virtual USB"
+        Size = 8GB
+    }
+}
+function global:Get-Volume {
+    param([string]$DriveLetter)
+    [pscustomobject]@{
+        DriveLetter = $DriveLetter
+        FileSystem = "FAT32"
+        SizeRemaining = 4GB
+    }
+}
+function global:Read-Host {
+    param([string]$Prompt)
+    if ($Prompt -like "*YVANO-UPDATE*") { return "YVANO-UPDATE $driveLetter" }
+    if ($Prompt -like "*YVANO-RESTORE*") { return "YVANO-RESTORE $driveLetter" }
+    throw "Unexpected confirmation prompt in integration test: $Prompt"
+}
+
+$ghCmd = @'
+@echo off
+pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0gh.ps1" %*
+exit /b %ERRORLEVEL%
+'@
+[IO.File]::WriteAllText((Join-Path $ghDirectory "gh.cmd"), $ghCmd, [Text.Encoding]::ASCII)
+
+$ghScript = @'
+$ghArgs = @($args | ForEach-Object { [string]$_ })
+if ($ghArgs.Count -eq 1 -and $ghArgs[0] -eq "--version") {
+    Write-Output "gh version 2.52.0 (2027-01-02)"
+    exit 0
+}
+if ($ghArgs.Count -ge 2 -and $ghArgs[0] -eq "auth" -and $ghArgs[1] -eq "status") {
+    Write-Output "Logged in to github.com as yvano-ci-test"
+    exit 0
+}
+if ($ghArgs.Count -ge 2 -and $ghArgs[0] -eq "attestation" -and $ghArgs[1] -eq "verify") {
+    exit 0
+}
+if ($ghArgs.Count -ge 2 -and $ghArgs[0] -eq "release" -and $ghArgs[1] -eq "view") {
+    Write-Output '{"tagName":"v0.3.2","isDraft":false,"isPrerelease":false}'
+    exit 0
+}
+if ($ghArgs.Count -ge 2 -and $ghArgs[0] -eq "release" -and $ghArgs[1] -eq "download") {
+    $patternIndex = [Array]::IndexOf($ghArgs, "--pattern")
+    $directoryIndex = [Array]::IndexOf($ghArgs, "--dir")
+    if ($patternIndex -lt 0 -or $directoryIndex -lt 0) { exit 2 }
+    $pattern = $ghArgs[$patternIndex + 1]
+    $directory = $ghArgs[$directoryIndex + 1]
+    $source = Join-Path $env:YVANO_TEST_RELEASE_DIR $pattern
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+        [Console]::Error.WriteLine("Fixture asset not found: $pattern")
+        exit 3
+    }
+    Copy-Item -LiteralPath $source -Destination $directory -Force
+    exit 0
+}
+[Console]::Error.WriteLine("Unsupported fake gh arguments: " + ($ghArgs -join " "))
+exit 4
+'@
+[IO.File]::WriteAllText((Join-Path $ghDirectory "gh.ps1"), $ghScript, [Text.UTF8Encoding]::new($false))
+
+$oldPath = $env:Path
+$oldFixture = $env:YVANO_TEST_RELEASE_DIR
+try {
+    $env:Path = "$ghDirectory;$oldPath"
+    $env:YVANO_TEST_RELEASE_DIR = $packageRoot
+
+    $updater = Join-Path $PSScriptRoot "Update-Usb.ps1"
+    $restoreTool = Join-Path $PSScriptRoot "Restore-Usb.ps1"
+
+    & $updater -DriveLetter $driveLetter -CurrentVersion "0.3.0" -TargetVersion "0.3.2"
+    $newVersion = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
+    if ($newVersion -ne "0.3.2") { throw "USB update did not advance the version marker: $newVersion" }
+
+    $updatedBootloaderHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "BOOTX64.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
+    $updatedKernelHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "YVANO.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
+    $expectedBootloaderHash = [string](@($manifest.payload | Where-Object { $_.path -eq "payload/yvano-bootloader.efi" })[0].sha256)
+    $expectedKernelHash = [string](@($manifest.payload | Where-Object { $_.path -eq "payload/yvano-kernel.efi" })[0].sha256)
+    if ($updatedBootloaderHash -ne $expectedBootloaderHash -or $updatedKernelHash -ne $expectedKernelHash) {
+        throw "USB update payload hashes do not match the manifest."
+    }
+
+    $backupDirectory = Get-ChildItem -LiteralPath (Join-Path $usbRoot "YVANO-UPDATE-BACKUPS") -Directory |
+        Where-Object { $_.Name -like "from-0.3.0-to-0.3.2-*" } |
+        Sort-Object LastWriteTimeUtc -Descending |
+        Select-Object -First 1
+    if ($null -eq $backupDirectory) { throw "USB update backup directory was not created." }
+
+    & $restoreTool -DriveLetter $driveLetter -BackupDirectory "$($driveLetter):\YVANO-UPDATE-BACKUPS\$($backupDirectory.Name)"
+    $restoredVersion = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
+    if ($restoredVersion -ne "0.3.0") { throw "USB recovery did not restore the previous version marker: $restoredVersion" }
+
+    $oldBootHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($oldBootloader)).ToLowerInvariant()
+    $oldKernelHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($oldKernel)).ToLowerInvariant()
+    $restoredBootHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "BOOTX64.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
+    $restoredKernelHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "YVANO.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($restoredBootHash -ne $oldBootHash -or $restoredKernelHash -ne $oldKernelHash) {
+        throw "USB recovery did not restore the original EFI payload bytes."
+    }
+
+    Write-Host "USB updater + verified backup + manual recovery integration test: PASS" -ForegroundColor Green
+}
+finally {
+    $env:Path = $oldPath
+    if ($null -eq $oldFixture) { Remove-Item Env:YVANO_TEST_RELEASE_DIR -ErrorAction SilentlyContinue }
+    else { $env:YVANO_TEST_RELEASE_DIR = $oldFixture }
+    if (Get-PSDrive -Name $driveLetter -ErrorAction SilentlyContinue) {
+        Remove-PSDrive -Name $driveLetter -Force
+    }
+    Remove-Item function:\Get-Partition -ErrorAction SilentlyContinue
+    Remove-Item function:\Get-Disk -ErrorAction SilentlyContinue
+    Remove-Item function:\Get-Volume -ErrorAction SilentlyContinue
+    Remove-Item function:\Read-Host -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $testRoot) {
+        Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    $ConfirmPreference = $oldConfirmPreference
+}

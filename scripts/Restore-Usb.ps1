@@ -91,6 +91,20 @@ try {
         }
     }
 
+    $requiredRestoreBytes = [int64](8MB)
+    foreach ($name in $expectedNames) {
+        if ($fileMap[$name].existed) {
+            $requiredRestoreBytes += [int64]$fileMap[$name].size_bytes
+        }
+        $currentPath = Join-Path $EfiBootDirectory $name
+        if (Test-Path -LiteralPath $currentPath -PathType Leaf) {
+            $requiredRestoreBytes += [int64](Get-Item -LiteralPath $currentPath).Length
+        }
+    }
+    if ([int64]$volume.SizeRemaining -lt $requiredRestoreBytes) {
+        throw "USB üzerinde geri yükleme staging ve güvenlik yedeği için yeterli alan yok. Gerekli yaklaşık alan: $requiredRestoreBytes bytes."
+    }
+
     Write-Host "USB: Disk $($disk.Number), $($disk.FriendlyName)"
     Write-Host "Geri alınacak sürüm: $($manifest.to_version) -> $($manifest.from_version)"
     Write-Host "Yedek: $backupFullPath"

@@ -42,7 +42,7 @@ Güncelleme kodu bu aşamada kernel içinde çalışmaz. Windows host tarafında
 
 Bu tasarım mevcut boot zincirini korur: normal UEFI medyasında BOOTX64.EFI YVANO bootloader'dır; Secure Boot medyasında BOOTX64.EFI Microsoft imzalı shim, grubx64.efi ise MOK imzalı YVANO bootloader'dır. Updater iki düzeni ayırt eder ve Secure Boot medyasında shim/MokManager dosyalarını güncellemez.
 
-Kernel içinden Güncellemeler UI'sı henüz mümkün değildir. Ağ yığını, TLS istemcisi, USB block-device, kalıcı dosya sistemi, bölüm keşfi ve güvenilir boot/update servisi gelecekteki bağımsız mimari kilometre taşlarıdır. A/B sistem slotu veya atomik rollback mevcut sistemin özelliği değildir.
+Kernel içinden tam Güncellemeler UI'sı henüz mümkün değildir. QEMU'da e1000 üzerinden DHCP/ARP/DNS, primary IDE ATA PIO ve sınırlı FAT32 root 8.3 file read/create yolları doğrulanmıştır; TCP state-machine host testlidir. TLS/HTTPS istemcisi, GitHub Release/asset indirme, OS içi artifact attestation doğrulaması ve Slot B payload staging yoktur. A/B NVRAM boot-control, slot seçimi, rollback attempt ve boot-success confirmation primitive'leri vardır; ancak bunları kullanan çalışan Settings update service veya power-loss-atomic installer henüz yoktur.
 
 ## MVP 0.3.2 platform ve update kapsamı
 

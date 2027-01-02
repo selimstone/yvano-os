@@ -7,6 +7,7 @@ const MAGIC: &[u8; 8] = b"YVACCT01";
 pub const USERNAME_CAPACITY: usize = 32;
 pub const PASSWORD_SALT_SIZE: usize = 16;
 pub const AVATAR_CAPACITY: usize = 8 * 1024;
+const PASSWORD_KDF_ROUNDS: usize = 4096;
 const HEADER_SIZE: usize = 8 + 1 + 1 + USERNAME_CAPACITY + PASSWORD_SALT_SIZE + 32 + 4;
 
 /// Fixed-capacity local account and profile record.
@@ -130,7 +131,28 @@ fn password_digest(salt: &[u8; PASSWORD_SALT_SIZE], password: &[u8]) -> [u8; 32]
     let mut material = [0u8; PASSWORD_SALT_SIZE + 128];
     material[..PASSWORD_SALT_SIZE].copy_from_slice(salt);
     material[PASSWORD_SALT_SIZE..PASSWORD_SALT_SIZE + password.len()].copy_from_slice(password);
-    sha256::digest(&material[..PASSWORD_SALT_SIZE + password.len()])
+    {
+        let mut key = [0u8; 64];
+        key[..PASSWORD_SALT_SIZE + password.len()]
+            .copy_from_slice(&material[..PASSWORD_SALT_SIZE + password.len()]);
+        let mut inner_pad = [0x36u8; 64];
+        let mut outer_pad = [0x5cu8; 64];
+        for index in 0..64 {
+            inner_pad[index] ^= key[index];
+            outer_pad[index] ^= key[index];
+        }
+        let mut inner = [0u8; 64 + 32];
+        inner[..64].copy_from_slice(&inner_pad);
+        let mut digest = sha256::digest(&inner[..64]);
+        for _ in 1..PASSWORD_KDF_ROUNDS {
+            inner[64..].copy_from_slice(&digest);
+            digest = sha256::digest(&inner);
+        }
+        let mut outer = [0u8; 96];
+        outer[..64].copy_from_slice(&outer_pad);
+        outer[64..].copy_from_slice(&digest);
+        sha256::digest(&outer)
+    }
 }
 
 #[cfg(test)]

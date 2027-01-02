@@ -48,6 +48,36 @@ pub struct ParsedManifest<'a> {
     pub package_size_bytes: u64,
     /// ZIP asset SHA-256 digest.
     pub package_sha256: [u8; 32],
+    /// SHA-256 metadata for the three payload files in the release archive.
+    pub payload: [PayloadEntry<'a>; 3],
+}
+
+/// One payload file with its manifest-declared size and SHA-256 digest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PayloadEntry<'a> {
+    /// Relative path inside the package.
+    pub path: &'a str,
+    /// Expected file size in bytes.
+    pub size_bytes: u64,
+    /// Expected SHA-256 digest.
+    pub sha256: [u8; 32],
+}
+
+/// Verify both the exact archive length and its SHA-256 digest.
+impl ParsedManifest<'_> {
+    pub fn verify_package_bytes(&self, bytes: &[u8]) -> bool {
+        bytes.len() as u64 == self.package_size_bytes
+            && crate::sha256::matches(bytes, &self.package_sha256)
+    }
+
+    /// Verify a payload file by its fixed manifest slot (bootloader, kernel, version marker).
+    pub fn verify_payload_bytes(&self, index: usize, bytes: &[u8]) -> bool {
+        let Some(entry) = self.payload.get(index) else {
+            return false;
+        };
+        bytes.len() as u64 == entry.size_bytes
+            && crate::sha256::matches(bytes, &entry.sha256)
+    }
 }
 
 /// Parse the stable YVANO release manifest.
@@ -69,8 +99,21 @@ pub fn parse_manifest(input: &[u8]) -> Result<ParsedManifest<'_>, ManifestError>
     let version = parse_version(string(required(root, b"version")?)?)?;
     let minimum_supported_version =
         parse_version(string(required(root, b"minimum_supported_version")?)?)?;
+    if minimum_supported_version > version {
+        return Err(ManifestError::InvalidVersion);
+    }
     let release_tag = ascii_str(required(root, b"release_tag")?)?;
     if !tag_matches(release_tag, version) {
+        return Err(ManifestError::InvalidField);
+    }
+    let expected_release_url = "https://github.com/selimstone/yvano-os/releases/tag/";
+    let release_url = ascii_str(required(root, b"release_url")?)?;
+    let release_notes_url = ascii_str(required(root, b"release_notes_url")?)?;
+    if release_url.len() != expected_release_url.len() + release_tag.len()
+        || release_url.get(..expected_release_url.len()) != Some(expected_release_url)
+        || release_url.get(expected_release_url.len()..) != Some(release_tag)
+        || release_notes_url != release_url
+    {
         return Err(ManifestError::InvalidField);
     }
 
@@ -109,6 +152,8 @@ pub fn parse_manifest(input: &[u8]) -> Result<ParsedManifest<'_>, ManifestError>
         return Err(ManifestError::InvalidDownloadUrl);
     }
 
+    let payload = parse_payload(required(root, b"payload")?)?;
+
     let security = Object::from_value(required(root, b"security")?)?;
     if string(required(security, b"provenance")?)? != b"github-artifact-attestation"
         || !boolean(required(security, b"attestation_required")?)?
@@ -138,6 +183,7 @@ pub fn parse_manifest(input: &[u8]) -> Result<ParsedManifest<'_>, ManifestError>
         download_url,
         package_size_bytes,
         package_sha256,
+        payload,
     })
 }
 
@@ -194,6 +240,68 @@ impl<'a> Object<'a> {
         }
         Ok(found)
     }
+}
+
+
+fn parse_payload(value: &[u8]) -> Result<[PayloadEntry<'_>; 3], ManifestError> {
+    let value = trim(value);
+    if value.first() != Some(&b'[') || value.last() != Some(&b']') {
+        return Err(ManifestError::InvalidField);
+    }
+    let empty = PayloadEntry {
+        path: "",
+        size_bytes: 0,
+        sha256: [0; 32],
+    };
+    let mut entries = [empty; 3];
+    let mut seen = 0u8;
+    let mut cursor = 1usize;
+    let end = value.len() - 1;
+
+    loop {
+        skip_ws(value, &mut cursor);
+        if cursor == end {
+            break;
+        }
+        let start = cursor;
+        skip_value(value, &mut cursor, 0)?;
+        let item = Object::from_value(&value[start..cursor])?;
+        let path = ascii_str(required(item, b"path")?)?;
+        let index = match path {
+            "payload/yvano-bootloader.efi" => 0,
+            "payload/yvano-kernel.efi" => 1,
+            "payload/YVANO.VERSION" => 2,
+            _ => return Err(ManifestError::InvalidField),
+        };
+        let mask = 1u8 << index;
+        if seen & mask != 0 {
+            return Err(ManifestError::DuplicateField);
+        }
+        let size_bytes = number(required(item, b"size_bytes")?)?;
+        if size_bytes == 0 {
+            return Err(ManifestError::InvalidField);
+        }
+        let sha256 = parse_sha256(string(required(item, b"sha256")?)?)?;
+        entries[index] = PayloadEntry {
+            path,
+            size_bytes,
+            sha256,
+        };
+        seen |= mask;
+
+        skip_ws(value, &mut cursor);
+        match value.get(cursor) {
+            Some(b',') => cursor += 1,
+            Some(b']') if cursor == end => break,
+            _ if cursor == end => break,
+            _ => return Err(ManifestError::InvalidJson),
+        }
+    }
+
+    if seen != 0b111 {
+        return Err(ManifestError::MissingField);
+    }
+    Ok(entries)
 }
 
 fn required<'a>(object: Object<'a>, key: &[u8]) -> Result<&'a [u8], ManifestError> {
@@ -476,7 +584,23 @@ mod tests {
             "size_bytes": 1024,
             "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         },
-        "payload": [],
+        "payload": [
+            {
+                "path": "payload/yvano-bootloader.efi",
+                "size_bytes": 10,
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+                "path": "payload/yvano-kernel.efi",
+                "size_bytes": 20,
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            {
+                "path": "payload/YVANO.VERSION",
+                "size_bytes": 6,
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+        ],
         "security": {
             "provenance": "github-artifact-attestation",
             "attestation_required": true,
@@ -491,7 +615,32 @@ mod tests {
         assert_eq!(parsed.version, Version::new(0, 3, 2));
         assert_eq!(parsed.package_size_bytes, 1024);
         assert_eq!(parsed.package_sha256, [0xaa; 32]);
+        assert_eq!(parsed.payload[1].size_bytes, 20);
+        assert_eq!(parsed.payload[1].sha256, [0xbb; 32]);
         assert!(!parsed.critical);
+    }
+
+    #[test]
+    fn verifies_package_and_payload_bytes() {
+        let manifest = parse_manifest(VALID).unwrap();
+        let package = [0xaau8; 1024];
+        assert!(manifest.verify_package_bytes(&package));
+        assert!(!manifest.verify_package_bytes(&package[..100]));
+        let payload = [0xbbu8; 20];
+        assert!(manifest.verify_payload_bytes(1, &payload));
+        assert!(!manifest.verify_payload_bytes(1, &[0; 20]));
+        assert!(!manifest.verify_payload_bytes(3, &payload));
+    }
+
+    #[test]
+    fn rejects_incomplete_payload_metadata() {
+        let changed = VALID
+            .windows(b"payload/YVANO.VERSION".len())
+            .position(|window| window == b"payload/YVANO.VERSION")
+            .unwrap();
+        let mut input = VALID.to_vec();
+        input[changed..changed + b"payload/YVANO.VERSION".len()].copy_from_slice(b"payload/BAD.VERSION");
+        assert_eq!(parse_manifest(&input), Err(ManifestError::InvalidField));
     }
 
     #[test]

@@ -13,7 +13,9 @@ $packageRoot = if ([IO.Path]::IsPathRooted($PackageDirectory)) { $PackageDirecto
 $manifestPath = Join-Path $packageRoot "manifest.json"
 $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $targetVersion = [string]$manifest.version
-if ($targetVersion -notmatch '^\d+\.\d+\.\d+
+if ($targetVersion -notmatch '^\d+\.\d+\.\d+$' -or [version]$targetVersion -le [version]'0.3.0') {
+    throw "USB update integration test requires a manifest version newer than 0.3.0."
+}
 $packagePath = Join-Path $packageRoot ([string]$manifest.package.file)
 if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw "Test fixture package not found: $packagePath" }
 
@@ -306,6 +308,8 @@ finally {
     $env:Path = $oldPath
     if ($null -eq $oldFixture) { Remove-Item Env:YVANO_TEST_RELEASE_DIR -ErrorAction SilentlyContinue }
     else { $env:YVANO_TEST_RELEASE_DIR = $oldFixture }
+    if ($null -eq $oldReleaseVersion) { Remove-Item Env:YVANO_TEST_RELEASE_VERSION -ErrorAction SilentlyContinue }
+    else { $env:YVANO_TEST_RELEASE_VERSION = $oldReleaseVersion }
     if ($null -eq $oldReleaseVersion) { Remove-Item Env:YVANO_TEST_RELEASE_VERSION -ErrorAction SilentlyContinue }
     else { $env:YVANO_TEST_RELEASE_VERSION = $oldReleaseVersion }
     if ($driveMapped) {

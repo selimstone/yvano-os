@@ -6,7 +6,9 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod arp;
 pub mod dhcp;
+pub mod dns;
 pub mod fat32;
 pub mod manifest;
 pub mod network;

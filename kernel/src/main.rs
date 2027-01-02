@@ -31,7 +31,9 @@ use uefi::{
     proto::console::gop::{GraphicsOutput, PixelFormat},
     runtime::{self, ResetType},
 };
-use yvano_platform_core::persistence::{BANK_FILE_SIZE, MAX_RECORD_SIZE, PersistenceError, PersistentStore};
+use yvano_platform_core::persistence::{
+    BANK_FILE_SIZE, MAX_RECORD_SIZE, PersistenceError, PersistentStore,
+};
 use yvano_platform_core::power::{PowerAction, ResetRequest, invoke_reset};
 use yvano_platform_core::storage::BlockDevice;
 /// SBAT metadata embedded by the linker in this EFI image.

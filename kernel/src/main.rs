@@ -352,7 +352,6 @@ fn main() -> Status {
             }
 
             if left_click_seen
-                && before.cursor_on_taskbar
                 && after.cursor_on_taskbar
                 && before.active_window != after.active_window
             {

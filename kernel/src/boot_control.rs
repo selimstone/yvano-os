@@ -3,7 +3,7 @@
 use uefi::runtime::{self, VariableAttributes, VariableVendor};
 use uefi::{CStr16, cstr16, guid};
 
-use yvano_platform_core::update::{BootControlRecord, Version};
+use yvano_platform_core::update::BootControlRecord;
 
 const VARIABLE_NAME: &CStr16 = cstr16!("YVANO_BOOT_CONTROL");
 const VARIABLE_VENDOR: &VariableVendor =
@@ -23,25 +23,7 @@ pub fn load() -> Option<BootControlRecord> {
 /// Persist a boot-control record in a vendor-specific UEFI variable.
 pub fn save(record: &BootControlRecord) -> bool {
     let bytes = record.encode();
-    runtime::set_variable(
-        VARIABLE_NAME,
-        VARIABLE_VENDOR,
-        VARIABLE_ATTRIBUTES,
-        &bytes,
-    )
-    .is_ok()
-}
-
-/// Initialize missing state using the currently shipped image version.
-///
-/// An invalid or corrupt variable is not trusted. The caller continues in
-/// legacy single-image mode if firmware refuses the variable write.
-pub fn load_or_initialize() -> Option<BootControlRecord> {
-    if let Some(record) = load() {
-        return Some(record);
-    }
-    let initial = BootControlRecord::initial(Version::new(0, 3, 2));
-    save(&initial).then_some(initial)
+    runtime::set_variable(VARIABLE_NAME, VARIABLE_VENDOR, VARIABLE_ATTRIBUTES, &bytes).is_ok()
 }
 
 /// Promote the pending image only after the desktop has initialized.

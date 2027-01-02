@@ -255,6 +255,20 @@ def left_click(qmp: QmpClient) -> None:
     qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
     time.sleep(0.18)
 
+def left_click_with_motion(qmp: QmpClient) -> None:
+    """Keep the PS/2 left button held while emitting a tiny motion packet.
+
+    Some headless QEMU/OVMF combinations update the PS/2 button status together
+    with the next mouse packet. A one-pixel packet keeps the click inside the
+    generous taskbar target while ensuring the guest polls the pressed state.
+    """
+    qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+    time.sleep(0.05)
+    qmp.input_events([{"type": "rel", "data": {"axis": "x", "value": 1}}])
+    time.sleep(0.12)
+    qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+    time.sleep(0.18)
+
 
 def press_key(qmp: QmpClient, key: str) -> None:
     event = {"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": key}}}
@@ -315,7 +329,7 @@ def main() -> int:
         # Verify that PS/2 relative motion reaches the bell target before
         # sending a click; then assert the click event and panel state separately.
         move_to(width - 30, height - 37)
-        left_click(qmp)
+        left_click_with_motion(qmp)
         wait_for_log(log_path, "PS/2 nonzero mouse button event: PASS")
         wait_for_log(log_path, "PS/2 first left click location logged: PASS")
         wait_for_log(log_path, "PS/2 notification click event: PASS")

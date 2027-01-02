@@ -51,3 +51,5 @@ Bu workflow 3.2 entegrasyonundan önce çalıştırılmamalıdır. mvp/0.3.2 dal
 ## Yayın güvenliği
 
 Release workflow yalnızca tagged source'un main üzerinde bulunmasını kabul eder. Workflow tarafından üretilen manifest ve ZIP GitHub artifact attestation ile ilişkilendirilir. Kullanıcı tarafında gh attestation verify, beklenen repository ve imzalayan workflow adıyla çalıştırılır. USB updater bunu dosya yazma işleminden önce uygular.
+
+Paket manifestine `critical`, `compatibility` ve kategorili `changelog` alanları eklenmiştir. Varsayılan olarak 0.3.2 kritik olmayan güncelleme olarak işaretlenir. Güvenlik açısından kritik bir sürüm hazırlarken `-Critical $true` parametresi kullanılabilir. Sürüm notlarını değiştirmek için `-Features`, `-Fixes` ve `-SecurityNotes` dizi parametreleri verilir. Bu alanlar Release asset'ine konan manifestte yer alır; GitHub Release açıklaması için ayrıca insan tarafından okunabilir not hazırlanmalıdır.

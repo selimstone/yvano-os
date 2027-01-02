@@ -56,3 +56,12 @@ Her başarılı güncelleme, USB'nin önceki EFI dosyalarını ve bunların SHA-
 Önizleme yedeği doğrular ve USB'ye yazmaz. Geri yüklemeyi uygulamak için `-WhatIf` kaldırılır ve istenen onay ifadesi girilir. Secure Boot yedeklerinde imzalar USB'deki MOK açık sertifikasıyla karşılaştırılır. Geri yükleme öncesinde mevcut USB dosyalarının ikinci bir güvenlik kopyası alınır.
 
 Bu araç elle başlatılan kurtarmadır; UEFI bootloader seviyesinde otomatik geri alma veya elektrik kesintisine karşı atomik A/B güncelleme değildir. Güncelleme veya geri yükleme sırasında USB çıkarılmamalı ve bilgisayar kapatılmamalıdır.
+
+## Release manifest alanları
+
+Manifest, Settings entegrasyonu için makine tarafından okunabilir sürüm bilgisi taşır:
+- `critical`: güncellemenin kritik olarak işaretlenip işaretlenmediği (boolean).
+- `compatibility`: minimum desteklenen sürüm, mimari, UEFI firmware, boot protocol sürümü ve güncelleme hedefi.
+- `changelog.features`, `changelog.fixes`, `changelog.security`: ayrı kategorilerde sürüm notları.
+
+Bu alanlar kullanıcı arayüzünde gösterilebilir; ancak `critical` alanı imza/attestation doğrulamasını veya açık işlem onayını atlatmaz.

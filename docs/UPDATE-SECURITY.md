@@ -48,3 +48,5 @@ Bu bir A/B veya atomik güncelleme değildir. USB çıkarılırsa veya güç kes
 - Başarısız önyüklemede yedek klasöründeki önceki EFI dosyalarını Windows'tan manuel geri kopyalayın.
 
 Gelecekte gerçek atomik kurtarma için A/B EFI/system slot, boot-attempt sayacı ve başarılı açılış onayı gerekir. Mevcut kernel bunları sağlayacak kalıcı storage ve boot manager altyapısına sahip değildir.
+
+Manifestteki `critical` alanı tek başına güven kararı değildir. Güncelleme kritik olarak işaretlense bile repository/workflow attestation, ZIP ve payload SHA-256 doğrulaması, Secure Boot MOK imza kontrolü ve USB hedef korumaları aynen uygulanır. UI ileride kritik güncellemeyi görsel olarak önceliklendirebilir; güvenlik kontrollerini atlayamaz.

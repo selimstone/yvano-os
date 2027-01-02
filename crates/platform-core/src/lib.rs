@@ -14,6 +14,7 @@ pub mod manifest;
 pub mod network;
 pub mod sha256;
 pub mod storage;
+pub mod tcp;
 pub mod update;
 
 /// Version of the platform-core interfaces consumed by the kernel.

@@ -1,8 +1,12 @@
 #![no_std]
 
+#[cfg(test)]
+extern crate std;
+
 //! Hardware-independent core primitives shared by the kernel and host tests.
 //! Device drivers provide physical I/O; this crate validates and interprets bytes.
 
+pub mod fat32;
 pub mod manifest;
 pub mod network;
 pub mod sha256;

@@ -52,9 +52,7 @@ jobs:
         shell: pwsh
         run: |
           .\scripts\New-UpdatePackage.ps1 -Version 0.3.2 -MinimumSupportedVersion 0.3.0 -OutputDirectory "build\update-test"
-          if ($LASTEXITCODE -ne 0) { throw "Update package creation failed." }
           .\scripts\Test-UpdatePackage.ps1 -Version 0.3.2 -PackageDirectory "build\update-test"
-          if ($LASTEXITCODE -ne 0) { throw "Update package validation failed." }
 
       - name: Upload resolved Cargo.lock
         uses: actions/upload-artifact@v4

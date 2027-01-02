@@ -86,3 +86,10 @@ Türkçe Windows 11 QEMU yönergesi için [INSTALL-WINDOWS.md](INSTALL-WINDOWS.m
 ## MVP 0.3.2 update-tooling doğrulaması
 
 .github/workflows/update-tooling.yml, mvp/** push, main hedefli pull request ve manuel çalıştırmada Windows runner kullanır. Workflow UEFI bootloader/kernel'i derler, PowerShell syntax tree ve manifest/payload/SHA-256 doğrulamalarını çalıştırır ve test artifact'larını yükler. Bu CI testi USB'ye yazmaz, gerçek Secure Boot MOK anahtarı kullanmaz ve fiziksel USB üzerinde güncelleme/boot kanıtı değildir.
+
+
+## Kalıcı veri günlüğü test kapsamı
+
+Platform-core testleri etiketlenmemiş FAT32 hacmini reddeder, iki banka arasında yeni nesil kaydı seçer, ayrı kayıt yuvalarını birbirinden yalıtır ve depoyu aynı block-device üzerinde yeniden bağlayarak veriyi tekrar okur. QEMU CI testi ayrı ve silinebilir 64 MiB test diski oluşturur, FAT32 biçiminde `YVANO DATA` etiketiyle hazırlar, ilk açılışta kayıt oluşturur ve aynı diski koruyarak ikinci kez başlatıp açılış sayacının 2 olduğunu doğrular. Fiziksel laptop diski bu teste bağlanmaz.
+
+Gerçek donanım kapsamı halen legacy primary IDE LBA28 PIO ile sınırlıdır. NVMe/AHCI kullanan modern dizüstü dahili depolamasında bu sürücü otomatik çalışmaz.

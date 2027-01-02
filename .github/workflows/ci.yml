@@ -130,7 +130,7 @@ jobs:
       - name: Install QEMU and OVMF
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 ovmf
+          sudo apt-get install -y qemu-system-x86 ovmf dosfstools
 
       - name: Boot signed YVANO through Microsoft shim with Secure Boot enabled
         shell: bash
@@ -211,6 +211,8 @@ jobs:
           test -f "$VARS_SOURCE"
           cp "$VARS_SOURCE" build/OVMF_VARS.fd
           dd if=/dev/zero of=build/test-disk.img bs=1M count=64 status=none
+          mkfs.fat -F 32 -n "YVANO DATA" build/test-disk.img
+          echo "Prepared disposable FAT32 YVANO DATA test volume."
 
           set +e
           timeout 20s qemu-system-x86_64 \
@@ -266,6 +268,43 @@ jobs:
           grep -F "DejaVu Sans Mono atlas: READY" build/qemu-serial.log
           grep -F "YVANO cursor set: READY" build/qemu-serial.log
           grep -F "RTC time source: READY" build/qemu-serial.log
+          grep -F "YVANO DATA FAT32 volume: READY" build/qemu-serial.log
+          grep -F "YVANO persistent boot counter: 1 (read-back verified)" build/qemu-serial.log
+
+          # Reboot with the same disposable FAT32 disk and verify that the
+          # journal record survives a real guest restart.
+          set +e
+          timeout 20s qemu-system-x86_64 \
+            -machine pc \
+            -accel tcg \
+            -smp 1 \
+            -m 512M \
+            -rtc base=localtime \
+            -vga none \
+            -device VGA,edid=on,xres=1280,yres=720 \
+            -drive if=pflash,format=raw,readonly=on,file="$CODE" \
+            -drive if=pflash,format=raw,file=build/OVMF_VARS.fd \
+            -device qemu-xhci,id=xhci \
+            -netdev user,id=net0 \
+            -device e1000,netdev=net0 \
+            -drive file=build/test-disk.img,format=raw,if=ide,index=0 \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/esp \
+            -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
+            -display none \
+            -serial stdio \
+            -monitor none \
+            -no-reboot \
+            > build/qemu-persistence-reboot.log 2>&1
+          reboot_status=$?
+          set -e
+          if [ "$reboot_status" -ne 124 ]; then
+            cat build/qemu-persistence-reboot.log
+            echo "QEMU persistence reboot exited unexpectedly (status $reboot_status)"
+            exit 1
+          fi
+          cat build/qemu-persistence-reboot.log
+          grep -F "YVANO DATA FAT32 volume: READY" build/qemu-persistence-reboot.log
+          grep -F "YVANO persistent boot counter: 2 (read-back verified)" build/qemu-persistence-reboot.log
 
       - name: Boot YVANO in QEMU with 1024 MB RAM
         shell: bash

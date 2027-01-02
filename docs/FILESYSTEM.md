@@ -46,3 +46,12 @@ Geliştirme/test sürecinde Windows'un dahili diski, EFI System Partition'ı vey
 MVP 0.3.2'deki USB güncelleyici kernel dosya sistemi değildir. Windows host üzerindeki scripts/Update-Usb.ps1, mevcut FAT32 EFI medyasını Windows Storage API üzerinden denetler ve YVANO bootloader/kernel dosyalarını değiştirir. Kernel masaüstündeki File Manager hâlâ RAMFS kullanır; RAMFS verileri yeniden başlatmada kaybolur.
 
 Kernel FAT32 root-file yazma desteği güncelleme paketi için genel amaçlı veya güç kesintisine dayanıklı bir staging sistemi değildir. Slot B'ye payload hazırlayan bir OS-native updater ve reboot sonrası doğrulama henüz yoktur.
+
+
+## Kalıcı YVANO veri hacmi
+
+Kalıcı kayıt katmanı, yalnızca FAT32 volume label alanı tam olarak `YVANO DATA` olan ayrılmış bir veri hacmini kabul eder. Bu kontrol başarısızsa hiçbir disk yazma isteği gönderilmez. Kernel, legacy primary IDE master aygıtında LBA28 PIO kullanır; önce superfloppy FAT32 başlangıç sektörünü, ardından MBR içindeki FAT32 tip `0x0B` / `0x0C` birincil bölümlerini dener. Protective GPT, AHCI, NVMe, USB depolama ve ikincil IDE kanalı bu sürümde desteklenmez.
+
+Platform-core kalıcı kayıt deposu 16 yuva sunar. Her yuva iki adet 32 KiB 8.3 dosya kullanır; güncellemeler eski/aktif banka dönüşümlü yazılır. Her kayıt magic, artan nesil numarası ve CRC-32 içerir. Yazma tamamlandıktan sonra yeni banka tekrar okunup checksum ve nesil numarası doğrulanmadan başarı bildirilmez. Bu yapı önceki sağlam bankayı korumayı hedefler; FAT32 journal veya güç kesintisine karşı tam atomiklik garantisi değildir. Her kayıt yükü en fazla 32,744 bayttır.
+
+Şu an kernel açılışta yalnızca yuva 0'a tanılama amaçlı açılış sayacı yazar. Dosya Yöneticisi RAMFS'i, kullanıcı hesabı ve profil resmi henüz bu depoya bağlanmış değildir. Bu nedenle FAT32 kalıcı kayıt altyapısının bulunması masaüstü dosyalarının veya kullanıcı profilinin şimdiden kalıcı olduğu anlamına gelmez.

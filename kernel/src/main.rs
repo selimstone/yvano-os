@@ -31,6 +31,9 @@ use uefi::{
     proto::console::gop::{GraphicsOutput, PixelFormat},
     runtime::{self, ResetType},
 };
+use yvano_platform_core::persistence::{
+    BANK_FILE_SIZE, PersistentStore, PersistenceError,
+};
 use yvano_platform_core::power::{PowerAction, ResetRequest, invoke_reset};
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
@@ -89,38 +92,113 @@ fn main() -> Status {
         b"\r\nPCI inventory complete.\r\n"
     });
 
-    // Probe the legacy-compatible primary IDE master. This is read-only:
-    // startup never writes to an attached system disk.
+    // Probe the legacy-compatible primary IDE master. Disk writes are only
+    // enabled after finding a FAT32 volume explicitly labelled "YVANO DATA".
     let mut ata_sector_zero = [0u8; 512];
-    let ata_storage_ready = match unsafe { ata::AtaPio::probe(ata::AtaDrive::Master) } {
-        Ok(mut device) => {
-            match yvano_platform_core::storage::read_exact(&mut device, 0, 1, &mut ata_sector_zero)
-            {
-                Ok(()) => {
-                    serial_write(b"ATA primary master sector read: PASS\r\n");
-                    true
-                }
-                Err(_) => {
-                    serial_write(b"ATA primary master read: FAILED\r\n");
-                    false
-                }
+    let ata_block_count = match unsafe { ata::AtaPio::probe(ata::AtaDrive::Master) } {
+        Ok(mut device) => match yvano_platform_core::storage::read_exact(
+            &mut device,
+            0,
+            1,
+            &mut ata_sector_zero,
+        ) {
+            Ok(()) => {
+                serial_write(b"ATA primary master sector read: PASS\r\n");
+                Some(device.geometry().block_count)
             }
-        }
+            Err(_) => {
+                serial_write(b"ATA primary master read: FAILED\r\n");
+                None
+            }
+        },
         Err(error) => {
             serial_write(b"ATA primary master probe failed: ");
             serial_write(match error {
                 yvano_platform_core::storage::StorageError::DeviceNotReady => b"DEVICE NOT READY",
                 yvano_platform_core::storage::StorageError::DeviceIo => b"DEVICE I/O ERROR",
-                yvano_platform_core::storage::StorageError::UnsupportedDevice => {
-                    b"UNSUPPORTED DEVICE"
-                }
+                yvano_platform_core::storage::StorageError::UnsupportedDevice => b"UNSUPPORTED DEVICE",
                 _ => b"OTHER STORAGE ERROR",
             });
             serial_write(b"\r\n");
-            false
+            None
         }
     };
-    let _ = ata_storage_ready;
+
+    // Try a superfloppy first, then FAT32 MBR primary partitions. Protective
+    // GPT, AHCI and NVMe disks are deliberately not written by this driver.
+    let _persistent_store = if let Some(block_count) = ata_block_count {
+        let mut volume_starts = [0u64; 5];
+        let mut volume_count = 1usize;
+        if let Ok(mbr) = yvano_platform_core::storage::parse_mbr(&ata_sector_zero, block_count) {
+            for partition in mbr.entries[..mbr.len].iter().flatten() {
+                if matches!(partition.partition_type, 0x0b | 0x0c)
+                    && volume_count < volume_starts.len()
+                {
+                    volume_starts[volume_count] = partition.first_lba as u64;
+                    volume_count += 1;
+                }
+            }
+        }
+
+        let mut mounted = None;
+        for volume_start in volume_starts[..volume_count].iter().copied() {
+            let Ok(device) = (unsafe { ata::AtaPio::probe(ata::AtaDrive::Master) }) else {
+                break;
+            };
+            match PersistentStore::mount(device, volume_start) {
+                Ok(store) => {
+                    serial_write(b"YVANO DATA FAT32 volume: READY\r\n");
+                    mounted = Some(store);
+                    break;
+                }
+                Err(PersistenceError::WrongVolumeLabel) => {}
+                Err(_) => {
+                    serial_write(b"YVANO data volume candidate rejected; left unchanged.\r\n");
+                }
+            }
+        }
+
+        if let Some(mut store) = mounted {
+            let mut previous_record = [0u8; 16];
+            let mut scratch = [0u8; BANK_FILE_SIZE];
+            match store.load_latest(0, &mut previous_record, &mut scratch) {
+                Ok(previous) => {
+                    const BOOT_COUNTER_MAGIC: &[u8; 8] = b"YVBOOT01";
+                    let previous_count = match previous {
+                        Some((_, 16)) if &previous_record[..8] == BOOT_COUNTER_MAGIC => {
+                            let mut bytes = [0u8; 8];
+                            bytes.copy_from_slice(&previous_record[8..16]);
+                            u64::from_le_bytes(bytes)
+                        }
+                        _ => 0,
+                    };
+                    let next_count = previous_count.saturating_add(1);
+                    let mut record = [0u8; 16];
+                    record[..8].copy_from_slice(BOOT_COUNTER_MAGIC);
+                    record[8..16].copy_from_slice(&next_count.to_le_bytes());
+                    match store.save(0, &record, &mut scratch) {
+                        Ok(_) => {
+                            serial_write(b"YVANO persistent boot counter: ");
+                            serial_write_u64(next_count);
+                            serial_write(b" (read-back verified)\r\n");
+                        }
+                        Err(_) => {
+                            serial_write(b"YVANO persistent record write: FAILED\r\n");
+                        }
+                    }
+                }
+                Err(_) => {
+                    serial_write(b"YVANO persistent record read: FAILED\r\n");
+                }
+            }
+            Some(store)
+        } else {
+            serial_write(b"YVANO DATA volume not provisioned; disk left unchanged.\r\n");
+            None
+        }
+    } else {
+        None
+    };
 
     let mut network_device = None;
     for device in pci_inventory.devices[..pci_inventory.len]

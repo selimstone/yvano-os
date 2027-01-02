@@ -414,6 +414,15 @@ fn capture_framebuffer() -> Option<Framebuffer> {
     unsafe { Framebuffer::from_raw(base, size, width, height, stride, order) }
 }
 
+fn serial_write_ipv4(address: [u8; 4]) {
+    for (index, octet) in address.iter().enumerate() {
+        if index > 0 {
+            serial_write(b".");
+        }
+        serial_write_u64(*octet as u64);
+    }
+}
+
 fn serial_write_u64(mut value: u64) {
     let mut buffer = [0u8; 20];
     let mut index = buffer.len();

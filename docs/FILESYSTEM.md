@@ -36,3 +36,10 @@ USB xHCI / Mass Storage ve gerçek donanım sürücüleri tamamlanmadan fiziksel
 ## Güvenlik sınırı
 
 Geliştirme/test sürecinde Windows'un dahili diski, EFI System Partition'ı veya Boot Manager'ı kullanılmaz. Kalıcı yazma testleri eklendiğinde yalnızca ayrı QEMU disk imajı hedeflenmelidir.
+
+
+## MVP 0.3.2 USB güncellemesi ve kalıcılık sınırı
+
+MVP 0.3.2'deki USB güncelleyici kernel dosya sistemi değildir. Windows host üzerindeki scripts/Update-Usb.ps1, mevcut FAT32 EFI medyasını Windows Storage API üzerinden denetler ve YVANO bootloader/kernel dosyalarını doğrudan değiştirir. Kernel hâlâ RAMFS kullanır; RAMFS verileri yeniden başlatmada kaybolur.
+
+USB updater yalnızca önyükleme dosyaları ve EFI/BOOT/YVANO.VERSION işaretçisini değiştirir. Dosyalar önceden YVANO-UPDATE-BACKUPS klasörüne yedeklenir. USB'ye kalıcı kullanıcı dosyası sistemi eklenmiş değildir; block-device, GPT/MBR ve FAT32 kernel sürücüsü hâlâ yoktur.

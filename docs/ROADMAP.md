@@ -58,3 +58,23 @@ Bir kilometre taşı ancak çıkış kriteri test edilip belgelendiğinde tamaml
 - [ ] Harici USB keyboard/mouse/storage
 - [ ] Acer Nitro ANV15-52 üzerinde kontrollü fiziksel doğrulama
 - [ ] Desteklenmeyen aygıtları ve sınırları belgeleme
+
+
+## M8 — Güncelleme dağıtım temeli (MVP 0.3.2)
+
+- [x] Cargo sürümünden üretilen EFI/BOOT/YVANO.VERSION işaretçisi
+- [x] UEFI bootloader/kernel için ZIP paket ve SHA-256 manifest üretimi
+- [x] Manifest şema belgesi
+- [x] GitHub Release için main-ancestor ve sürüm doğrulama workflow'u
+- [x] ZIP ve manifest için GitHub artifact attestation adımı
+- [x] Windows host-side FAT32 YVANO USB güncelleyicisi
+- [x] Secure Boot USB'sinde shim/MokManager koruması ve yerel MOK ile EFI yeniden imzalama
+- [x] Paket/manifest/payload hash doğrulama test aracı ve CI workflow'u
+- [ ] GitHub Actions üzerinde update-tooling workflow'unun başarılı çalışması
+- [ ] Ayrı USB'de standart UEFI güncelleme ve geri yükleme testi
+- [ ] Ayrı USB'de Secure Boot güncelleme ve fiziksel boot testi
+- [ ] Kernel ağ, USB Mass Storage, block-device ve kalıcı FAT32 desteği
+- [ ] Kernel içi güncelleme servisi ve Ayarlar UI'sı
+- [ ] Boot-success doğrulamalı A/B veya atomik rollback
+
+M8'in tamamlanan maddeleri Windows host üzerinden paketleme ve USB medyası güncelleme kapsamındadır. Kernel içi otomatik güncelleme veya fiziksel USB doğrulaması tamamlandı anlamına gelmez.

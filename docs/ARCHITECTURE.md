@@ -30,3 +30,12 @@ Sanal bellek, heap, exception handling, APIC/IRQ, PCI keşfi, xHCI/USB HID, bloc
 ## Test kapsamı
 
 CI; rustfmt, Clippy, UEFI derleme, Windows PowerShell derlemesi, 512/1024 MB QEMU + OVMF açılışı, 1280×720 görüntü ve QMP üzerinden emüle PS/2 etkileşimlerini sınar. Testler gerçek Acer donanımı veya kalıcı disk desteğini kanıtlamaz.
+
+
+## MVP 0.3.2 güncelleme dağıtım mimarisi
+
+Güncelleme kodu bu aşamada kernel içinde çalışmaz. Windows host tarafındaki PowerShell araçları UEFI çıktılarından paket oluşturur, manifest ve hash üretir, GitHub Release workflow'u ile artifact attestation'a bağlar. USB updater, hedef FAT32 YVANO medyasını doğruladıktan sonra EFI dosyalarını kontrollü biçimde değiştirir.
+
+Bu tasarım mevcut boot zincirini korur: normal UEFI medyasında BOOTX64.EFI YVANO bootloader'dır; Secure Boot medyasında BOOTX64.EFI Microsoft imzalı shim, grubx64.efi ise MOK imzalı YVANO bootloader'dır. Updater iki düzeni ayırt eder ve Secure Boot medyasında shim/MokManager dosyalarını güncellemez.
+
+Kernel içinden Güncellemeler UI'sı henüz mümkün değildir. Ağ yığını, TLS istemcisi, USB block-device, kalıcı dosya sistemi, bölüm keşfi ve güvenilir boot/update servisi gelecekteki bağımsız mimari kilometre taşlarıdır. A/B sistem slotu veya atomik rollback mevcut sistemin özelliği değildir.

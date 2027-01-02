@@ -25,7 +25,7 @@ use uefi::{
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
 #[unsafe(link_section = ".sbat")]
-static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.0,https://github.com/selimstone/yvano-os\n";
+static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.2,https://github.com/selimstone/yvano-os\n";
 
 #[entry]
 fn main() -> Status {
@@ -62,8 +62,8 @@ fn main() -> Status {
     serial_write(b"YVANO OS\r\n");
     serial_write(b"Minimal Operating System\r\n");
     serial_write(b"Kernel successfully started.\r\n");
-    serial_write(b"MVP Version 0.1.0\r\n");
-    serial_write(b"YVANO OS 0.2.0 interactive input milestone\r\n");
+    serial_write(b"MVP Version 0.3.2\r\n");
+    serial_write(b"YVANO OS 0.3.2 desktop milestone\r\n");
     serial_write(b"UEFI Boot Services exited.\r\n");
     serial_write(b"Conventional memory regions: ");
     serial_write_u64(frame_allocator.region_count() as u64);

@@ -58,6 +58,20 @@ Ayrıntılar:
 - [docs/INSTALLATION.md](docs/INSTALLATION.md) — USB üzerinden güvenli deneme
 - [CHANGELOG.md](CHANGELOG.md) — sürüm notları
 
+## Güncelleme altyapısı — MVP 0.3.2 geliştirme aşaması
+
+mvp/0.3.2 dalı, gelecekteki sürüm dağıtımı için temel güncelleme araçlarını ekler: sürüm manifestosu ve SHA-256 metadata üretimi, GitHub Release paketleme/attestation akışı ve mevcut YVANO UEFI USB medyasını Windows üzerinden güncelleyen PowerShell aracı.
+
+**Önemli sınır:** Bu, henüz YVANO masaüstünün içinden çalışan otomatik güncelleme ekranı değildir. Mevcut kernel'de internet/ağ yığını, USB Mass Storage, kalıcı dosya sistemi, yazılabilir blok aygıtı ve kullanıcı alanı bulunmadığından kernel kendi kendini güvenli biçimde indirme ve güncelleme yeteneğine sahip değildir. Bu dalda desteklenen gerçek kullanım, Windows ana makinesinden FAT32 YVANO USB medyasını doğrulanmış GitHub Release paketiyle güncellemek. Ayarlar penceresi bilgi amaçlı kalır; sahte bir Güncelle düğmesi sunulmaz.
+
+- [Güncelleme mimarisi ve mevcut sınırlar](docs/UPDATE-SYSTEM.md)
+- [Sürüm oluşturma ve GitHub Release rehberi](docs/UPDATE-RELEASES.md)
+- [Güvenlik, attestation ve kurtarma](docs/UPDATE-SECURITY.md)
+- [3.1 ile entegrasyon notları](docs/UPDATE-INTEGRATION-0.3.1.md)
+
+Yerel paket hazırlama: önce .\scripts\build.ps1, ardından .\scripts\New-UpdatePackage.ps1 -Version 0.3.2 ve .\scripts\Test-UpdatePackage.ps1 -Version 0.3.2 komutlarını çalıştırın. Mevcut USB güncelleme adımları [USB kurulum/bakım rehberinde](docs/INSTALLATION.md) açıklanır. Yeni Release yayımlanmadan USB güncelleyici kullanılabilir bir hedef sürüm bulamaz.
+
+
 ## Mimari
 
 | Katman | Mevcut uygulama |

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.2] — kalıcı güncelleme temeli (geliştirme dalı; henüz yayın değil)
+
+- Workspace sürümü 0.3.2 olarak hizalandı; UEFI SBAT metaverisi ve açılış tanılamaları sürüm numarasıyla eşleştirildi.
+- Derleme çıktısına EFI/BOOT/YVANO.VERSION sürüm işaretçisi eklendi.
+- New-UpdatePackage.ps1 ile UEFI bootloader/kernel ve sürüm işaretçisinden ZIP paket, SHA-256 değerleri ve sürüm manifestosu üretimi eklendi.
+- Manifest sözleşmesi update/manifest.schema.json altında tanımlandı.
+- Update-Usb.ps1, Windows ana makinesinden GitHub Release attestation ve SHA-256 doğrulaması sonrası mevcut FAT32 YVANO USB medyasını günceller; Secure Boot medyasında shim/MokManager korunur ve iki YVANO EFI imajı medyanın MOK anahtarıyla yeniden imzalanır.
+- Test-UpdatePackage.ps1 ve update-tooling.yml ile PowerShell sözdizimi, UEFI derlemesi, ZIP içeriği ve manifest/payload hash doğrulama testleri eklendi.
+- release.yml, kararlı sürüm etiketi main üzerinde doğrulandıktan sonra UEFI paketi oluşturup GitHub artifact attestation üretir ve GitHub Release yayımlar.
+
+**Sınırlar:** Bu dal, kernel içi ağ istemcisi veya Ayarlar içinden güncelleme UI'sı sağlamaz. Kernel ağ, USB mass-storage, kalıcı dosya sistemi ve blok aygıtı sürücülerinden yoksundur. USB güncellemesi host-side Windows PowerShell aracıdır. Rollback, USB'de eski EFI dosyalarının yedeğe alınması ve işlem hatasında geri kopyalanmasıyla sınırlıdır; A/B bölümleme veya güç kesintisine dayanıklı atomik rollback yoktur. Gerçek USB/fiziksel cihaz doğrulaması yapılmadan tamamlanmış sayılmaz.
+
+
 ## [0.3.0] — masaüstü ve uygulama dalı (henüz yayın değil)
 
 - Inter Variable TTF, `fontdue` ile Boot Services öncesinde rasterize edilip ASCII/Türkçe glyph atlasına alınır; framebuffer çiziminde coverage alpha blending kullanılır.

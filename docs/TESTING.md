@@ -53,3 +53,15 @@ Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU a�
 - Grafikler GOP framebuffer'a CPU yazımıdır; GPU hızlandırması veya compositor yoktur.
 
 QEMU testleri fiziksel Acer donanım desteğini, USB HID uyumluluğunu veya kalıcı depolamayı kanıtlamaz. Yerel Windows QEMU testi ayrıca çalıştırılmalı; fiziksel donanım testi ayrıca yapılmalıdır.
+
+
+## MVP 0.3.2 update-tooling doğrulaması
+
+.github/workflows/update-tooling.yml, mvp/** push, main hedefli pull request ve manuel çalıştırmada Windows runner kullanır. Workflow:
+- UEFI bootloader ve kernel'i derler.
+- New-UpdatePackage.ps1 ve Update-Usb.ps1 PowerShell syntax tree parse kontrolünden geçirir.
+- 0.3.2 paketini üretir.
+- Test-UpdatePackage.ps1 ile manifest sürümü, release metadata'sı, ZIP girdileri, payload boyutları ve SHA-256 hash'lerini doğrular.
+- Test artifact'larını Actions artifact olarak yüklemeyi dener.
+
+Bu CI testi USB'ye yazmaz, gerçek Secure Boot MOK anahtarı kullanmaz ve fiziksel USB üzerinde güncelleme/boot kanıtı değildir. Gerçek USB testi için ayrı ve silinebilir bir test USB'si kullanılmalıdır.

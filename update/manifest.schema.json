@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/selimstone/yvano-os/blob/main/update/manifest.schema.json",
+  "title": "YVANO OS Update Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "product", "repository", "version", "release_tag", "channel", "generated_at_utc", "architecture", "firmware", "boot_protocol_version", "minimum_supported_version", "release_url", "release_notes_url", "package", "payload", "security"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "product": { "const": "YVANO OS" },
+    "repository": { "const": "selimstone/yvano-os" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "release_tag": { "type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "channel": { "enum": ["stable"] },
+    "generated_at_utc": { "type": "string", "format": "date-time" },
+    "architecture": { "const": "x86_64" },
+    "firmware": { "const": "UEFI" },
+    "boot_protocol_version": { "type": "integer", "minimum": 1 },
+    "minimum_supported_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "release_url": { "type": "string", "format": "uri", "pattern": "^https://github\\.com/selimstone/yvano-os/releases/tag/v" },
+    "release_notes_url": { "type": "string", "format": "uri", "pattern": "^https://github\\.com/selimstone/yvano-os/releases/tag/v" },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "download_url", "size_bytes", "sha256"],
+      "properties": {
+        "file": { "type": "string", "pattern": "^yvano-os-v[0-9]+\\.[0-9]+\\.[0-9]+-uefi-update\\.zip$" },
+        "download_url": { "type": "string", "format": "uri", "pattern": "^https://github\\.com/selimstone/yvano-os/releases/download/v" },
+        "size_bytes": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "payload": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "size_bytes", "sha256"],
+        "properties": {
+          "path": { "enum": ["payload/yvano-bootloader.efi", "payload/yvano-kernel.efi", "payload/YVANO.VERSION"] },
+          "size_bytes": { "type": "integer", "minimum": 1 },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        }
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provenance", "attestation_required", "attestation_workflow", "secure_boot_signing"],
+      "properties": {
+        "provenance": { "const": "github-artifact-attestation" },
+        "attestation_required": { "const": true },
+        "attestation_workflow": { "const": ".github/workflows/release.yml" },
+        "secure_boot_signing": { "const": "local-enrolled-mok-required" }
+      }
+    }
+  }
+}

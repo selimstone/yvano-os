@@ -34,3 +34,10 @@ GOP, UEFI firmware'in sağladığı grafik protokolüdür; native GPU sürücüs
 5. HID report descriptor ayrıştırma ve USB klavye/fare.
 6. USB Mass Storage BOT/SCSI, block device ve partition discovery.
 7. FAT32 read/write ve QEMU reboot persistence.
+
+
+## Güncelleme desteğiyle ilişkili sürücü sınırı
+
+MVP 0.3.2'deki USB güncellemesi kernel sürücüsü değildir; Windows ana makinesinin Storage API'lerini kullanır. Kernel tarafında PCI keşfi, xHCI, USB Mass Storage, block-device, GPT/MBR ve kalıcı FAT32 desteği hâlâ yoktur. Kernel'de ağ/Wi-Fi sürücüsü ve TLS/HTTP istemcisi de bulunmaz.
+
+Bu nedenle mevcut aygıt sürücüleri, YVANO masaüstünün kendi içinden GitHub'a bağlanıp güncelleme paketi indirmesi için yeterli değildir. Host-side updater desteği, kernel'in USB veya ağ aygıtlarını kullandığı anlamına gelmez.

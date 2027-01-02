@@ -334,7 +334,7 @@ jobs:
       - name: Upload Secure Boot media template
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.3.0-secure-boot-template
+          name: yvano-os-secure-boot-template
           path: build/secure-boot/
           if-no-files-found: error
 

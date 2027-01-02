@@ -1,0 +1,47 @@
+# YVANO OS Güncelleme Sistemi — MVP 0.3.2
+
+## Durum özeti
+
+MVP 0.3.2, YVANO UEFI medyaları için sürüm paketleme, provenance doğrulama ve Windows ana makinesinden USB güncelleme temelini ekler. Bu bir işletim sistemi içi otomatik güncelleme istemcisi değildir.
+
+Mevcut kernel; UEFI Boot Services'ten çıktıktan sonra GOP framebuffer ve PS/2 polling masaüstü döngüsünde çalışır. Mevcut kodda TCP/IP veya Wi-Fi ağı, HTTP/TLS istemcisi, USB Mass Storage, block-device arabirimi, GPT/MBR keşfi, FAT32 dosya sistemi veya kalıcı kullanıcı alanı yoktur. RAMFS verileri yeniden başlatmada kaybolur. Ayarlar uygulaması bilgi amaçlıdır. Bu nedenle kernel kendi içinden GitHub'a bağlanamaz, paketi indiremez veya önyükleme dosyalarını güvenli biçimde değiştiremez.
+
+## MVP 0.3.2'de çalışan tasarım
+
+1. Cargo workspace sürümü, sürüm kaynaklarından biridir.
+2. scripts/build.ps1 UEFI bootloader ve kernel imajlarını derler ve EFI/BOOT/YVANO.VERSION dosyasını üretir.
+3. scripts/New-UpdatePackage.ps1 bu imajları ve sürüm işaretçisini ZIP paketine alır; paket ve her payload dosyası için boyut ve SHA-256 kaydı içeren manifest üretir.
+4. update/manifest.schema.json manifest sözleşmesini tanımlar.
+5. .github/workflows/release.yml, kararlı bir vMAJOR.MINOR.PATCH etiketi main üzerinde bulunan commit'i işaret ediyorsa paketi üretir, GitHub artifact attestation oluşturur ve Release asset'lerini yayımlar.
+6. Windows ana makinesinde scripts/Update-Usb.ps1 GitHub Release manifest ve ZIP dosyalarının attestation'ını, boyutlarını ve hash'lerini doğrular.
+7. Standart UEFI medyasında bootloader ve kernel güncellenir. Secure Boot medyasında shim (BOOTX64.EFI) ve MokManager (mmx64.efi) korunur; yalnızca YVANO ikinci aşama bootloader'ı (grubx64.efi) ve kernel, ilgili USB'deki açık MOK sertifikasının özel anahtarıyla yeniden imzalanır.
+8. Önceki EFI dosyaları USB üzerindeki YVANO-UPDATE-BACKUPS klasörüne alınır; işlem hatasında script bunları geri kopyalamayı dener.
+
+## Güven sınırları
+
+- Paket SHA-256 kontrolü aktarımın ve dosya içeriğinin beklenen değerle eşleşmesini sağlar; tek başına yayıncı kimliğini kanıtlamaz.
+- GitHub artifact attestation doğrulaması, dosyanın belirtilen repository ve release workflow bağlamında üretildiğini doğrulamak için kullanılır.
+- Secure Boot MOK imzası, firmware shim zincirinin YVANO EFI imajını kabul etmesi içindir; GitHub provenance kontrolünün yerine geçmez.
+- Shim, MokManager, firmware PK/KEK/db/dbx, Windows Boot Manager ve dahili EFI System Partition değiştirilmez.
+- USB bölümü yeniden biçimlendirilmez.
+- Mevcut güncelleyici A/B bölümleme veya elektrik kesintisine dayanıklı atomik güncelleme sağlamaz. Dosya yedekleri manuel kurtarma içindir; güç kesintisi veya USB çıkarılması sırasında bozulmayı kesin olarak önlemez.
+
+## Kullanım
+
+Önce GitHub CLI oturumunu açın ve Windows PowerShell'i yönetici olarak başlatın. USB sürücü harfini Windows Disk Yönetimi veya Get-Partition ile doğrulayın.
+
+YVANO.VERSION bulunan medyada mevcut sürüm otomatik tespit edilir:
+
+    .\scripts\Update-Usb.ps1 -DriveLetter E -WhatIf
+
+İşlemi uygulamak için -WhatIf kaldırılır. İlk 0.3.0 medyalarında YVANO.VERSION bulunmuyorsa sürümü açıkça belirtin:
+
+    .\scripts\Update-Usb.ps1 -DriveLetter E -CurrentVersion 0.3.0 -WhatIf
+
+Sonra aynı komutu -WhatIf olmadan yeniden çalıştırın. Betik ayrıca gerçek işlemden önce tam onay metni ister. TargetVersion parametresi belirli bir kararlı GitHub Release seçmek içindir.
+
+Güvenli Secure Boot medyası güncellemesi için o USB'yi ilk hazırlayan Windows hesabındaki yerel MOK sertifikasının özel anahtarının mevcut ve geçerli olması gerekir. Yalnızca USB'deki açık sertifika yeterli değildir.
+
+## 0.3.2 kapsamı dışındaki gelecek işler
+
+Ayarlar içinden güncelleme için en azından güvenilir ağ sürücüleri, TLS/HTTP istemcisi, kalıcı güncelleme staging alanı, yazılabilir block-device sürücüsü, bölüm keşfi ve güncellemeyi firmware boot zinciriyle koordine eden bir boot/update service gerekir. Daha güvenli bir ürün akışında A/B system slot veya journaled staging ve boot-success işaretçisiyle otomatik rollback tasarlanmalıdır. Bu bileşenler mevcut mimaride olmadığından MVP 0.3.2'de tamamlanmış gibi gösterilmez.

@@ -266,7 +266,9 @@ fn parse_options(options: &[u8]) -> Result<ParsedOptions, DhcpError> {
         }
         let length = *options.get(cursor).ok_or(DhcpError::InvalidOptions)? as usize;
         cursor += 1;
-        let end = cursor.checked_add(length).ok_or(DhcpError::InvalidOptions)?;
+        let end = cursor
+            .checked_add(length)
+            .ok_or(DhcpError::InvalidOptions)?;
         let value = options.get(cursor..end).ok_or(DhcpError::InvalidOptions)?;
         match code {
             53 if length == 1 => parsed.message_type = Some(value[0]),
@@ -444,13 +446,7 @@ mod tests {
         let ip = crate::network::parse_ipv4(discover.payload).unwrap();
         assert_eq!(ip.destination, BROADCAST_IP);
 
-        let offer_len = response(
-            client.transaction_id,
-            mac,
-            2,
-            [10, 0, 2, 15],
-            &mut frame,
-        );
+        let offer_len = response(client.transaction_id, mac, 2, [10, 0, 2, 15], &mut frame);
         let offer = client.receive(&frame[..offer_len]).unwrap().unwrap();
         assert_eq!(offer.address, [10, 0, 2, 15]);
         assert_eq!(client.state(), DhcpState::Offered);
@@ -459,13 +455,7 @@ mod tests {
         assert_eq!(client.state(), DhcpState::RequestSent);
         assert!(request_len > discover_len);
 
-        let ack_len = response(
-            client.transaction_id,
-            mac,
-            5,
-            [10, 0, 2, 15],
-            &mut frame,
-        );
+        let ack_len = response(client.transaction_id, mac, 5, [10, 0, 2, 15], &mut frame);
         let lease = client.receive(&frame[..ack_len]).unwrap().unwrap();
         assert_eq!(lease.router, [10, 0, 2, 2]);
         assert_eq!(lease.dns_server, [10, 0, 2, 3]);

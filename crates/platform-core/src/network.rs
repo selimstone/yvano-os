@@ -183,7 +183,6 @@ pub fn parse_tcp(segment: &[u8]) -> Result<TcpSegment<'_>, PacketError> {
     })
 }
 
-
 /// Build an Ethernet II / IPv4 / UDP frame with valid IPv4 and UDP checksums.
 pub fn build_udp_ipv4_frame(
     source_mac: [u8; 6],

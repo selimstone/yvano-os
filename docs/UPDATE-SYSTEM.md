@@ -86,7 +86,7 @@ Sanal USB testi, gerçek bir USB kontrolcüsü veya firmware üzerinde çalışm
 
 ## Kernel transport and storage implementation
 
-The kernel links a no_std yvano-platform-core crate. Its 41 host tests cover block I/O bounds, GPT/MBR/FAT32 metadata, FAT32 root-file creation/readback, Ethernet/IPv4/UDP/TCP parsing, DHCP/ARP/DNS, SHA-256, manifest validation and A/B boot-control policy.
+The kernel links a no_std yvano-platform-core crate. Its 43 host tests cover block I/O bounds, GPT/MBR/FAT32 metadata, FAT32 root-file creation/readback, Ethernet/IPv4/UDP/TCP parsing, DHCP/ARP/DNS, SHA-256, manifest validation and A/B boot-control policy.
 
 Under QEMU/OVMF, CI verifies:
 - PCI discovery sees the emulated 82540EM network controller.

@@ -12,7 +12,7 @@ Windows PowerShell'de depo kökünden:
 
     .\scripts\build.ps1
     .\scripts\New-UpdatePackage.ps1 -Version 0.3.4 -MinimumSupportedVersion 0.3.0
-    .\scripts\Test-UpdatePackage.ps1 -Version 0.3.2
+    .\scripts\Test-UpdatePackage.ps1 -Version 0.3.4
 
 İlk komut UEFI imajlarını build klasörüne kopyalar ve EFI/BOOT/YVANO.VERSION üretir. İkinci komut sadece dolu ve mevcut iki EFI artifact'ını paketler; dosya boyutları ve SHA-256 değerleriyle manifest üretir. Üçüncü komut ZIP girişlerini, sürümü, manifest değerlerini ve payload hash'lerini yeniden okuyarak doğrular.
 

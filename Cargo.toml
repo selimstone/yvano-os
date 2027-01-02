@@ -4,6 +4,7 @@ members = [
     "bootloader",
     "kernel",
     "crates/boot-info",
+    "crates/platform-core",
 ]
 
 [workspace.package]

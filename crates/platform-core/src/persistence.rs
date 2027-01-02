@@ -157,16 +157,16 @@ impl<D: BlockDevice> PersistentStore<D> {
         let checksum = crc32(&bank[..checksum_offset]);
         bank[checksum_offset..checksum_offset + 4].copy_from_slice(&checksum.to_le_bytes());
 
-        match self.volume.root_file_size(target)? {
+        match self.volume.root_file_size(&target)? {
             Some(size) if size as usize == BANK_FILE_SIZE => {
-                self.volume.write_root_file(target, bank)?;
+                self.volume.write_root_file(&target, bank)?;
             }
             Some(_) => {
                 return Err(PersistenceError::Storage(
                     StorageError::BufferLengthMismatch,
                 ));
             }
-            None => self.volume.create_root_file(target, bank)?,
+            None => self.volume.create_root_file(&target, bank)?,
         }
 
         let Some((verified_generation, verified_len)) = self.read_bank(&target, scratch)? else {

@@ -39,3 +39,13 @@ Güncelleme kodu bu aşamada kernel içinde çalışmaz. Windows host tarafında
 Bu tasarım mevcut boot zincirini korur: normal UEFI medyasında BOOTX64.EFI YVANO bootloader'dır; Secure Boot medyasında BOOTX64.EFI Microsoft imzalı shim, grubx64.efi ise MOK imzalı YVANO bootloader'dır. Updater iki düzeni ayırt eder ve Secure Boot medyasında shim/MokManager dosyalarını güncellemez.
 
 Kernel içinden Güncellemeler UI'sı henüz mümkün değildir. Ağ yığını, TLS istemcisi, USB block-device, kalıcı dosya sistemi, bölüm keşfi ve güvenilir boot/update servisi gelecekteki bağımsız mimari kilometre taşlarıdır. A/B sistem slotu veya atomik rollback mevcut sistemin özelliği değildir.
+
+## Platform-core groundwork added in MVP 0.3.2
+
+The kernel now links a hardware-independent no_std crate that is also tested on the host:
+- A bounded block-device contract rejects mismatched buffers and out-of-range I/O before a driver is called.
+- GPT header and entry parsing validates bounds and CRC-32; FAT32 BPB parsing rejects FAT12/16, malformed and undersized volumes.
+- Ethernet II, unfragmented IPv4, UDP and TCP header decoders validate frame boundaries and supported checksums.
+- Update policy parses strict MAJOR.MINOR.PATCH versions, checks architecture/boot-protocol compatibility and enforces a boot-health-aware transaction state machine.
+
+These are tested core algorithms, not hardware drivers. No PCI, SATA/NVMe, xHCI/USB-storage NIC driver, DHCP client, TCP connection engine, TLS implementation or GitHub HTTP client is claimed by this change. The firmware currently exits UEFI Boot Services before entering the desktop, so UEFI file/network protocols are not available to the running kernel.

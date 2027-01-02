@@ -351,13 +351,7 @@ impl Framebuffer {
 
         let inner_width = width.saturating_sub(radius.saturating_mul(2));
         let middle_height = height.saturating_sub(radius.saturating_mul(2));
-        self.fill_rect(
-            x.saturating_add(radius),
-            y,
-            inner_width,
-            height,
-            color,
-        );
+        self.fill_rect(x.saturating_add(radius), y, inner_width, height, color);
         self.fill_rect(x, y.saturating_add(radius), radius, middle_height, color);
         self.fill_rect(
             x.saturating_add(width.saturating_sub(radius)),
@@ -402,9 +396,13 @@ impl Framebuffer {
 
                 let alpha = |coverage: u16| ((coverage * 255) / 16) as u8;
                 let top_y = y.saturating_add(py);
-                let bottom_y = y.saturating_add(height.saturating_sub(radius)).saturating_add(py);
+                let bottom_y = y
+                    .saturating_add(height.saturating_sub(radius))
+                    .saturating_add(py);
                 let left_x = x.saturating_add(px);
-                let right_x = x.saturating_add(width.saturating_sub(radius)).saturating_add(px);
+                let right_x = x
+                    .saturating_add(width.saturating_sub(radius))
+                    .saturating_add(px);
 
                 self.draw_pixel_alpha(left_x, top_y, color, alpha(top_left));
                 self.draw_pixel_alpha(right_x, top_y, color, alpha(top_right));

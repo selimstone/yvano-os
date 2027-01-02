@@ -34,16 +34,15 @@ Bu henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları
 
 `mvp/0.3.0` dalı Inter font rasterizasyonu ve alpha-blended çizim, CMOS RTC saat/tarih alanı, bildirim paneli, Türkçe Q PS/2 klavye eşlemesi ve Dosya Yöneticisi içerir. Dosya işlemleri şu anda kalıcı disk üzerinde değil, yeniden başlatmada silinen sınırlı RAM dosya sisteminde gerçekleştirilir. Wi-Fi/ses/pil simgeleri görseldir; bu aygıt sürücüleri mevcut değildir. Dalın doğrulama durumu ve kalan sınırlar [MVP 0.3.0 durum belgesinde](docs/MVP-0.3.0-STATUS.md) yer alır.
 
-## Secure Boot ve fiziksel cihaz testi
+## MVP 0.3.1 — masaüstü çizim ve güç yönetimi iyileştirmeleri
 
-Standart `build.ps1` çıktısındaki YVANO bootloader ve kernel imzasız geliştirme imajlarıdır; Secure Boot açık bir bilgisayarda doğrudan başlatılmamalıdır. Secure Boot medyası için Microsoft tarafından imzalanmış Fedora shim 16.1-7 ilk aşama olarak kullanılır. Shim'in MOK Manager'ı Fedora Secure Boot CA ile imzalıdır. YVANO bootloader (`grubx64.efi`) ve kernel (`YVANO.EFI`) ise geliştirici bilgisayarında oluşturulan yerel MOK sertifikasıyla ayrı ayrı imzalanır.
+`mvp/0.3.1`, görev çubuğunda hover kaynaklı dirty-region çizimini sınırlar; terminal yazımında yalnızca giriş satırını, dosya yeniden adlandırılırken yalnızca ad alanını yeniden çizer. Üstteki opak pencerenin sürüklenmesinde eski/yeni pencere ve imleç alanını tek clipped scene pass ile birleştirir. Başlat menüsü Başlat düğmesinin üstüne hizalanır ve geometrik Y simgesi kullanır. Başlat menüsü ile terminalden UEFI kapatma/yeniden başlatma istekleri desteklenir.
 
-CI, Secure Boot açık OVMF/QEMU ortamında shim → imzalı YVANO bootloader → imzalı kernel zincirini test eder. CI anahtarı yalnızca izole sanal makinede kullanılır; indirilebilir Secure Boot şablonuna veya depoya eklenmez. Gerçek bilgisayarda hazırlık için [USB kurulum yönergesini](docs/INSTALLATION.md) ve [Secure Boot teknik notunu](docs/SECURE-BOOT.md) izleyin.
+Wi-Fi simgesi bağlantı varmış izlenimi vermemesi için kullanılamaz durumunu gösterir. Gerçek Wi-Fi sürücüsü/ağ yığını, NTP ve saat dilimi, GPU compositor/vsync, tam DPI doğrulaması, USB HID, kalıcı disk/FAT32 ve fiziksel laptop doğrulaması henüz tamamlanmamıştır. Ayrıntılar [MVP 0.3.1 durum belgesinde](docs/MVP-0.3.1-STATUS.md) açıklanır.
 
-**Güvenlik sınırları:** Secure Boot kapatılmaz; PK/KEK/db/dbx platform güven veritabanları değiştirilmez; Windows Boot Manager veya dahili EFI System Partition'a dokunulmaz. MOK Manager'da kullanıcı tarafından onaylanan kayıt yalnızca shim'in MOK listesine YVANO sertifikasını ekler; bu işlem platform PK/KEK/db/dbx anahtarlarını değiştirmez. Özel imza anahtarı bilgisayarda parola korumalı PFX olarak saklanır ve USB'ye kopyalanmaz.
+## Güvenli geliştirme ve test
 
-QEMU doğrulaması fiziksel Acer klavye/touchpad uyumluluğunu kanıtlamaz. Mevcut girdi yolu PS/2 polling'dir; USB HID sürücüsü henüz yoktur.
-
+MVP 0.3.1 için desteklenen test yolu QEMU/OVMF sanal makinesidir. Fiziksel Windows bilgisayarda USB'den açılış veya kurulum yapılmamalıdır. BIOS/UEFI ayarları, Secure Boot, TPM, BitLocker, MOK/NVRAM, Windows Boot Manager, Windows EFI System Partition ve dahili disk bölümleri değiştirilmez.
 
 Windows PowerShell'de depo kökünden:
 
@@ -52,10 +51,12 @@ Windows PowerShell'de depo kökünden:
 .\scripts\run-qemu.ps1
 ```
 
-Ayrıntılar:
+QEMU'ya yalnızca depo içindeki `build\esp\` sanal medyası bağlanır; ana makinenin fiziksel diskleri eklenmez. Yerel sanal makine komut satırından yeniden başlatma isteğini kabul eder.
+
 - [BUILD.md](BUILD.md) — Windows derleme ve QEMU
-- [docs/TESTING.md](docs/TESTING.md) — test kapsamı
-- [docs/INSTALLATION.md](docs/INSTALLATION.md) — USB üzerinden güvenli deneme
+- [docs/TESTING.md](docs/TESTING.md) — QEMU regresyon test kapsamı
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) — yalnızca güvenli sanal test yönergesi
+- [docs/SECURE-BOOT.md](docs/SECURE-BOOT.md) — izole OVMF doğrulaması hakkında teknik not
 - [CHANGELOG.md](CHANGELOG.md) — sürüm notları
 
 ## Mimari

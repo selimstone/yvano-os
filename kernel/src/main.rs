@@ -334,11 +334,11 @@ fn main() -> Status {
         if let Some(store) = persistent_store.as_mut() {
             match store.load_latest(1, &mut persistent_fs_buffer, &mut persistent_scratch) {
                 Ok(Some((_, length))) if desktop.restore_persistent_files(&persistent_fs_buffer[..length]) => {
-                    serial_write(b"YVANO File Manager state restored: PASS\\r\\n");
+                    serial_write(b"YVANO File Manager state restored: PASS\r\n");
                 }
-                Ok(Some(_)) => serial_write(b"YVANO File Manager state rejected; defaults loaded.\\r\\n"),
-                Ok(None) => serial_write(b"YVANO File Manager has no saved state yet.\\r\\n"),
-                Err(_) => serial_write(b"YVANO File Manager state read failed.\\r\\n"),
+                Ok(Some(_)) => serial_write(b"YVANO File Manager state rejected; defaults loaded.\r\n"),
+                Ok(None) => serial_write(b"YVANO File Manager has no saved state yet.\r\n"),
+                Err(_) => serial_write(b"YVANO File Manager state read failed.\r\n"),
             }
         }
         let mut events = EventQueue::new();
@@ -582,11 +582,11 @@ fn main() -> Status {
                 if let Some(store) = persistent_store.as_mut() {
                     if let Some(length) = desktop.export_persistent_files(&mut persistent_fs_buffer) {
                         match store.save(1, &persistent_fs_buffer[..length], &mut persistent_scratch) {
-                            Ok(_) => serial_write(b"YVANO File Manager state saved: PASS\\r\\n"),
-                            Err(_) => serial_write(b"YVANO File Manager state save failed.\\r\\n"),
+                            Ok(_) => serial_write(b"YVANO File Manager state saved: PASS\r\n"),
+                            Err(_) => serial_write(b"YVANO File Manager state save failed.\r\n"),
                         }
                     } else {
-                        serial_write(b"YVANO File Manager state exceeds storage capacity.\\r\\n");
+                        serial_write(b"YVANO File Manager state exceeds storage capacity.\r\n");
                     }
                 }
             }

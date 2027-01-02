@@ -1458,17 +1458,31 @@ impl Desktop {
         let width = window.width;
         let height = window.height;
 
-        framebuffer.fill_rect(x + 14, y + 52, width.saturating_sub(28), 40, 0x1b2635);
+        framebuffer.fill_rounded_rect(
+            x + 14,
+            y + 52,
+            width.saturating_sub(28),
+            40,
+            8,
+            0x1b2635,
+        );
         let button_y = y + 57;
-        framebuffer.fill_rect(x + 20, button_y, 116, 30, 0x344b70);
+        framebuffer.fill_rounded_rect(x + 20, button_y, 116, 30, 8, 0x344b70);
         framebuffer.draw_text(x + 32, button_y + 10, "Yeni klasor", 0xf0f4fa, 1);
-        framebuffer.fill_rect(x + 144, button_y, 104, 30, 0x344b70);
+        framebuffer.fill_rounded_rect(x + 144, button_y, 104, 30, 8, 0x344b70);
         framebuffer.draw_text(x + 155, button_y + 10, "Yeni dosya", 0xf0f4fa, 1);
-        framebuffer.fill_rect(width + x - 108, button_y, 88, 30, 0x2b394c);
+        framebuffer.fill_rounded_rect(width + x - 108, button_y, 88, 30, 8, 0x2b394c);
         framebuffer.draw_text(width + x - 91, button_y + 10, "Yukari", 0xb8c7dc, 1);
 
         if self.file_name_editing {
-            framebuffer.fill_rect(x + 264, button_y, width.saturating_sub(390), 30, 0x101722);
+            framebuffer.fill_rounded_rect(
+                x + 264,
+                button_y,
+                width.saturating_sub(390),
+                30,
+                7,
+                0x101722,
+            );
             let name =
                 core::str::from_utf8(&self.file_name_buffer[..self.file_name_len]).unwrap_or("");
             framebuffer.draw_text(x + 274, button_y + 10, name, 0xf0f4fa, 1);
@@ -1481,11 +1495,12 @@ impl Desktop {
             );
         } else if let Some(entry) = self.file_preview {
             framebuffer.draw_text(x + 22, y + 110, "DOSYA ICERIGI", 0x9fb5d7, 1);
-            framebuffer.fill_rect(
+            framebuffer.fill_rounded_rect(
                 x + 18,
                 y + 132,
                 width.saturating_sub(36),
                 height.saturating_sub(154),
+                10,
                 0x111923,
             );
             if let Some(content) = self.ramfs.content(entry) {
@@ -1514,20 +1529,34 @@ impl Desktop {
                 };
                 let row_y = y + 130 + row * 30;
                 if self.selected_entry == Some(entry) {
-                    framebuffer.fill_rect(x + 18, row_y, width.saturating_sub(36), 28, 0x2b3b52);
+                    framebuffer.fill_rounded_rect(
+                        x + 18,
+                        row_y,
+                        width.saturating_sub(36),
+                        28,
+                        7,
+                        0x2b3b52,
+                    );
                 } else if self.cursor_x >= x + 18
                     && self.cursor_x < x + width.saturating_sub(18)
                     && self.cursor_y >= row_y
                     && self.cursor_y < row_y + 28
                 {
-                    framebuffer.fill_rect(x + 18, row_y, width.saturating_sub(36), 28, 0x253347);
+                    framebuffer.fill_rounded_rect(
+                        x + 18,
+                        row_y,
+                        width.saturating_sub(36),
+                        28,
+                        7,
+                        0x253347,
+                    );
                 }
 
                 let is_directory = self.ramfs.kind(entry) == Some(EntryKind::Directory);
                 let icon_color = if is_directory { 0xe4b85d } else { 0x8da9cf };
-                framebuffer.fill_rect(x + 28, row_y + 7, 18, 14, icon_color);
+                framebuffer.fill_rounded_rect(x + 28, row_y + 7, 18, 14, 3, icon_color);
                 if is_directory {
-                    framebuffer.fill_rect(x + 30, row_y + 4, 8, 4, 0xf0cd7b);
+                    framebuffer.fill_rounded_rect(x + 30, row_y + 4, 9, 5, 2, 0xf0cd7b);
                 } else {
                     framebuffer.fill_rect(x + 31, row_y + 10, 12, 1, 0x253347);
                 }
@@ -1628,7 +1657,7 @@ impl Desktop {
         if (menu_x + 12..menu_x + 308).contains(&self.cursor_x)
             && (y..y + 52).contains(&self.cursor_y)
         {
-            framebuffer.fill_rect(menu_x + 10, y, 300, 52, 0x34465f);
+            framebuffer.fill_rounded_rect(menu_x + 10, y, 300, 52, 8, 0x34465f);
         }
         self.draw_app_icon(framebuffer, menu_x + 18, y, app);
         framebuffer.draw_text(menu_x + 86, y + 9, menu_item_title(app), 0xf1f1f1, 2);
@@ -1656,28 +1685,31 @@ impl Desktop {
             && (y + 10..y + 32).contains(&self.cursor_y);
         let close_hover = (close_x..close_x + 26).contains(&self.cursor_x)
             && (y + 10..y + 32).contains(&self.cursor_y);
-        framebuffer.fill_rect(
+        framebuffer.fill_rounded_rect(
             minimize_x,
             y + 10,
             26,
             22,
+            6,
             if minimize_hover { 0x536783 } else { 0x34465f },
         );
         framebuffer.draw_text(minimize_x + 9, y + 17, "-", 0xe7edf7, 1);
-        framebuffer.fill_rect(
+        framebuffer.fill_rounded_rect(
             maximize_x,
             y + 10,
             26,
             22,
+            6,
             if maximize_hover { 0x536783 } else { 0x34465f },
         );
-        framebuffer.fill_rect(maximize_x + 7, y + 15, 12, 11, 0xb9c9df);
-        framebuffer.fill_rect(maximize_x + 9, y + 17, 8, 7, 0x34465f);
-        framebuffer.fill_rect(
+        framebuffer.fill_rounded_rect(maximize_x + 7, y + 15, 12, 11, 2, 0xb9c9df);
+        framebuffer.fill_rounded_rect(maximize_x + 9, y + 17, 8, 7, 1, 0x34465f);
+        framebuffer.fill_rounded_rect(
             close_x,
             y + 10,
             26,
             22,
+            6,
             if close_hover { 0xc65361 } else { 0x9c4652 },
         );
         framebuffer.draw_text(close_x + 9, y + 17, "X", 0xffffff, 1);
@@ -1726,7 +1758,14 @@ impl Desktop {
             App::Files => self.draw_file_manager(framebuffer, window),
             App::Terminal => {
                 framebuffer.draw_text(x + 22, y + 64, "ÇEKİRDEK KONSOLU", 0x91a6c4, 2);
-                framebuffer.fill_rect(x + 18, y + 86, w.saturating_sub(36), 66, 0x111923);
+                framebuffer.fill_rounded_rect(
+                    x + 18,
+                    y + 86,
+                    w.saturating_sub(36),
+                    66,
+                    9,
+                    0x111923,
+                );
                 framebuffer.draw_text(x + 28, y + 98, self.terminal_output, 0xb4c2d5, 2);
                 framebuffer.draw_text(x + 28, y + 128, ">", 0x7595f5, 2);
                 let text =
@@ -2719,6 +2758,29 @@ fn draw_ridge(
         }
         .min(height.saturating_sub(1));
         framebuffer.fill_rect(x, y, 1, height.saturating_sub(y), color);
+    }
+
+    // A coverage-sampled contour softens the stepped edge of the low-poly
+    // wallpaper silhouette without changing its underlying color layers.
+    let (red, green, blue) = (
+        ((color >> 16) & 0xff) as u8,
+        ((color >> 8) & 0xff) as u8,
+        (color & 0xff) as u8,
+    );
+    let edge_color = ((u32::from(red.saturating_add(24).min(255))) << 16)
+        | ((u32::from(green.saturating_add(31).min(255))) << 8)
+        | u32::from(blue.saturating_add(38).min(255));
+    for segment in 0..5 {
+        let start_x = width.saturating_mul(segment) / 5;
+        let end_x = width.saturating_mul(segment + 1) / 5;
+        framebuffer.draw_line(
+            start_x as f32,
+            points[segment] as f32,
+            end_x as f32,
+            points[segment + 1] as f32,
+            1.35,
+            edge_color,
+        );
     }
 }
 

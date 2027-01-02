@@ -50,6 +50,14 @@ pub enum StorageError {
     UnsupportedMbrPartitionType,
     /// FAT32 cluster number or entry encoding is invalid.
     InvalidFat32Cluster,
+    /// Caller output buffer is smaller than the requested file.
+    OutputBufferTooSmall,
+    /// A file chain ended before its directory-declared size was read.
+    Fat32ChainEndedEarly,
+    /// The requested root-directory file does not exist.
+    DirectoryEntryNotFound,
+    /// The entry is a directory or otherwise unsupported.
+    UnsupportedDirectoryEntry,
 }
 
 /// Geometry advertised by a block device.

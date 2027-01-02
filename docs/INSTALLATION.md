@@ -1,63 +1,58 @@
-# YVANO OS MVP 0.3.0 — Secure Boot ile USB denemesi
+# YVANO OS MVP 0.3.1 — güvenli sanal test
 
-Bu yönerge, Secure Boot açık x86-64 UEFI bilgisayar için hazırlanmıştır. Standart `build.ps1` çıktısını doğrudan başlatmayın; oradaki YVANO EFI dosyaları imzasız geliştirme imajlarıdır.
+## Fiziksel cihaz uyarısı
+
+MVP 0.3.1 için fiziksel Acer/Windows bilgisayarda USB'den açılış veya kurulum yapılmayacaktır. Bu sürümün test yolu yalnızca QEMU/OVMF sanal makinesidir.
+
+**Şunları yapmayın:**
+- BIOS/UEFI Boot Order veya Secure Boot ayarlarını değiştirmeyin.
+- Secure Boot'u kapatmayın; PK, KEK, db, dbx veya MOK/NVRAM kayıtlarını değiştirmeyin.
+- TPM'yi temizlemeyin veya BitLocker koruyucularını değiştirmeyin.
+- Windows Boot Manager, Windows EFI System Partition veya dahili disk bölümlerine yazmayın.
+- `prepare-secure-boot.ps1` betiğini MVP 0.3.1 doğrulama sürecinin parçası olarak çalıştırmayın.
+- YVANO EFI imajlarını fiziksel bilgisayarda başlatmayı denemeyin.
+
+Bu karar, önceki fiziksel denemede yaşanan BitLocker kurtarma ekranının tekrarını önlemek içindir.
 
 ## 1. Ön koşullar
 
-- Windows PowerShell'i **Yönetici olarak** açın.
-- GitHub CLI kurulu ve oturum açılmış olmalıdır: `gh auth status`.
-- Repo `mvp/0.3.0` dalında güncel olmalıdır.
-- Yalnızca YVANO için kullanılacak FAT32 USB belleği takın. Hazırlama betiği varsayılan olarak `D:` sürücüsünü ve 12–18 GB USB diski doğrular.
+- Windows 11
+- Rust stable ve `x86_64-unknown-uefi` hedefi
+- QEMU/OVMF (bu depodaki PowerShell betiği MSYS2 UCRT64 kurulum yolunu kullanır)
+- Git deposunun `mvp/0.3.1` dalı
 
-Depo kökünde:
+## 2. Derleme
+
+Depo kökünde PowerShell açın:
 
 ```powershell
-git switch mvp/0.3.0
+git switch mvp/0.3.1
 git pull --ff-only
+.\scripts\build.ps1
 ```
 
-## 2. Salt-okunur ön kontrol
+Betik yalnızca depo içindeki `target\` ve `build\esp\` klasörlerine çıktı üretir.
 
-Son başarılı GitHub Actions çalışmasının Run ID değerini kullanın:
+## 3. QEMU/OVMF üzerinde çalıştırma
 
 ```powershell
-.\scripts\prepare-secure-boot.ps1 -RunId <SUCCESSFUL_RUN_ID> -DriveLetter D -PreflightOnly
+.\scripts\run-qemu.ps1
 ```
 
-Bu aşama Secure Boot'un açık olduğunu, UEFI `db` içindeki Microsoft CA sertifikasını, shim ve MokManager imzalarını kontrol eder. Şablonu geçici klasöre indirir. **USB'yi biçimlendirmez, USB'ye dosya yazmaz, sertifika oluşturmaz ve firmware/NVRAM değişkenlerine yazmaz.** Ön kontrol hata verirse devam etmeyin; hiçbir disk değişikliği yapılmaz.
-
-## 3. Secure Boot medyasını hazırlama
-
-Ön kontrol başarılıysa aynı komutu `-PreflightOnly` olmadan çalıştırın:
+İkinci bellek yapılandırması:
 
 ```powershell
-.\scripts\prepare-secure-boot.ps1 -RunId <SUCCESSFUL_RUN_ID> -DriveLetter D
+.\scripts\run-qemu.ps1 -MemoryMB 1024
 ```
 
-Betik:
+QEMU'ya yalnızca deponun `build\esp\` klasörü sanal USB medya olarak bağlanır. Betik ana makinenin fiziksel disklerini, Windows EFI bölümünü veya Windows Boot Manager'ı sanal makineye eklemez. OVMF değişken dosyası depo içindeki `build\OVMF_VARS.fd` dosyasıdır ve her çalıştırmada temiz bir şablondan oluşturulur.
 
-1. YVANO için yerel Code Signing MOK sertifikası oluşturur veya mevcut olanı kullanır.
-2. Özel anahtarı parola korumalı PFX olarak `%USERPROFILE%\YVANO-SecureBoot` klasörüne yedekler. Bu dosyayı paylaşmayın ve USB'ye kopyalamayın.
-3. YVANO bootloader ve kernel EFI imajlarını bu yerel sertifikayla imzalar.
-4. Biçimlendirmeden hemen önce D: sürücüsünün 12–18 GB USB disk olduğunu tekrar kontrol eder.
-5. Yalnızca açıkça `YVANO-USB` onayı verildiğinde D: bölümünü FAT32 biçimlendirir ve imzalı dosyaları kopyalar.
+Masaüstündeki Kapat/Yeniden Başlat kontrolleri ve terminaldeki `poweroff`, `shutdown`, `kapat`, `reboot`, `restart` komutları sanal makineye UEFI Runtime isteği gönderir. Yerel QEMU betiği reboot olayını engellemez.
 
-Betik PK/KEK/db/dbx platform anahtarlarına, Secure Boot ayarına, Windows Boot Manager'a veya dahili EFI System Partition'a yazmaz. Ön kontrol veya imza doğrulaması başarısızsa USB biçimlendirmeye geçmez.
+## 4. Test kapsamı ve sınırlar
 
-## 4. İlk başlatma ve MOK kaydı
+GitHub Actions, Secure Boot açık OVMF/QEMU konuğunda imzalı shim → YVANO bootloader → imzalı kernel zincirini izole sanal firmware değişkenleriyle doğrular. Bu test ana makinenin firmware değişkenlerine veya güvenlik anahtarlarına dokunmaz.
 
-1. Bilgisayarı tek seferlik UEFI boot menüsünden SanDisk/USB seçeneğiyle başlatın. Kalıcı Boot Order değiştirmeyin.
-2. Shim, henüz güvenilir olmayan YVANO ikinci aşamasını gördüğünde MokManager ekranını açmalıdır.
-3. `Enroll key from disk` seçeneğini kullanın.
-4. USB'deki `EFI\BOOT\YVANO-MOK.cer` dosyasını seçip kaydı ekranda onaylayın.
-5. Yeniden başlatın ve tek seferlik boot menüsünden USB'yi tekrar seçin.
+QEMU etkileşim testleri; görev çubuğu hover geçişlerini, hızlı terminal yazımını, dosya adı yeniden adlandırma alanını, çoklu pencereyi, pencere sürükleme/resize işlemlerini, uygulama geçişini ve menü/terminal üzerinden yeniden başlatma ile kapatmayı kapsar.
 
-Bu kullanıcı onayı, sertifikayı shim'in MOK listesine kaydeder. MOK listesi shim'e ait ayrı bir güven veritabanıdır; Secure Boot'u kapatmaz ve firmware'in PK/KEK/db/dbx platform anahtarlarını değiştirmez. MOK kaydı NVRAM'de tutulur; bu nedenle fiziksel cihazda kullanıcı onayı olmadan yapılmaz. Betik bu kaydı kendisi yazmaz.
-
-## 5. Test kapsamı ve sınırlar
-
-GitHub Actions; Secure Boot açık OVMF/QEMU ortamında Microsoft imzalı shim, MOK ile imzalanmış YVANO bootloader ve YVANO kernel zincirini doğrular. Ayrıca 512 MB/1024 MB açılış ve sanal PS/2 masaüstü etkileşimleri test edilir.
-
-Bu, fiziksel dizüstü donanımının tümünü doğrulamaz. YVANO'nun mevcut girdi yolu PS/2 polling'dir; USB HID sürücüsü bulunmadığından Acer'ın dahili klavyesi/touchpad'i masaüstünde çalışmayabilir. Gerçek donanım testi ilk açılışta ayrıca doğrulanmalıdır.
-
-YVANO MVP dahili diske, Windows bölümlerine, EFI System Partition'a veya Windows Boot Manager'a kurulum yapmaz. Kalıcı kurulum ve çift önyükleme yapılandırması bu sürümün kapsamında değildir.
+QEMU sonuçları fiziksel Wi-Fi, GPU/compositor, laptop klavye/touchpad veya gerçek cihaz ACPI davranışını kanıtlamaz. Wi-Fi sürücüsü/ağ yığını, NTP/saat dilimi, GPU hızlandırması, USB HID ve kalıcı FAT32 depolama tamamlanana kadar fiziksel cihaz testi kapsam dışıdır.

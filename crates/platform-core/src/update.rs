@@ -162,7 +162,6 @@ pub fn transition(
 }
 
 
-
 /// Stable boot slot identifier used by the A/B boot-control record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -298,7 +297,10 @@ impl BootControlRecord {
         if self.pending_slot.is_some() {
             return Err(BootControlError::UpdateAlreadyPending);
         }
-        if slot == self.active_slot || version <= self.active_version || !(1..=3).contains(&attempts) {
+        if slot == self.active_slot
+            || version <= self.active_version
+            || !(1..=3).contains(&attempts)
+        {
             return Err(BootControlError::InvalidStagingRequest);
         }
         self.pending_slot = Some(slot);
@@ -330,7 +332,9 @@ impl BootControlRecord {
     /// Confirm the pending slot after the new kernel has passed its health check.
     pub fn confirm_pending(&mut self) -> Result<(), BootControlError> {
         let slot = self.pending_slot.ok_or(BootControlError::NoPendingUpdate)?;
-        let version = self.pending_version.ok_or(BootControlError::NoPendingUpdate)?;
+        let version = self
+            .pending_version
+            .ok_or(BootControlError::NoPendingUpdate)?;
         self.active_slot = slot;
         self.active_version = version;
         self.pending_slot = None;
@@ -372,13 +376,10 @@ fn read_version(input: &[u8]) -> Option<Version> {
 mod tests {
     use super::*;
 
-
     #[test]
     fn boot_control_record_is_crc_checked_and_round_trips() {
         let mut record = BootControlRecord::initial(Version::new(0, 3, 2));
-        record
-            .stage(BootSlot::B, Version::new(0, 3, 4), 1)
-            .unwrap();
+        record.stage(BootSlot::B, Version::new(0, 3, 4), 1).unwrap();
         let encoded = record.encode();
         assert_eq!(BootControlRecord::decode(&encoded), Some(record));
 
@@ -405,9 +406,7 @@ mod tests {
     #[test]
     fn healthy_pending_boot_promotes_new_slot() {
         let mut record = BootControlRecord::initial(Version::new(0, 3, 2));
-        record
-            .stage(BootSlot::B, Version::new(0, 3, 4), 2)
-            .unwrap();
+        record.stage(BootSlot::B, Version::new(0, 3, 4), 2).unwrap();
         assert_eq!(record.select_next_boot(), BootSlot::B);
         record.confirm_pending().unwrap();
         assert_eq!(record.active_slot, BootSlot::B);

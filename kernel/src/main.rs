@@ -96,8 +96,15 @@ fn main() -> Status {
                 }
             }
         }
-        Err(_) => {
-            serial_write(b"ATA primary master: NOT AVAILABLE\r\n");
+        Err(error) => {
+            serial_write(b"ATA primary master probe failed: ");
+            serial_write(match error {
+                yvano_platform_core::storage::StorageError::DeviceNotReady => b"DEVICE NOT READY",
+                yvano_platform_core::storage::StorageError::DeviceIo => b"DEVICE I/O ERROR",
+                yvano_platform_core::storage::StorageError::UnsupportedDevice => b"UNSUPPORTED DEVICE",
+                _ => b"OTHER STORAGE ERROR",
+            });
+            serial_write(b"\r\n");
             false
         }
     };
@@ -117,7 +124,11 @@ fn main() -> Status {
                     serial_write(b"e1000 Ethernet controller: READY\r\n");
                     network_device = Some(interface);
                 }
-                Err(_) => serial_write(b"e1000 Ethernet controller: INITIALIZATION FAILED\r\n"),
+                Err(message) => {
+                    serial_write(b"e1000 Ethernet initialization failed: ");
+                    serial_write(message.as_bytes());
+                    serial_write(b"\r\n");
+                }
             }
             break;
         }

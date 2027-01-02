@@ -6,9 +6,7 @@
 use core::arch::asm;
 use yvano_platform_core::{
     acpi::{EcamRegion, McfgInfo},
-    hardware::{
-        PciBusRange, PciConfigAccess, PciFunctionInventory, PciScanStats, scan_pci_region,
-    },
+    hardware::{PciBusRange, PciConfigAccess, PciFunctionInventory, PciScanStats, scan_pci_region},
 };
 
 const CONFIG_ADDRESS: u16 = 0x0cf8;
@@ -102,14 +100,7 @@ impl PciConfigAccess for LegacyMechanismOne {
             return None;
         }
         // SAFETY: The kernel runs at ring 0 on x86-64 PC-compatible hardware.
-        Some(unsafe {
-            read_config_dword(
-                bus,
-                device,
-                function,
-                register_offset as u8,
-            )
-        })
+        Some(unsafe { read_config_dword(bus, device, function, register_offset as u8) })
     }
 }
 

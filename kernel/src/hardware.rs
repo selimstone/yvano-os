@@ -6,7 +6,7 @@
 use crate::pci;
 use uefi::table::cfg::ConfigTableEntry;
 use yvano_platform_core::{
-    acpi::{self, AcpiError, McfgInfo, MadtInfo, MAX_ACPI_TABLE_SIZE, SDT_HEADER_SIZE},
+    acpi::{self, AcpiError, MAX_ACPI_TABLE_SIZE, MadtInfo, McfgInfo, SDT_HEADER_SIZE},
     hardware::HardwareInventory,
 };
 

@@ -138,7 +138,7 @@ impl RamFs {
             if !valid_name(name) || (kind == EntryKind::File && core::str::from_utf8(content_data).is_err()) {
                 return false;
             }
-            let (mut name_bytes, _) = name_bytes(name);
+            let (name_buffer, _) = name_bytes(name);
             let mut content = [0u8; CONTENT_CAPACITY];
             content[..content_len].copy_from_slice(content_data);
             restored[index] = Entry {
@@ -146,7 +146,7 @@ impl RamFs {
                 parent,
                 trashed_parent,
                 kind,
-                name: core::mem::replace(&mut name_bytes, [0; NAME_CAPACITY]),
+                name: name_buffer,
                 name_len: name_len as u8,
                 content,
                 content_len: content_len as u16,

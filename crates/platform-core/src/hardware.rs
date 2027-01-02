@@ -84,7 +84,6 @@ impl PciFunction {
     }
 }
 
-
 /// PCI bus range selected by firmware discovery or legacy configuration access.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PciBusRange {
@@ -200,13 +199,8 @@ pub fn scan_pci_region<A: PciConfigAccess>(
                 let id = if function == 0 {
                     function_zero_id
                 } else {
-                    match access.read_config_dword(
-                        range.segment_group,
-                        bus,
-                        device,
-                        function,
-                        0x00,
-                    ) {
+                    match access.read_config_dword(range.segment_group, bus, device, function, 0x00)
+                    {
                         Some(value) => value,
                         None => {
                             stats.access_errors = stats.access_errors.saturating_add(1);
@@ -219,23 +213,15 @@ pub fn scan_pci_region<A: PciConfigAccess>(
                     continue;
                 }
 
-                let Some(class) = access.read_config_dword(
-                    range.segment_group,
-                    bus,
-                    device,
-                    function,
-                    0x08,
-                ) else {
+                let Some(class) =
+                    access.read_config_dword(range.segment_group, bus, device, function, 0x08)
+                else {
                     stats.access_errors = stats.access_errors.saturating_add(1);
                     continue;
                 };
-                let Some(function_header) = access.read_config_dword(
-                    range.segment_group,
-                    bus,
-                    device,
-                    function,
-                    0x0c,
-                ) else {
+                let Some(function_header) =
+                    access.read_config_dword(range.segment_group, bus, device, function, 0x0c)
+                else {
                     stats.access_errors = stats.access_errors.saturating_add(1);
                     continue;
                 };
@@ -549,14 +535,9 @@ mod tests {
                 return None;
             }
 
-            let matched = self.functions[..self.len]
-                .iter()
-                .flatten()
-                .find(|entry| {
-                    entry.device == device
-                        && entry.function == function
-                        && entry.bus == bus
-                });
+            let matched = self.functions[..self.len].iter().flatten().find(|entry| {
+                entry.device == device && entry.function == function && entry.bus == bus
+            });
             match register_offset {
                 0x00 => Some(matched.map_or(u32::MAX, |entry| {
                     ((entry.device_id as u32) << 16) | entry.vendor_id as u32

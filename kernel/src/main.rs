@@ -157,9 +157,22 @@ fn main() -> Status {
         let mut notification_click_reported = false;
         let mut first_left_click_location_reported = false;
         let mut first_nonzero_mouse_buttons_reported = false;
+        let mut raw_mouse_button_packet_reported = false;
 
         loop {
             controller.poll(&mut events);
+            let (raw_button_bytes, _sync_rejections, parsed_button_packets, last_button_status) =
+                controller.mouse_debug_counters();
+            if raw_button_bytes > 0 && !raw_mouse_button_packet_reported {
+                serial_write(b"PS/2 raw mouse button status byte: ");
+                serial_write_u64(last_button_status as u64);
+                serial_write(b"\r\nPS/2 raw mouse button bytes: ");
+                serial_write_u64(raw_button_bytes);
+                serial_write(b"\r\nPS/2 parsed mouse button packets: ");
+                serial_write_u64(parsed_button_packets);
+                serial_write(b"\r\nPS/2 raw mouse button diagnostic: PASS\r\n");
+                raw_mouse_button_packet_reported = true;
+            }
             let before = desktop.snapshot();
             let mut left_click_seen = false;
             let mut window_drag_moved = false;

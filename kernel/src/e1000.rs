@@ -235,7 +235,11 @@ impl E1000 {
                 (word2 >> 8) as u8,
             ];
         }
-        if nic.mac_address.iter().all(|byte| *byte == 0 || *byte == 0xff) {
+        if nic
+            .mac_address
+            .iter()
+            .all(|byte| *byte == 0 || *byte == 0xff)
+        {
             return Err("e1000 EEPROM reported an invalid MAC address");
         }
 

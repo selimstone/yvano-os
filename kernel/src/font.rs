@@ -10,11 +10,11 @@ const ASCII_FIRST: u8 = 32;
 const ASCII_COUNT: usize = 95;
 const TURKISH: [char; 12] = ['ğ', 'Ğ', 'ü', 'Ü', 'ş', 'Ş', 'ı', 'İ', 'ö', 'Ö', 'ç', 'Ç'];
 const CHARACTER_COUNT: usize = ASCII_COUNT + TURKISH.len();
-const SIZE_COUNT: usize = 2;
+const SIZE_COUNT: usize = 4;
 const GLYPH_COUNT: usize = CHARACTER_COUNT * SIZE_COUNT;
-pub(super) const GLYPH_STRIDE: usize = 32;
+pub(super) const GLYPH_STRIDE: usize = 64;
 const GLYPH_AREA: usize = GLYPH_STRIDE * GLYPH_STRIDE;
-const FONT_SIZES: [f32; SIZE_COUNT] = [12.0, 18.0];
+const FONT_SIZES: [f32; SIZE_COUNT] = [12.0, 18.0, 24.0, 36.0];
 
 static INTER_FONT: &[u8] = include_bytes!("../assets/fonts/InterVariable.ttf");
 

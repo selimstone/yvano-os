@@ -87,6 +87,10 @@ pub(super) struct Ps2Controller {
     extended_scancode: bool,
     shift: bool,
     caps_lock: bool,
+    mouse_button_status_bytes: u64,
+    mouse_sync_rejections: u64,
+    mouse_button_packets: u64,
+    last_mouse_status: u8,
 }
 
 impl Ps2Controller {
@@ -97,6 +101,10 @@ impl Ps2Controller {
             extended_scancode: false,
             shift: false,
             caps_lock: false,
+            mouse_button_status_bytes: 0,
+            mouse_sync_rejections: 0,
+            mouse_button_packets: 0,
+            last_mouse_status: 0,
         }
     }
 
@@ -146,6 +154,16 @@ impl Ps2Controller {
         DeviceStatus { keyboard, mouse }
     }
 
+    /// Snapshot raw PS/2 mouse button diagnostics for the serial test harness.
+    pub(super) fn mouse_debug_counters(&self) -> (u64, u64, u64, u8) {
+        (
+            self.mouse_button_status_bytes,
+            self.mouse_sync_rejections,
+            self.mouse_button_packets,
+            self.last_mouse_status,
+        )
+    }
+
     /// Drain a bounded number of controller bytes and enqueue decoded events.
     pub(super) fn poll(&mut self, queue: &mut EventQueue) {
         for _ in 0..16 {
@@ -167,8 +185,15 @@ impl Ps2Controller {
     }
 
     fn consume_mouse_byte(&mut self, byte: u8, queue: &mut EventQueue) {
-        if self.mouse_index == 0 && byte & 0x08 == 0 {
-            return;
+        if self.mouse_index == 0 {
+            self.last_mouse_status = byte;
+            if byte & 0x07 != 0 {
+                self.mouse_button_status_bytes = self.mouse_button_status_bytes.saturating_add(1);
+            }
+            if byte & 0x08 == 0 {
+                self.mouse_sync_rejections = self.mouse_sync_rejections.saturating_add(1);
+                return;
+            }
         }
         self.mouse_packet[self.mouse_index] = byte;
         self.mouse_index += 1;
@@ -178,6 +203,9 @@ impl Ps2Controller {
         self.mouse_index = 0;
 
         let flags = self.mouse_packet[0];
+        if flags & 0x07 != 0 {
+            self.mouse_button_packets = self.mouse_button_packets.saturating_add(1);
+        }
         if flags & 0xC0 != 0
             || self.mouse_packet[1] as i8 == i8::MIN
             || self.mouse_packet[2] as i8 == i8::MIN

@@ -151,7 +151,7 @@ impl PciInventory {
 /// Must execute at ring 0 on an x86/x86-64 platform where ports 0xcf8/0xcfc
 /// implement PCI Configuration Mechanism #1. The caller must serialize access
 /// with any other PCI configuration-space reader.
-unsafe fn read_config_dword(bus: u8, device: u8, function: u8, offset: u8) -> u32 {
+pub(crate) unsafe fn read_config_dword(bus: u8, device: u8, function: u8, offset: u8) -> u32 {
     let address = 0x8000_0000u32
         | ((bus as u32) << 16)
         | ((device as u32) << 11)
@@ -177,4 +177,42 @@ unsafe fn read_config_dword(bus: u8, device: u8, function: u8, offset: u8) -> u3
     }
 
     value
+}
+
+
+/// Write one 32-bit PCI configuration register through mechanism #1.
+///
+/// # Safety
+/// Must execute at ring 0 on an x86/x86-64 platform where ports 0xcf8/0xcfc
+/// implement PCI Configuration Mechanism #1. The caller must serialize access
+/// with any other PCI configuration-space reader or writer.
+pub(crate) unsafe fn write_config_dword(
+    bus: u8,
+    device: u8,
+    function: u8,
+    offset: u8,
+    value: u32,
+) {
+    let address = 0x8000_0000u32
+        | ((bus as u32) << 16)
+        | ((device as u32) << 11)
+        | ((function as u32) << 8)
+        | ((offset as u32) & 0xfc);
+
+    // SAFETY: The kernel executes at ring 0 and the ports are the standard
+    // PCI Configuration Mechanism #1 address/data registers.
+    unsafe {
+        asm!(
+            "out dx, eax",
+            in("dx") CONFIG_ADDRESS,
+            in("eax") address,
+            options(nostack, preserves_flags)
+        );
+        asm!(
+            "out dx, eax",
+            in("dx") CONFIG_DATA,
+            in("eax") value,
+            options(nostack, preserves_flags)
+        );
+    }
 }

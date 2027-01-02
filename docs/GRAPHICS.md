@@ -14,6 +14,9 @@ Grafik modülü:
 
 ## MVP 0.3.1 yeniden çizim davranışı
 
+Kernel, 1920×1200'e kadar ekran modlarında sahneyi ayrılmış bir RAM backbuffer üzerinde birleştirir ve yalnızca biriken dirty-region alanlarını GOP framebuffer'a aktarır. Backbuffer sınırını aşan modlarda güvenli biçimde doğrudan GOP çizimine geri düşer. Bu, sahne çizimi sırasında görünür framebuffer'ın adım adım değiştirilmesini azaltır; donanımsal page flipping veya vsync değildir.
+
+
 - Görev çubuğu işaretçi hareketlerinde eski/yeni etkileşim kontrolünün alanı ile sınırlı dirty-region çizimi kullanır.
 - Terminal girişinde karakter değişikliği yalnızca komut giriş satırını; komut yürütme çıktı/giriş yüzeyini yeniler.
 - Dosya yeniden adlandırma moduna giriş/çıkış araç çubuğunu; yazım sırasındaki karakter değişikliği yalnızca ad alanını yeniler.
@@ -24,7 +27,7 @@ Bu iyileştirmeler CPU ile doğrudan GOP framebuffer çizimini optimize eder. Ek
 ## Sınırlar
 
 - Ekran çıktısı GOP framebuffer'a CPU yazımıdır; GPU hızlandırması veya compositor yoktur.
-- Donanımsal compositor, çift tamponlama, vsync ve GPU hızlandırması yoktur.
+- RAM backbuffer ve dirty-region sunumu vardır; donanımsal compositor/page flipping, vsync ve GPU hızlandırması yoktur.
 - Inter atlası tüm Unicode aralığını kapsamaz; yalnızca ekranda kullanılan ASCII ve Türkçe harfler rasterize edilir.
 - GOP'un desteklemediği Bitmask ve BltOnly modlarında çizim devre dışı kalır.
 - Fiziksel GPU uyumluluğu QEMU testinden çıkarılamaz.

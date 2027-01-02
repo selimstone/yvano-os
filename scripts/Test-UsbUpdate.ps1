@@ -156,7 +156,19 @@ try {
         throw "USB recovery did not restore the original EFI payload bytes."
     }
 
-    Write-Host "USB updater + verified backup + manual recovery integration test: PASS" -ForegroundColor Green
+    # The restore tool also stores a verified pre-restore safety snapshot.
+    # It must be usable to move from the restored old version back to the new one.
+    $safetyDirectory = Get-ChildItem -LiteralPath (Join-Path $usbRoot "YVANO-UPDATE-BACKUPS") -Directory |
+        Where-Object { $_.Name -like "before-restore-*" } |
+        Sort-Object LastWriteTimeUtc -Descending |
+        Select-Object -First 1
+    if ($null -eq $safetyDirectory) { throw "Pre-restore safety snapshot was not created." }
+
+    & $restoreTool -DriveLetter $driveLetter -BackupDirectory "$($driveLetter):\YVANO-UPDATE-BACKUPS\$($safetyDirectory.Name)"
+    $forwardVersion = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
+    if ($forwardVersion -ne "0.3.2") { throw "Pre-restore safety snapshot did not restore the new version: $forwardVersion" }
+
+    Write-Host "USB updater + verified backup + reversible manual recovery integration test: PASS" -ForegroundColor Green
 }
 finally {
     $env:Path = $oldPath

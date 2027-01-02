@@ -395,6 +395,18 @@ impl Desktop {
                     height,
                 },
             );
+            // The launcher has an active visual state. Repaint its own surface
+            // as well so closing Start away from the button cannot leave a
+            // stale highlighted icon behind.
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: 58,
+                    y: self.height.saturating_sub(TASKBAR_HEIGHT) + 11,
+                    width: 52,
+                    height: 52,
+                },
+            );
         }
 
         let context_menu_changed = before.context_menu_open != after.context_menu_open

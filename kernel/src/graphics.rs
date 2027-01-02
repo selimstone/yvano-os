@@ -416,13 +416,7 @@ impl Framebuffer {
     ///
     /// The sampling grid is limited to the circle's bounding box, and every
     /// pixel still passes through the active framebuffer clip and alpha blend.
-    pub(super) fn fill_circle(
-        &mut self,
-        center_x: f32,
-        center_y: f32,
-        radius: f32,
-        color: u32,
-    ) {
+    pub(super) fn fill_circle(&mut self, center_x: f32, center_y: f32, radius: f32, color: u32) {
         if radius <= 0.0 || !radius.is_finite() {
             return;
         }

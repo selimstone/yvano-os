@@ -48,6 +48,7 @@ Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU a�
 Güncel `mvp/0.3.1` dalında `scripts/test-qemu-input.py` aşağıdaki ilave senaryoları çalıştırır:
 
 - Görev çubuğundaki başlatıcı, arama, uygulama simgeleri, uygulama ızgarası ve bildirim alanına giriş/çıkış hover geçişleri.
+- QEMU açılışında yazılım backbuffer'ın etkin olduğuna dair seri tanılamanın doğrulanması.
 - Terminale hızlı tuş olayları gönderilmesi ve giriş satırının güncellenmesi.
 - Dosya yeniden adlandırma alanına hızlı tuş olayları gönderilmesi; yazım sırasında yalnızca dosya adı giriş alanının dirty-region alanı güncellenir.
 - Yavaş ve hızlı pencere sürükleme, dosya yöneticisi işlemleri, iki pencere arasında geçiş ve öndeki pencereye tekrar tıklama.

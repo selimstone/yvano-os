@@ -315,8 +315,8 @@ def main() -> int:
         # Verify that PS/2 relative motion reaches the bell target before
         # sending a click; then assert the click event and panel state separately.
         move_to(width - 30, height - 37)
-        wait_for_log(log_path, "PS/2 notification target position: PASS")
         left_click(qmp)
+        wait_for_log(log_path, "PS/2 first left click location logged: PASS")
         wait_for_log(log_path, "PS/2 notification click event: PASS")
         wait_for_log(log_path, "Desktop notification panel open: PASS")
         qmp.screendump(screenshot_dir / "07-notifications.png")

@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn rejects_an_arp_reply_for_another_interface() {
-        let mut output = [0u8; 64];
+        let output = [0u8; 64];
         assert_eq!(
             parse_reply(&output, [1; 6], [10, 0, 2, 15], [10, 0, 2, 3]),
             Err(ArpError::InvalidPacket)

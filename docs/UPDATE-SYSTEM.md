@@ -45,3 +45,14 @@ Güvenli Secure Boot medyası güncellemesi için o USB'yi ilk hazırlayan Windo
 ## 0.3.2 kapsamı dışındaki gelecek işler
 
 Ayarlar içinden güncelleme için en azından güvenilir ağ sürücüleri, TLS/HTTP istemcisi, kalıcı güncelleme staging alanı, yazılabilir block-device sürücüsü, bölüm keşfi ve güncellemeyi firmware boot zinciriyle koordine eden bir boot/update service gerekir. Daha güvenli bir ürün akışında A/B system slot veya journaled staging ve boot-success işaretçisiyle otomatik rollback tasarlanmalıdır. Bu bileşenler mevcut mimaride olmadığından MVP 0.3.2'de tamamlanmış gibi gösterilmez.
+
+
+## USB geri yükleme
+
+Her başarılı güncelleme, USB'nin önceki EFI dosyalarını ve bunların SHA-256 özetlerini `backup-manifest.json` içinde saklar. Yedek dosyalarını doğrulamak ve önceki sürümü geri yüklemek için Windows PowerShell'i yönetici olarak açın:
+
+    .\scripts\Restore-Usb.ps1 -DriveLetter E -BackupDirectory "E:\YVANO-UPDATE-BACKUPS\from-0.3.0-to-0.3.2-20270102T000000Z" -WhatIf
+
+Önizleme yedeği doğrular ve USB'ye yazmaz. Geri yüklemeyi uygulamak için `-WhatIf` kaldırılır ve istenen onay ifadesi girilir. Secure Boot yedeklerinde imzalar USB'deki MOK açık sertifikasıyla karşılaştırılır. Geri yükleme öncesinde mevcut USB dosyalarının ikinci bir güvenlik kopyası alınır.
+
+Bu araç elle başlatılan kurtarmadır; UEFI bootloader seviyesinde otomatik geri alma veya elektrik kesintisine karşı atomik A/B güncelleme değildir. Güncelleme veya geri yükleme sırasında USB çıkarılmamalı ve bilgisayar kapatılmamalıdır.

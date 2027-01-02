@@ -231,16 +231,77 @@ try {
     New-Item -ItemType Directory -Path $backupDirectory -Force | Out-Null
     New-Item -ItemType Directory -Path $usbStageDirectory -Force | Out-Null
     try {
+        $backupEntries = @()
         foreach ($target in $targets) {
-            if (Test-Path -LiteralPath $target.destination -PathType Leaf) {
-                Copy-Item -LiteralPath $target.destination -Destination (Join-Path $backupDirectory $target.backup_name) -Force
+            $existsBeforeUpdate = Test-Path -LiteralPath $target.destination -PathType Leaf
+            if ($existsBeforeUpdate -ne [bool]$target.existed) {
+                throw "USB dosya durumu güncelleme öncesi değişti: $($target.backup_name)"
             }
-            Copy-Item -LiteralPath $target.source -Destination (Join-Path $usbStageDirectory $target.backup_name) -Force
+
+            if ($existsBeforeUpdate) {
+                $backupFile = Join-Path $backupDirectory $target.backup_name
+                Copy-Item -LiteralPath $target.destination -Destination $backupFile -Force
+                $backupItem = Get-Item -LiteralPath $backupFile
+                $sourceItem = Get-Item -LiteralPath $target.destination
+                $backupHash = Get-Sha256 -Path $backupFile
+                if ($backupItem.Length -ne $sourceItem.Length -or $backupHash -ne (Get-Sha256 -Path $target.destination)) {
+                    throw "Geri dönüş yedeği doğrulanamadı: $($target.backup_name)"
+                }
+                $backupEntries += [ordered]@{
+                    name       = $target.backup_name
+                    existed    = $true
+                    size_bytes = [int64]$backupItem.Length
+                    sha256     = $backupHash
+                }
+            }
+            else {
+                $backupEntries += [ordered]@{
+                    name       = $target.backup_name
+                    existed    = $false
+                    size_bytes = 0
+                    sha256     = ""
+                }
+            }
+
+            $stagedFile = Join-Path $usbStageDirectory $target.backup_name
+            Copy-Item -LiteralPath $target.source -Destination $stagedFile -Force
+            if ((Get-Item -LiteralPath $stagedFile).Length -ne (Get-Item -LiteralPath $target.source).Length -or
+                (Get-Sha256 -Path $stagedFile) -ne (Get-Sha256 -Path $target.source)) {
+                throw "USB staging kopyası doğrulanamadı: $($target.backup_name)"
+            }
         }
+
+        $backupManifest = [ordered]@{
+            schema_version = 1
+            product = "YVANO OS"
+            repository = $Repository
+            from_version = $CurrentVersion
+            to_version = $releaseVersion
+            created_at_utc = (Get-Date).ToUniversalTime().ToString("o")
+            secure_boot = [bool]$secureBootMedia
+            files = @($backupEntries)
+        }
+        $backupManifestPath = Join-Path $backupDirectory "backup-manifest.json"
+        [IO.File]::WriteAllText(
+            $backupManifestPath,
+            (($backupManifest | ConvertTo-Json -Depth 8) + [Environment]::NewLine),
+            [Text.UTF8Encoding]::new($false)
+        )
+        $checkedBackupManifest = Get-Content -LiteralPath $backupManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($checkedBackupManifest.schema_version -ne 1 -or
+            $checkedBackupManifest.repository -ne $Repository -or
+            @($checkedBackupManifest.files).Count -ne 3) {
+            throw "Geri dönüş manifesti doğrulanamadı."
+        }
+
+        # All new bytes are staged and checked on the destination volume first.
+        # The version marker is deliberately the last file in $targets.
         foreach ($target in $targets) {
             $stagedFile = Join-Path $usbStageDirectory $target.backup_name
-            if (-not (Test-Path -LiteralPath $stagedFile -PathType Leaf)) { throw "USB stage dosyası eksik: $($target.backup_name)" }
-            Copy-Item -LiteralPath $stagedFile -Destination $target.destination -Force
+            if (-not (Test-Path -LiteralPath $stagedFile -PathType Leaf)) {
+                throw "USB stage dosyası eksik: $($target.backup_name)"
+            }
+            Move-Item -LiteralPath $stagedFile -Destination $target.destination -Force
         }
         if ((Get-Content -LiteralPath $versionPath -Raw -Encoding ASCII).Trim() -ne $releaseVersion) { throw "Yeni sürüm işaretçisi doğrulanamadı." }
         if ($secureBootMedia) {
@@ -256,6 +317,7 @@ try {
         }
         Write-Host "USB güncellemesi tamamlandı: $CurrentVersion -> $releaseVersion" -ForegroundColor Green
         Write-Host "Geri dönüş yedeği: $backupDirectory"
+        Write-Host "Geri yükleme: .\\scripts\\Restore-Usb.ps1 -DriveLetter $DriveLetter -BackupDirectory `"$backupDirectory`""
         Write-Warning "A/B atomik rollback ve güç kesintisine karşı bootloader seviyesinde kurtarma henüz yok. Yedek manuel kurtarma içindir."
     }
     catch {

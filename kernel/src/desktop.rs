@@ -1060,20 +1060,84 @@ impl Desktop {
             && self.cursor_x < launcher_x + 52
             && self.cursor_y >= control_y
             && self.cursor_y < control_y + 52;
+        // YVANO launcher insignia: a layered circular shell and a custom
+        // branching monogram. The active state remains visible while the menu
+        // is open, even when the pointer has moved away from the taskbar.
+        let launcher_active = self.menu_open;
+        let launcher_emphasis = launcher_hover || launcher_active;
+        framebuffer.fill_rounded_rect(
+            launcher_x + 1,
+            control_y + 2,
+            50,
+            50,
+            25,
+            0x070d18,
+        );
         framebuffer.fill_rounded_rect(
             launcher_x,
             control_y,
             52,
             52,
-            13,
-            if launcher_hover { 0x344b70 } else { 0x1a2a40 },
+            26,
+            if launcher_emphasis { 0x385c89 } else { 0x253d5c },
         );
-        framebuffer.fill_rounded_rect(launcher_x + 7, control_y + 7, 38, 38, 10, 0x294a79);
-        // A compact Y-shaped geometric mark replaces the generic text glyph.
-        framebuffer.fill_rect(launcher_x + 14, control_y + 14, 7, 7, 0xb8d1ff);
-        framebuffer.fill_rect(launcher_x + 28, control_y + 14, 7, 7, 0xb8d1ff);
-        framebuffer.fill_rect(launcher_x + 21, control_y + 21, 7, 7, 0xf4f7fc);
-        framebuffer.fill_rect(launcher_x + 21, control_y + 28, 7, 8, 0xf4f7fc);
+        framebuffer.fill_rounded_rect(
+            launcher_x + 2,
+            control_y + 2,
+            48,
+            48,
+            24,
+            if launcher_active { 0x294c77 } else { 0x17283f },
+        );
+        framebuffer.fill_rounded_rect(
+            launcher_x + 7,
+            control_y + 7,
+            38,
+            38,
+            19,
+            if launcher_emphasis { 0x294d79 } else { 0x203a5d },
+        );
+        framebuffer.fill_rounded_rect(
+            launcher_x + 18,
+            control_y + 9,
+            16,
+            2,
+            1,
+            0x7daeff,
+        );
+
+        // Stepped arms converge into a bright hub, then continue as a single
+        // stem. This gives the small launcher mark a recognizable silhouette.
+        for step in 0..9 {
+            let mark_y = control_y + 12 + step * 2;
+            let left_x = launcher_x + 12 + step;
+            let right_x = launcher_x + 36 - step;
+            framebuffer.fill_rect(left_x, mark_y, 4, 3, 0x9ec8ff);
+            framebuffer.fill_rect(right_x, mark_y, 4, 3, 0x6f9ced);
+        }
+        framebuffer.fill_rounded_rect(
+            launcher_x + 20,
+            control_y + 21,
+            12,
+            12,
+            5,
+            0xeaf3ff,
+        );
+        framebuffer.fill_rounded_rect(
+            launcher_x + 23,
+            control_y + 28,
+            6,
+            11,
+            3,
+            0xdceaff,
+        );
+        framebuffer.fill_rect(
+            launcher_x + 24,
+            control_y + 31,
+            4,
+            6,
+            0xffffff,
+        );
 
         let search_x = 130;
         let search_width = 320usize.min((self.width / 2).saturating_sub(274));

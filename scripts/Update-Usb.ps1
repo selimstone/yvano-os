@@ -254,7 +254,7 @@ try {
     if ($confirmation -cne "YVANO-UPDATE $DriveLetter") { throw "Onay eşleşmedi. USB değiştirilmedi." }
     if (-not $PSCmdlet.ShouldProcess("$($DriveLetter): $($disk.FriendlyName)", "YVANO OS $releaseVersion güncellemesini uygula")) { return }
 
-    $timestamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
+    $timestamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssfffZ") + "-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
         $backupRoot = Join-Path $DriveRoot "YVANO-UPDATE-BACKUPS"
     New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
     $backupDirectory = Join-Path $backupRoot "from-$CurrentVersion-to-$releaseVersion-$timestamp"

@@ -610,13 +610,8 @@ mod tests {
     }"#;
 
     #[test]
-    fn manifest_json_diagnostic() {
-        let mut cursor = 0usize;
-        skip_ws(VALID, &mut cursor);
-        let result = skip_value(VALID, &mut cursor, 0);
-        assert!(result.is_ok(), "JSON parser error at {cursor}: {:?}", &VALID[cursor..VALID.len().min(cursor + 64)]);
-        skip_ws(VALID, &mut cursor);
-        assert_eq!(cursor, VALID.len(), "trailing JSON at {cursor}: {:?}", &VALID[cursor..VALID.len().min(cursor + 64)]);
+    fn accepts_whitespace_after_nested_object_commas() {
+        assert_eq!(validate_json(VALID), Ok(()));
     }
 
     #[test]

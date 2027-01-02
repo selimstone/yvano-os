@@ -391,9 +391,7 @@ mod tests {
     #[test]
     fn failed_pending_boot_rolls_back_to_confirmed_slot() {
         let mut record = BootControlRecord::initial(Version::new(0, 3, 2));
-        record
-            .stage(BootSlot::B, Version::new(0, 3, 4), 1)
-            .unwrap();
+        record.stage(BootSlot::B, Version::new(0, 3, 4), 1).unwrap();
         assert_eq!(record.select_next_boot(), BootSlot::B);
         assert_eq!(record.attempts_remaining, 0);
 

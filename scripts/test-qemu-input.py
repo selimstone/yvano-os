@@ -71,16 +71,17 @@ class QmpClient:
     def input_events(self, events: list[dict[str, Any]]) -> None:
         self.command("input-send-event", {"events": events})
 
-    def screendump(self, destination: Path) -> None:
+    def screendump(self, destination: Path) -> tuple[int, int, bytes]:
         destination.parent.mkdir(parents=True, exist_ok=True)
         ppm_path = destination.with_suffix(".ppm")
         self.command("screendump", {"filename": str(ppm_path.resolve())})
         time.sleep(0.2)
-        ppm_to_png(ppm_path, destination)
+        frame = ppm_to_png(ppm_path, destination)
         ppm_path.unlink(missing_ok=True)
+        return frame
 
 
-def ppm_to_png(source: Path, destination: Path) -> None:
+def ppm_to_png(source: Path, destination: Path) -> tuple[int, int, bytes]:
     """Convert QEMU's raw PPM screendump to a standards-compliant PNG."""
     data = source.read_bytes()
     cursor = 0
@@ -139,6 +140,7 @@ def ppm_to_png(source: Path, destination: Path) -> None:
     png += chunk(b"IDAT", zlib.compress(bytes(scanlines), level=6))
     png += chunk(b"IEND", b"")
     destination.write_bytes(png)
+    return width, height, pixels
 
 
 def wait_for_log(log_path: Path, marker: str, timeout: float = 6.0) -> str:
@@ -205,7 +207,7 @@ def dock_geometry(width: int, height: int) -> tuple[int, int, int, int, list[int
 
 def start_menu_geometry(width: int, height: int) -> tuple[int, int, int, int]:
     menu_width = min(440, width - 24)
-    menu_height = min(352, height - (68 + 24))
+    menu_height = min(392, height - (68 + 24))
     menu_x = (width - menu_width) // 2
     menu_y = height - (68 + menu_height + 12)
     card_width = (menu_width - 40) // 2
@@ -213,11 +215,96 @@ def start_menu_geometry(width: int, height: int) -> tuple[int, int, int, int]:
     return menu_x, menu_y, card_width, card_height
 
 
+def assert_same_visual_frame(
+    first: tuple[int, int, bytes],
+    second: tuple[int, int, bytes],
+    width: int,
+    height: int,
+    label: str,
+) -> None:
+    if first[:2] != (width, height) or second[:2] != (width, height):
+        raise RuntimeError(f"Unexpected framebuffer dimensions during {label}")
+
+    _, _, first_pixels = first
+    _, _, second_pixels = second
+    stride = width * 3
+    clock_left = max(0, width - 190)
+    clock_right = max(clock_left, width - 60)
+    clock_top = max(0, height - 56)
+    clock_bottom = max(clock_top, height - 8)
+    for y in range(height):
+        start = y * stride
+        if clock_top <= y < clock_bottom:
+            left_end = start + clock_left * 3
+            right_start = start + clock_right * 3
+            if (
+                first_pixels[start:left_end] != second_pixels[start:left_end]
+                or first_pixels[right_start:start + stride]
+                != second_pixels[right_start:start + stride]
+            ):
+                raise RuntimeError(f"Framebuffer changed outside clock area ({label}, row {y})")
+        else:
+            if first_pixels[start:start + stride] != second_pixels[start:start + stride]:
+                raise RuntimeError(f"Framebuffer changed outside clock area ({label}, row {y})")
+
+
+def assert_region_changed(
+    first: tuple[int, int, bytes],
+    second: tuple[int, int, bytes],
+    bounds: tuple[int, int, int, int],
+    label: str,
+) -> None:
+    if first[:2] != second[:2]:
+        raise RuntimeError(f"Framebuffer dimensions changed during {label}")
+    width, _, first_pixels = first
+    _, _, second_pixels = second
+    x, y, region_width, region_height = bounds
+    stride = width * 3
+    for row in range(y, y + region_height):
+        start = row * stride + x * 3
+        end = start + region_width * 3
+        if first_pixels[start:end] != second_pixels[start:end]:
+            return
+    raise RuntimeError(f"Pressed/released control did not redraw: {label}")
+
+
+def assert_stable_frame(
+    qmp: QmpClient, screenshot_dir: Path, width: int, height: int, label: str
+) -> None:
+    time.sleep(0.35)
+    first = qmp.screendump(screenshot_dir / f"stable-{label}-before.png")
+    time.sleep(1.1)
+    second = qmp.screendump(screenshot_dir / f"stable-{label}-after.png")
+    assert_same_visual_frame(first, second, width, height, label)
+    print(f"Framebuffer stationary-frame comparison: PASS ({label})")
+
+
 def start_menu_card_center(width: int, height: int, ordinal: int) -> tuple[int, int]:
     menu_x, menu_y, card_width, card_height = start_menu_geometry(width, height)
     x = menu_x + 14 + (ordinal % 2) * (card_width + 8) + card_width // 2
     y = menu_y + 126 + (ordinal // 2) * (card_height + 8) + card_height // 2
     return x, y
+
+
+def start_menu_power_button_bounds(
+    width: int, height: int, ordinal: int
+) -> tuple[int, int, int, int]:
+    menu_width = min(440, width - 24)
+    menu_height = min(392, height - (68 + 24))
+    menu_x = (width - menu_width) // 2
+    menu_y = height - (68 + menu_height + 12)
+    button_width = (menu_width - 48) // 2
+    return (
+        menu_x + 16 + ordinal * (button_width + 8),
+        menu_y + menu_height - 48,
+        button_width,
+        32,
+    )
+
+
+def start_menu_power_button_center(width: int, height: int, ordinal: int) -> tuple[int, int]:
+    x, y, button_width, button_height = start_menu_power_button_bounds(width, height, ordinal)
+    return x + button_width // 2, y + button_height // 2
 
 
 def mouse_move(qmp: QmpClient, dx: int, dy: int) -> None:
@@ -307,7 +394,22 @@ def main() -> int:
 
     try:
         # Capture the actual GOP desktop frame before interacting with it.
-        qmp.screendump(screenshot_dir / "01-desktop.png")
+        baseline_frame = qmp.screendump(screenshot_dir / "01-desktop.png")
+        assert_stable_frame(qmp, screenshot_dir, width, height, "stationary-desktop")
+
+        start_x, dock_click_y, _, _, app_centers = dock_geometry(width, height)
+        move_to(start_x, dock_click_y)
+        assert_stable_frame(qmp, screenshot_dir, width, height, "dock-hover")
+        for _ in range(3):
+            move_to(width // 2, height // 2)
+            move_to(start_x, dock_click_y)
+        assert_stable_frame(qmp, screenshot_dir, width, height, "repeated-dock-hover")
+        move_to(width // 2, height // 2)
+        assert_stable_frame(qmp, screenshot_dir, width, height, "dock-exit")
+        dock_exit_frame = qmp.screendump(screenshot_dir / "after-dock-exit.png")
+        assert_same_visual_frame(
+            baseline_frame, dock_exit_frame, width, height, "dock hover restoration"
+        )
 
         # Open the real notification center from the tray bell.
         move_to(width - 30, height - 37)
@@ -339,11 +441,38 @@ def main() -> int:
         wait_for_log_count(log_path, "Desktop context menu close: PASS", 2)
 
         # Capture a clean Start menu before any application windows are open.
-        start_x, dock_click_y, _, _, app_centers = dock_geometry(width, height)
         move_to(start_x, dock_click_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop Start menu click: PASS")
+        wait_for_log(log_path, "Start menu power controls visible: PASS")
         qmp.screendump(screenshot_dir / "04-start-menu.png")
+        assert_stable_frame(qmp, screenshot_dir, width, height, "start-menu")
+
+        move_to(*start_menu_power_button_center(width, height, 0))
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        wait_for_log(log_path, "Desktop shutdown confirmation opened: PASS")
+        pressed_confirmation = qmp.screendump(screenshot_dir / "power-shutdown-pressed.png")
+        qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        time.sleep(0.18)
+        released_confirmation = qmp.screendump(
+            screenshot_dir / "power-shutdown-confirmation.png"
+        )
+        assert_region_changed(
+            pressed_confirmation,
+            released_confirmation,
+            start_menu_power_button_bounds(width, height, 0),
+            "shutdown confirmation button release",
+        )
+        move_to(*start_menu_power_button_center(width, height, 0))
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop power confirmation cancelled: PASS")
+        move_to(*start_menu_power_button_center(width, height, 1))
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop restart confirmation opened: PASS")
+        qmp.screendump(screenshot_dir / "power-restart-confirmation.png")
+        move_to(*start_menu_power_button_center(width, height, 0))
+        left_click(qmp)
+        wait_for_log_count(log_path, "Desktop power confirmation cancelled: PASS", 2)
         press_key(qmp, "esc")
 
         # Open File Manager and exercise the RAM filesystem.
@@ -354,9 +483,13 @@ def main() -> int:
         wait_for_log_count(log_path, "Desktop window open action: PASS", 1)
         file_x, file_y = (width - 820) // 2, (height - 560 - 68) // 2
 
+        move_to(file_x + 27, file_y + 21)
+        assert_stable_frame(qmp, screenshot_dir, width, height, "window-control-hover")
         move_to(file_x + 64, file_y + 174)
         left_click(qmp)
         wait_for_log_count(log_path, "File Manager directory navigation: PASS", 1)
+        move_to(file_x + 220, file_y + 140)
+        assert_stable_frame(qmp, screenshot_dir, width, height, "file-manager-hover")
         move_to(file_x + 64, file_y + 141)
         left_click(qmp)
         wait_for_log_count(log_path, "File Manager directory navigation: PASS", 2)
@@ -367,6 +500,12 @@ def main() -> int:
         move_to(file_x + 190, file_y + 72)
         left_click(qmp)
         wait_for_log_count(log_path, "RAM filesystem mutation: PASS", 2)
+        move_to(file_x + 500, file_y + 130 + 7 * 30 + 14)
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        move_to(file_x + 220, file_y + 130 + 14)
+        move_to(file_x + 500, file_y + 130 + 5 * 30 + 14)
+        qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        assert_stable_frame(qmp, screenshot_dir, width, height, "file-list-drag-release")
         qmp.screendump(screenshot_dir / "08-file-manager.png")
 
         def right_click_at(target_x: int, target_y: int) -> None:
@@ -487,6 +626,7 @@ def main() -> int:
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
         moved_x, moved_y, cursor_x, cursor_y = wait_for_window_drag_position(log_path, 3)
         qmp.screendump(screenshot_dir / "11-window-drag-fast.png")
+        assert_stable_frame(qmp, screenshot_dir, width, height, "window-drag-release")
         wait_for_log(log_path, "Window drag exposed-region redraw: PASS")
 
         # Focus Terminal's text field and send real emulated key transitions.
@@ -598,6 +738,33 @@ def main() -> int:
         wait_for_log(log_path, "Desktop search result launch: PASS")
 
         wait_for_log(log_path, "Interaction dirty-region redraw: PASS")
+        wait_for_log(
+            log_path,
+            "Invisible RTC second change skipped framebuffer redraw: PASS",
+            timeout=90.0,
+        )
+        move_to(start_x, dock_click_y)
+        left_click(qmp)
+        action_index = 0 if width == 1280 else 1
+        move_to(*start_menu_power_button_center(width, height, action_index))
+        left_click(qmp)
+        if action_index == 0:
+            wait_for_log_count(log_path, "Desktop shutdown confirmation opened: PASS", 2)
+            action_marker = "UEFI ResetSystem request: SHUTDOWN"
+        else:
+            wait_for_log_count(log_path, "Desktop restart confirmation opened: PASS", 2)
+            action_marker = "UEFI ResetSystem request: COLD"
+        qmp.screendump(screenshot_dir / "power-confirmed-before-request.png")
+        move_to(*start_menu_power_button_center(width, height, 1))
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        wait_for_log(log_path, action_marker)
+        log = log_path.read_text(encoding="utf-8", errors="replace")
+        if "UEFI SHUTDOWN reset returned after ExitBootServices" in log or (
+            "UEFI COLD reset returned after ExitBootServices" in log
+        ):
+            wait_for_log(log_path, "Desktop UEFI reset failure state: PASS")
+            print("UEFI reset unavailable fallback: PASS")
+        print(f"UEFI reset request path reached under QEMU: PASS ({action_marker.rsplit(' ', 1)[-1]})")
         print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
         return 0
     finally:

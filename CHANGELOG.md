@@ -11,6 +11,9 @@
 - CPU tabanlı framebuffer, Boot Services sonrası statik font/imleç önbelleği ve dirty-region etkileşim yolu korunur.
 - Ağ/ses/pil sürücüsü olmadığı için sahte sistem tepsisi göstergeleri kaldırıldı; Settings salt okunur olduğunu ve storage RAM-only olduğunu açıkça gösterir.
 - QEMU PS/2 regresyonu menü/arama, filesystem, Terminal komutları, pencere düğmeleri ve dirty-region etkileşimlerini 1280×720 ile 1024×768 çözünürlüklerde sınar.
+- RTC saniyesi değişip ekrandaki saat/dakika/tarih değişmediğinde masaüstü snapshot'ı artık taskbar yenilemesi tetiklemez; dock, başlat menüsü, pencere kontrolleri ve context-menu hover bölgeleri yalnızca hedef değişince geçersiz kılınır.
+- Başlat menüsüne doğrulama, hover ve basılı durumları olan **Kapat** / **Yeniden Başlat** düğmeleri eklendi. UEFI ResetSystem'e `SHUTDOWN` ve `COLD` türleri gönderilir; geri dönen/başarısız reset isteği görünür biçimde raporlanır.
+- QEMU QMP testleri iki çözünürlükte gerçek framebuffer görüntülerini karşılaştırarak durağan masaüstü, dock hover/çıkış, Start menüsü, pencere sürükleme sonrası ve dosya yöneticisi durumlarını denetler; QEMU reset istekleri gerçek donanım doğrulaması değildir.
 - Türkçe Windows 11 derleme, QEMU kullanımı, masaüstü kontrol listesi ve donanım/depolama sınırları `docs/INSTALL-WINDOWS.md` içinde belgeli.
 - UEFI/CI/USB yönergelerindeki sürüm işaretleri MVP 0.3.4'e taşındı; pull request CI tetikleyicisi `mvp/**` hedef dallarını kapsar.
 - `Cargo.lock`, var olan `fontdue` manifest bağımlılığının eksik çözüm kayıtları eklenerek `--locked` doğrulamasıyla uyumlu hale getirildi.

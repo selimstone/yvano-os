@@ -361,7 +361,7 @@ jobs:
             build/qemu-input-serial.log \
             build/screenshots
 
-          kill "$QEMU_PID"
+          kill "$QEMU_PID" 2>/dev/null || true
           wait "$QEMU_PID" 2>/dev/null || true
           trap - EXIT
 

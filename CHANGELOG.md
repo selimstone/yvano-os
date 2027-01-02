@@ -10,6 +10,7 @@
 - Password digest karşılaştırması sabit uzunlukta doğrulama yapacak şekilde düzeltildi; kayıt kodu için host testleri eklendi.
 - QEMU testleri masaüstü etkileşimi, iki çözünürlük, Secure Boot shim zinciri ve ayrı FAT32 veri diskinde kalıcılık senaryolarını kapsayacak şekilde genişletildi.
 - Update Tooling, ZIP/manifest/payload hash kontrollerini ve sanal FAT32 USB güncelleme/geri alma senaryosunu doğrular.
+- Hardware Core, UEFI ACPI yapılandırma tablosundan RSDP/RSDT/XSDT/SDT/MCFG/MADT tablolarını sınırlı uzunluk ve checksum doğrulamasıyla keşfeder. MCFG tanımlıysa PCIe ECAM, aksi durumda PCI Configuration Mechanism #1 kullanılır; 128 işlevlik envanter bilinmeyen PCI kimliklerini korur ve yalnızca tam allowlist eşleşmelerine sürücü adayı verir. ACPI AML yorumlanmaz; MADT yalnızca metadata olarak tutulur, APIC başlatılmaz.
 
 **Sınırlar:** Gerçek Wi-Fi, pil/şarj telemetrisi, CPU kullanım yüzdesi, USB HID/USB depolama, AHCI/NVMe, genel disk yöneticisi, ilk açılış/login ekranı ve profil fotoğrafı yükleme yoktur. Kalıcı dosya snapshot'ı yalnızca açıkça ayrılmış `YVANO DATA` FAT32 hacminde ve desteklenen legacy IDE yolunda çalışır. Fiziksel laptop/USB testi yapılmamıştır.
 

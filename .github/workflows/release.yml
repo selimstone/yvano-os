@@ -58,7 +58,8 @@ jobs:
           $version = $env:GITHUB_REF_NAME.Substring(1)
           $features = @(
             "File Manager snapshots can persist across boots on a separately prepared FAT32 volume labeled YVANO DATA (legacy primary IDE LBA28 only).",
-            "A bounded AccountRecord platform-core primitive supports passwordless/password records and bounded avatar bytes; it is not yet connected to the first-run login UI or persistent account flow."
+            "A bounded AccountRecord platform-core primitive supports passwordless/password records and bounded avatar bytes; it is not yet connected to the first-run login UI or persistent account flow.",
+            "The Hardware Core validates ACPI RSDP/RSDT/XSDT/MCFG/MADT metadata and enumerates PCI functions through MCFG ECAM when available, with a legacy mechanism #1 fallback; it retains unknown devices and only selects exact allowlisted driver candidates."
           )
           $fixes = @(
             "Password verification compares the derived PBKDF2-HMAC-SHA256 digest against the stored verifier without hashing the derived digest a second time.",

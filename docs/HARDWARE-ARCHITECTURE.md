@@ -1,29 +1,37 @@
 # YVANO OS Hardware Core
 
-## Amaç ve katman sınırı
+## Amaç ve sınır
 
-Hardware Core, işletim sisteminin donanımı nasıl tanıdığını sürücülerin donanımı nasıl çalıştırdığından ayırır. Bus discovery katmanı ham kimlik ve konum bilgisi toplar. Hardware Core bu kayıtları sabit kapasiteli bir envantere dönüştürür, PCI sınıf kodlarını sınıflandırır ve yalnızca açıkça izin verilen tam kimlik eşleşmelerine sürücü adayı atar. Eşleştirme donanıta register yazmaz, BAR değiştirmez ve sürücü başlatmaz.
+Hardware Core, firmware/bus discovery ile aygıt sürücülerini birbirinden ayırır. Keşif katmanı ham donanım kimliklerini ve bus konumlarını toplar; platform-core bu kayıtları sabit kapasiteli, sürücüden bağımsız bir envantere dönüştürür. Sınıflandırma veya driver-candidate eşleştirmesi tek başına aygıtı başlatmaz.
 
-## İlk uygulanan katman
+## ACPI firmware discovery
 
-- kernel/src/pci.rs: x86 PCI Configuration Mechanism #1 üzerinden bus/device/function taraması. Yalnızca configuration-space okur.
-- crates/platform-core/src/hardware.rs: no_std cihaz modeli, sınıflandırma, kapasite sınırı, bilinmeyen class-code koruması ve allowlist tabanlı driver matching.
-- kernel/src/hardware.rs: PCI Discovery sonucunu platform-core envanter modeline bağlar.
-- kernel/src/main.rs: cihaz kimliklerini COM1 seri günlüğüne yazar; yalnızca DriverId eşleşmesi olan e1000 aygıtını mevcut e1000 sürücüsüne iletir.
+- `kernel/src/hardware.rs`, UEFI System Configuration Table içindeki ACPI 2.0 GUID'ini tercih eder; yoksa ACPI 1.0 girdisini arar.
+- `crates/platform-core/src/acpi.rs`, RSDP, RSDT/XSDT, SDT, MCFG ve MADT yapıları için sınırlandırılmış parser sağlar. İmzalar, uzunluklar, checksum'lar, ECAM bus aralıkları ve çakışmalar kontrol edilir.
+- Firmware tabloları ExitBootServices öncesinde okunur. Geçersiz veya erişilemeyen alt tablolar sayılır ve atlanır; bozuk bir alt tablo bütün envanteri geçersiz kılmaz.
+- MADT yalnızca topoloji metadata'sı olarak saklanır. AML yorumlayıcısı, APIC başlatma, interrupt routing ve ACPI güç yönetimi bu sürümün parçası değildir.
 
-## Güvenlik ilkeleri
+## PCI discovery
 
-1. Bilinmeyen PCI vendor/device/class/subclass/programming-interface değerleri ham halleriyle saklanır.
-2. Bilinmeyen sınıf kodları Other(code) olur; keşif aşaması bunları hata veya panic olarak ele almaz.
-3. Sürücü adayları exact vendor ID, device ID, class ve subclass allowlist'iyle seçilir.
-4. Driver matching yalnızca aday döndürür. Register erişimi ve DMA/Bus Master etkinleştirme sadece sürücünün kendi açık unsafe başlatma yolunda gerçekleşir.
-5. Eşleşmeyen aygıtlara sürücü başlatma çağrısı yapılmaz. Başarısız driver init hata mesajı üretir; keşif aşaması durmaz.
-6. Envanter 128 PCI işleviyle sınırlıdır; aşılırsa truncated bayrağı ve log kaydı üretilir.
+- MCFG bölgeleri mevcutsa PCIe ECAM üzerinden segment/bus/device/function taranır.
+- Segment 0 için MCFG bölgesi bulunmuyorsa legacy x86 PCI Configuration Mechanism #1 (0xcf8/0xcfc) yedek olarak taranır.
+- Paylaşılan `scan_pci_region` yalnızca kimlik, class/subclass/programming-interface ve header alanlarını okur. BAR, command register, bus mastering veya interrupt routing değiştirmez.
+- Envanter 128 PCI function ile sınırlıdır; kapasite taşması `truncated` olarak raporlanır.
+- Bilinmeyen vendor/device/class değerleri ham halleriyle korunur; bilinmeyen sınıflar `Other(code)` olarak tutulur.
+- Driver candidate eşleştirmesi tam allowlist kullanır. QEMU Intel 82540EM (8086:100e) e1000 yolu mevcut sürücüyle eşleşir; eşleşmeyen aygıtlar için sürücü başlatılmaz.
 
-## Genişletme planı
+## Güvenlik ve erişim varsayımları
 
-Sonraki bus provider'ları ACPI/MCFG, USB ve platform/firmware aygıtlarını aynı genel cihaz modeliyle envantere ekleyebilir. CPU ve RAM kaynak keşfi PCI aygıt sürücülerinden ayrı system-resource provider'ları olarak eklenmelidir. Depolama, Wi-Fi, batarya ve grafik sürücüleri yalnızca kimlik eşleştirmesi ve gerçek sürücü doğrulaması tamamlandıktan sonra desteklenen olarak işaretlenmelidir.
+1. Firmware tablosu imzaları, uzunluklar ve checksum'lar doğrulanmadan alanları kullanılmaz.
+2. ACPI table pointer'ları UEFI config table'dan gelir; keşif ExitBootServices öncesinde yapılır.
+3. ECAM MMIO şu an fiziksel adresin kernel'in doğrudan/identity-mapped adres alanında erişilebilir olmasını varsayar. Genel sanal bellek yöneticisi olmadığı için tüm firmware yerleşimleri garanti edilmez.
+4. PCI config erişimi discovery aşamasında read-only'dir. Driver matching hiçbir register yazmaz.
+5. Bilinmeyen donanım bilgileri atılmaz ve beklenmeyen sınıf kodları panic nedeni yapılmaz.
 
-## Bilinen sınırlar
+## Henüz bulunmayanlar
 
-İlk aşama yalnızca PCI Configuration Mechanism #1 ile x86 PCI function enumeration yapar. PCIe ECAM, ACPI, USB endpoint discovery, PCI power management, MSI/MSI-X, IOMMU, DMA isolation, hotplug, class/vendor database metin isimleri ve genel driver lifecycle manager henüz yoktur. QEMU testleri sanal PCI bus üzerinde kanıt sağlar; gerçek laptop donanım testi yerine geçmez.
+- ACPI AML yorumlayıcısı, APIC/IOAPIC initialization ve interrupt routing.
+- Genel virtual memory manager, ECAM mapping service, IOMMU ve DMA isolation.
+- PCI hotplug, MSI/MSI-X, PCI power management ve genel driver lifecycle manager.
+- USB endpoint/HID/Mass Storage, AHCI, NVMe, Wi-Fi, pil/EC telemetrisi ve genel aygıt sürücüleri.
+- Gerçek laptop donanımında doğrulama; CI'daki QEMU testleri sanal aygıtlar için kanıttır, fiziksel donanım uyumluluğu değildir.

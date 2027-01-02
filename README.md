@@ -176,6 +176,14 @@ QEMU'da seçim bilgisinin oturumlar arasında korunabilmesi için **scripts/run-
 
 Firmware veya chipset'in güç kontrol davranışı platforma bağlıdır. QEMU testinin reset isteği yoluna ulaşması, fiziksel bilgisayarda yeniden başlatmanın doğrulandığı anlamına gelmez. Gerçek donanım ve firmware üzerinde ayrıca test edilmelidir.
 
+## Hardware Core ve firmware keşfi
+
+- UEFI yapılandırma tablosundan ACPI RSDP ile RSDT/XSDT kök tabloları okunur; tablo uzunlukları ve checksum değerleri sınırlandırılmış parser'larla doğrulanır.
+- MCFG bölgeleri üzerinden PCIe ECAM tercih edilir; segment 0 için uygun MCFG yoksa x86 PCI Configuration Mechanism #1 yedek olarak kullanılır.
+- MADT işlemci/APIC topolojisi metadata olarak ayrıştırılır. Bu sürüm AML çalıştırmaz, APIC/interrupt routing başlatmaz ve ACPI güç yönetimi sağlamaz.
+- 128 girdili PCI envanteri bilinmeyen aygıtları kaybetmeden saklar. Sürücü adayı seçimi tam vendor/device/class allowlist'iyle yapılır; keşif katmanı BAR veya command register yazmaz.
+- ECAM erişimi şu an firmware'in fiziksel MMIO adresinin kernel tarafından doğrudan erişilebilir/identity-mapped olmasını varsayar. Genel sanal bellek yöneticisi ve IOMMU/DMA izolasyonu henüz bulunmaz.
+
 ## Teknik mimari
 
 | Katman | Teknoloji / uygulama |

@@ -468,7 +468,9 @@ impl Desktop {
                 &mut damage,
                 DamageRect {
                     x: window.x.saturating_add(18),
-                    y: window.y.saturating_add(if console_changed { 86 } else { 120 }),
+                    y: window
+                        .y
+                        .saturating_add(if console_changed { 86 } else { 120 }),
                     width: window.width.saturating_sub(36),
                     height: if console_changed { 66 } else { 34 },
                 },
@@ -967,10 +969,15 @@ impl Desktop {
         }
 
         if (58..110).contains(&x) && (control_y..control_y + 52).contains(&y) {
-            return Some(DamageRect { x: 58, y: control_y, width: 52, height: 52 });
+            return Some(DamageRect {
+                x: 58,
+                y: control_y,
+                width: 52,
+                height: 52,
+            });
         }
 
-        let search_x = 130;
+        let search_x: usize = 130;
         let search_width = 320usize.min(self.width.saturating_sub(340));
         if (search_x..search_x.saturating_add(search_width)).contains(&x)
             && (control_y..control_y + 52).contains(&y)

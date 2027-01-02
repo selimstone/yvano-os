@@ -183,8 +183,10 @@ fn main() -> Status {
                             serial_write_u64(next_count);
                             serial_write(b" (read-back verified)\r\n");
                         }
-                        Err(_) => {
-                            serial_write(b"YVANO persistent record write: FAILED\r\n");
+                        Err(error) => {
+                            serial_write(b"YVANO persistent record write: FAILED (");
+                            serial_write_persistence_error(error);
+                            serial_write(b")\r\n");
                         }
                     }
                 }
@@ -344,7 +346,11 @@ fn main() -> Status {
                     serial_write(b"YVANO File Manager state rejected; defaults loaded.\r\n")
                 }
                 Ok(None) => serial_write(b"YVANO File Manager has no saved state yet.\r\n"),
-                Err(_) => serial_write(b"YVANO File Manager state read failed.\r\n"),
+                Err(error) => {
+                    serial_write(b"YVANO File Manager state read failed (");
+                    serial_write_persistence_error(error);
+                    serial_write(b").\r\n");
+                }
             }
         }
         let mut events = EventQueue::new();
@@ -594,7 +600,11 @@ fn main() -> Status {
                             &mut persistent_scratch,
                         ) {
                             Ok(_) => serial_write(b"YVANO File Manager state saved: PASS\r\n"),
-                            Err(_) => serial_write(b"YVANO File Manager state save failed.\r\n"),
+                            Err(error) => {
+                                serial_write(b"YVANO File Manager state save failed (");
+                                serial_write_persistence_error(error);
+                                serial_write(b").\r\n");
+                            }
                         }
                     } else {
                         serial_write(b"YVANO File Manager state exceeds storage capacity.\r\n");
@@ -930,6 +940,35 @@ fn serial_initialize() {
         port_write(0x3FA, 0xC7);
         port_write(0x3FC, 0x0B);
     }
+}
+
+fn serial_write_persistence_error(error: PersistenceError) {
+    use yvano_platform_core::storage::StorageError;
+    let message = match error {
+        PersistenceError::Storage(StorageError::InvalidGeometry) => b"invalid-geometry" as &[u8],
+        PersistenceError::Storage(StorageError::BufferLengthMismatch) => b"buffer-length-mismatch",
+        PersistenceError::Storage(StorageError::OutOfRange) => b"out-of-range",
+        PersistenceError::Storage(StorageError::DeviceNotReady) => b"device-not-ready",
+        PersistenceError::Storage(StorageError::DeviceIo) => b"device-io",
+        PersistenceError::Storage(StorageError::InvalidFat32Cluster) => b"invalid-fat32-cluster",
+        PersistenceError::Storage(StorageError::OutputBufferTooSmall) => b"output-buffer-too-small",
+        PersistenceError::Storage(StorageError::Fat32ChainEndedEarly) => b"fat32-chain-ended-early",
+        PersistenceError::Storage(StorageError::DirectoryEntryNotFound) => b"directory-entry-not-found",
+        PersistenceError::Storage(StorageError::DuplicateFileName) => b"duplicate-file-name",
+        PersistenceError::Storage(StorageError::NoSpace) => b"no-space",
+        PersistenceError::Storage(StorageError::DirectoryFull) => b"directory-full",
+        PersistenceError::Storage(StorageError::InvalidShortFileName) => b"invalid-short-file-name",
+        PersistenceError::Storage(StorageError::UnsupportedFat32Geometry) => b"unsupported-fat32-geometry",
+        PersistenceError::Storage(StorageError::InvalidFat32BootSector) => b"invalid-fat32-boot-sector",
+        PersistenceError::Storage(_) => b"storage-other",
+        PersistenceError::WrongVolumeLabel => b"wrong-volume-label",
+        PersistenceError::ScratchBufferTooSmall => b"scratch-buffer-too-small",
+        PersistenceError::OutputBufferTooSmall => b"output-buffer-too-small",
+        PersistenceError::RecordTooLarge => b"record-too-large",
+        PersistenceError::GenerationExhausted => b"generation-exhausted",
+        PersistenceError::InvalidSlot => b"invalid-slot",
+    };
+    serial_write(message);
 }
 
 fn serial_write(bytes: &[u8]) {

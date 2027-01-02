@@ -115,7 +115,7 @@ fn main() -> Status {
                 yvano_platform_core::storage::StorageError::DeviceIo => b"DEVICE I/O ERROR",
                 yvano_platform_core::storage::StorageError::UnsupportedDevice => {
                     b"UNSUPPORTED DEVICE"
-                },
+                }
                 _ => b"OTHER STORAGE ERROR",
             });
             serial_write(b"\r\n");

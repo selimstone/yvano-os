@@ -221,9 +221,9 @@ pub fn parse_root_table(bytes: &[u8]) -> Result<RootTable, AcpiError> {
         addresses: [0; MAX_ROOT_TABLE_ENTRIES],
         len: count,
     };
-    for index in 0..count {
+    for (index, address) in table.addresses.iter_mut().take(count).enumerate() {
         let offset = SDT_HEADER_SIZE + index * entry_size;
-        table.addresses[index] = if entry_size == 8 {
+        *address = if entry_size == 8 {
             read_u64(bytes, offset)?
         } else {
             read_u32(bytes, offset)? as u64

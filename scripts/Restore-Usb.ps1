@@ -130,8 +130,12 @@ try {
     if ($confirmation -cne "YVANO-RESTORE $DriveLetter") { throw "Onay eşleşmedi. USB değiştirilmedi." }
     if (-not $PSCmdlet.ShouldProcess(($DriveLetter + ": " + $disk.FriendlyName), "YVANO OS yedeğini geri yükle")) { return }
 
-    $timestamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
+    $timestamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssfffZ") + "-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
     $safetyDirectory = Join-Path $BackupRoot "before-restore-$timestamp"
+    $safetyFullPath = [IO.Path]::GetFullPath($safetyDirectory)
+    if ($safetyFullPath.Equals($backupFullPath, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Geri yükleme güvenlik kopyası kaynak yedekle aynı klasör olamaz."
+    }
     $stageDirectory = Join-Path $EfiBootDirectory (".yvano-restore-" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $safetyDirectory -Force | Out-Null
     New-Item -ItemType Directory -Path $stageDirectory -Force | Out-Null

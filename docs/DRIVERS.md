@@ -10,7 +10,7 @@ Bu belge, mevcut kod ile henüz bulunmayan donanım sürücülerini birbirinden 
 | COM1 UART | Temel tanılama | Kernel seri porta doğrulama mesajları gönderir. |
 | CMOS RTC | Mevcut | Tarih/saat register'ları polling ile okunur. |
 | PS/2 klavye/fare | Emülatör yolu | i8042 polling; Türkçe Q karakter eşlemesi. |
-| PCI | Salt okunur keşif | Kernel başlangıcında x86 Configuration Mechanism #1 ile 256 bus taranır; network/storage/USB sınıfları sayılır. BAR tahsisi, bus mastering ve sürücü bağlama henüz yoktur. |
+| PCI | Keşif + e1000/ATA bağlama | Kernel başlangıcında x86 Configuration Mechanism #1 ile aygıtlar taranır. QEMU 82540EM e1000 için I/O BAR + DMA descriptor polling; legacy primary IDE için LBA28 ATA PIO okuma/yazma sürücüsü vardır. |
 | APIC / IRQ / timer | Yok | Gerçek IRQ ve scheduler yok; maskable IRQ'lar kapalıdır. |
 | xHCI | Yok | USB kontrolcüsü sürücüsü henüz yok. |
 | USB HID klavye/fare | Yok | USB HID raporlarını kernel okuyamaz. |
@@ -38,6 +38,6 @@ GOP, UEFI firmware'in sağladığı grafik protokolüdür; native GPU sürücüs
 
 ## Güncelleme desteğiyle ilişkili sürücü sınırı
 
-MVP 0.3.2'deki USB güncellemesi kernel sürücüsü değildir; Windows ana makinesinin Storage API'lerini kullanır. Kernel tarafında PCI keşfi artık vardır ve QEMU CI'de e1000 aygıtı algılanır; ancak xHCI, USB Mass Storage, gerçek NIC sürücüsü, block-device bağlayıcısı ve kalıcı FAT32 I/O henüz yoktur. GPT/MBR ve FAT32 metadata algoritmaları platform-core içinde host testleriyle doğrulanır, fiziksel disk sürücüsüne bağlı değildir. Kernel'de ağ/Wi-Fi sürücüsü ve TLS/HTTP istemcisi de bulunmaz.
+MVP 0.3.2'deki Windows USB aracı kernel sürücüsü değildir. Kernel tarafında e1000 ve primary IDE PIO sürücüleri eklendi; PCI aygıt sınıflandırması, DHCPv4, ARP ve DNS A kaydı çözümleme katmanları da var. Gerçek QEMU testleri bu katmanları doğrulamak zorunda. xHCI/USB Mass Storage, AHCI/NVMe, Wi-Fi ve diğer fiziksel NIC modelleri henüz yoktur. FAT32 şu an block-device üzerinden salt okunur 8.3 root-file erişimi sağlar; genel yazma ve dizin güncellemesi tamamlanmamıştır. Kernel'de ağ/Wi-Fi sürücüsü ve TLS/HTTP istemcisi de bulunmaz.
 
 Bu nedenle mevcut aygıt sürücüleri, YVANO masaüstünün kendi içinden GitHub'a bağlanıp güncelleme paketi indirmesi için yeterli değildir. Host-side updater desteği, kernel'in USB veya ağ aygıtlarını kullandığı anlamına gelmez.

@@ -25,7 +25,6 @@ const CMD_READ_SECTORS: u8 = 0x20;
 const CMD_WRITE_SECTORS: u8 = 0x30;
 const CMD_CACHE_FLUSH: u8 = 0xe7;
 const MAX_LBA28: u64 = 0x0fff_ffff;
-const WORDS_PER_SECTOR: usize = 256;
 const POLL_LIMIT: usize = 1_000_000;
 
 /// Primary IDE device selection.
@@ -120,12 +119,9 @@ impl AtaPio {
         unsafe { outb(STATUS_COMMAND, CMD_READ_SECTORS) };
         wait_data_request()?;
 
-        for (index, bytes) in output.chunks_exact_mut(2).enumerate() {
+        for bytes in output.chunks_exact_mut(2) {
             let word = unsafe { inw(DATA) };
             bytes.copy_from_slice(&word.to_le_bytes());
-            if index >= WORDS_PER_SECTOR {
-                return Err(StorageError::DeviceIo);
-            }
         }
         wait_not_busy()?;
         Ok(())
@@ -175,6 +171,9 @@ impl BlockDevice for AtaPio {
         blocks: u32,
         output: &mut [u8],
     ) -> Result<(), StorageError> {
+        if blocks == 0 {
+            return Err(StorageError::InvalidGeometry);
+        }
         let expected = 512usize
             .checked_mul(blocks as usize)
             .ok_or(StorageError::ArithmeticOverflow)?;

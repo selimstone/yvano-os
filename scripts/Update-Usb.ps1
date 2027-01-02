@@ -221,18 +221,22 @@ try {
 
     $targets = @(
         [ordered]@{ source = (Join-Path $extractDirectory "payload\yvano-bootloader.efi"); destination = $bootloaderDestination; backup_name = $bootloaderName; existed = $true },
-        [ordered]@{ source = (Join-Path $extractDirectory "payload\yvano-kernel.efi"); destination = $kernelPath; backup_name = "YVANO.EFI"; existed = $true },
-        [ordered]@{ source = (Join-Path $extractDirectory "payload\YVANO.VERSION"); destination = $versionPath; backup_name = "YVANO.VERSION"; existed = (Test-Path -LiteralPath $versionPath -PathType Leaf) }
+        [ordered]@{ source = (Join-Path $extractDirectory "payload\yvano-kernel.efi"); destination = $kernelPath; backup_name = "YVANO.EFI"; existed = $true }
     )
     if ($hasSlotA) {
-        # Keep the bootloader-selected confirmed slot in sync with the payload
-        # also written to EFI\BOOT for legacy/recovery compatibility.
+        # Keep the confirmed boot slot synchronized; the version marker stays last.
         $targets += [ordered]@{
             source = (Join-Path $extractDirectory "payload\yvano-kernel.efi")
             destination = $slotAKernelPath
             backup_name = "YVANO-A.EFI"
             existed = $true
         }
+    }
+    $targets += [ordered]@{
+        source = (Join-Path $extractDirectory "payload\YVANO.VERSION")
+        destination = $versionPath
+        backup_name = "YVANO.VERSION"
+        existed = (Test-Path -LiteralPath $versionPath -PathType Leaf)
     }
     # The ZIP is downloaded to the Windows host, not to the USB. Estimate
     # actual USB writes from the uncompressed payload and existing backups.

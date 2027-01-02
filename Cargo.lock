@@ -203,6 +203,7 @@ version = "0.3.2"
 dependencies = [
  "log",
  "uefi",
+ "yvano-platform-core",
 ]
 
 [[package]]

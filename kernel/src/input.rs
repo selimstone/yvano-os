@@ -91,6 +91,7 @@ pub(super) struct Ps2Controller {
     mouse_sync_rejections: u64,
     mouse_button_packets: u64,
     last_mouse_status: u8,
+    last_mouse_button_status: u8,
 }
 
 impl Ps2Controller {
@@ -105,6 +106,7 @@ impl Ps2Controller {
             mouse_sync_rejections: 0,
             mouse_button_packets: 0,
             last_mouse_status: 0,
+            last_mouse_button_status: 0,
         }
     }
 
@@ -160,7 +162,7 @@ impl Ps2Controller {
             self.mouse_button_status_bytes,
             self.mouse_sync_rejections,
             self.mouse_button_packets,
-            self.last_mouse_status,
+            self.last_mouse_button_status,
         )
     }
 
@@ -189,6 +191,7 @@ impl Ps2Controller {
             self.last_mouse_status = byte;
             if byte & 0x07 != 0 {
                 self.mouse_button_status_bytes = self.mouse_button_status_bytes.saturating_add(1);
+                self.last_mouse_button_status = byte;
             }
             if byte & 0x08 == 0 {
                 self.mouse_sync_rejections = self.mouse_sync_rejections.saturating_add(1);

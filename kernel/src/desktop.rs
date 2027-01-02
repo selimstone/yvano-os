@@ -1572,10 +1572,12 @@ impl Desktop {
     fn draw_cursor(&self, framebuffer: &mut Framebuffer) {
         let x = self.cursor_x;
         let y = self.cursor_y;
+        framebuffer.set_clip(x, y, CURSOR_WIDTH, CURSOR_HEIGHT);
         for row in 0..18 {
             framebuffer.fill_rect(x, y + row, 1 + row / 2, 1, 0xf4f7fc);
         }
         framebuffer.fill_rect(x + 4, y + 10, 5, 8, 0x7595f5);
+        framebuffer.clear_clip();
     }
 
     pub(super) fn snapshot(&self) -> DesktopSnapshot {

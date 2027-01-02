@@ -25,16 +25,19 @@ New-Item -ItemType Directory -Path $ghDirectory -Force | Out-Null
 $driveLetter = "Y"
 if (Get-PSDrive -Name $driveLetter -ErrorAction SilentlyContinue) { $driveLetter = "X" }
 if (Get-PSDrive -Name $driveLetter -ErrorAction SilentlyContinue) {
-    throw "No free temporary PowerShell drive (Y: or X:) is available."
+    throw "No free temporary drive letter (Y: or X:) is available."
 }
+
+$substPath = Join-Path $env:SystemRoot "System32\subst.exe"
+& $substPath ($driveLetter + ":") $usbRoot
+if ($LASTEXITCODE -ne 0) { throw "Could not map the virtual USB directory using SUBST." }
+$driveMapped = $true
 
 $oldBootloader = [byte[]](1..127)
 $oldKernel = [byte[]](128..255)
 [IO.File]::WriteAllBytes((Join-Path $efiDirectory "BOOTX64.EFI"), $oldBootloader)
 [IO.File]::WriteAllBytes((Join-Path $efiDirectory "YVANO.EFI"), $oldKernel)
 [IO.File]::WriteAllText((Join-Path $efiDirectory "YVANO.VERSION"), ("0.3.0" + [Environment]::NewLine), [Text.Encoding]::ASCII)
-
-$null = New-PSDrive -Name $driveLetter -PSProvider FileSystem -Root $usbRoot -Scope Script
 
 function Get-Partition {
     [CmdletBinding()]
@@ -282,8 +285,8 @@ finally {
     $env:Path = $oldPath
     if ($null -eq $oldFixture) { Remove-Item Env:YVANO_TEST_RELEASE_DIR -ErrorAction SilentlyContinue }
     else { $env:YVANO_TEST_RELEASE_DIR = $oldFixture }
-    if (Get-PSDrive -Name $driveLetter -ErrorAction SilentlyContinue) {
-        Remove-PSDrive -Name $driveLetter -Force
+    if ($driveMapped) {
+        & $substPath ($driveLetter + ":") /D
     }
     Remove-Item function:\Get-Partition -ErrorAction SilentlyContinue
     Remove-Item function:\Get-Disk -ErrorAction SilentlyContinue

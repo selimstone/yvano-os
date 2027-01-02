@@ -1,14 +1,14 @@
 # YVANO OS MVP — Derleme
 
-## MVP 0.3.0 dalını alma
+## MVP 0.3.1 dalını alma
 
 ```powershell
 git clone https://github.com/selimstone/yvano-os.git
 cd yvano-os
-git checkout mvp/0.3.0
+git checkout mvp/0.3.1
 ```
 
-> Bu dal geliştirme aşamasındadır. Inter, CMOS saat, bildirim alanı ve RAMFS tabanlı Dosya Yöneticisi işlemleri uygulanmıştır. Kalıcı disk dosya sistemi (block device/FAT32), USB HID ve fiziksel donanım doğrulaması henüz yoktur. Ayrıntı: [MVP 0.3.0 durum belgesi](docs/MVP-0.3.0-STATUS.md).
+> MVP 0.3.1 yalnızca QEMU/OVMF üzerinde test edilir. Windows Boot Manager, BitLocker, TPM, Secure Boot/NVRAM ve fiziksel disklere dokunmayın. Görev çubuğu, terminal/dosya adı redraw ve UEFI güç kontrolleri için [MVP 0.3.1 durum belgesine](docs/MVP-0.3.1-STATUS.md) bakın.
 
 ## Gereksinimler
 
@@ -50,7 +50,9 @@ build\esp\
 .\scripts\run-qemu.ps1 -MemoryMB 1024
 ```
 
-Betik MSYS2 UCRT64 QEMU çalıştırılabilir dosyasını ve EDK II firmware dosyalarını kullanır. Varsayılan sanal makine 512 MB RAM, 1 vCPU ve 1280×720 EDID ekran hedefiyle açılır; `-MemoryMB 1024` seçeneği 1024 MB testine izin verir. QEMU TCG kullanır. Yalnızca `build\esp` FAT dizini sanal USB olarak bağlanır; Windows ana diski veya fiziksel disk bağlanmaz. UEFI değişkenleri her başlatmada proje içindeki `build\OVMF_VARS.fd` dosyasına kopyalanır; MSYS2'nin orijinal firmware dosyası değiştirilmez.
+Betik MSYS2 UCRT64 QEMU çalıştırılabilir dosyasını ve EDK II firmware dosyalarını kullanır. Varsayılan sanal makine 512 MB RAM, 1 vCPU ve 1280×720 EDID ekran hedefiyle açılır. `-MemoryMB 1024` 1024 MB RAM, `-Resolution 1024x768` ise ikinci ekran modunu seçer. QEMU TCG kullanır. Yalnızca `build\esp` FAT dizini sanal USB olarak bağlanır; Windows ana diski veya fiziksel disk bağlanmaz. UEFI değişkenleri her başlatmada proje içindeki `build\OVMF_VARS.fd` dosyasına kopyalanır; MSYS2'nin orijinal firmware dosyası değiştirilmez.
+
+Yerel QEMU çalıştırıcısı konuk UEFI yeniden başlatmasını engellemez; menü veya terminal reboot komutu konuğu yeniden başlatır. QEMU'ya yalnızca depo içindeki sanal FAT medyası bağlanır. Fiziksel USB/firmware testi bu sürümde kapsam dışıdır.
 
 ## Manuel kontroller
 

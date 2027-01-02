@@ -192,6 +192,8 @@ jobs:
           grep -F "YVANO OS bootloader" build/qemu-secure-boot.log
           grep -F "Kernel successfully started." build/qemu-secure-boot.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-secure-boot.log
+          grep -F "A/B boot health confirmation: PASS" build/qemu-secure-boot.log
+
           echo "Secure Boot OVMF -> Microsoft shim 16.1 -> MOK-signed YVANO bootloader -> MOK-signed kernel: PASS"
 
       - name: Boot YVANO in QEMU with OVMF
@@ -247,6 +249,8 @@ jobs:
           grep -F "GDT/IDT initialization: PASS" build/qemu-serial.log
           grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
+          grep -F "A/B boot health confirmation: PASS" build/qemu-serial.log
+
           grep -F "Input mode: bounded PS/2 polling" build/qemu-serial.log
           grep -F "PCI network controllers: 1" build/qemu-serial.log
           grep -F "Inter font atlas: READY" build/qemu-serial.log
@@ -294,6 +298,8 @@ jobs:
           fi
           grep -F "Kernel successfully started." build/qemu-1024-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-1024-serial.log
+          grep -F "A/B boot health confirmation: PASS" build/qemu-1024-serial.log
+
           grep -F "Framebuffer resolution: 1280x720" build/qemu-1024-serial.log
 
       - name: Exercise the PS/2 desktop with QEMU input events

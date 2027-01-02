@@ -189,6 +189,23 @@ def mouse_move(qmp: QmpClient, dx: int, dy: int) -> None:
         time.sleep(0.08)
 
 
+
+
+def mouse_move_fast(qmp: QmpClient, dx: int, dy: int) -> None:
+    """Send a burst of bounded PS/2-relative motion packets without frame delays."""
+    while dx or dy:
+        step_x = max(-48, min(48, dx))
+        step_y = max(-48, min(48, dy))
+        events: list[dict[str, Any]] = []
+        if step_x:
+            events.append({"type": "rel", "data": {"axis": "x", "value": step_x}})
+        if step_y:
+            events.append({"type": "rel", "data": {"axis": "y", "value": step_y}})
+        qmp.input_events(events)
+        dx -= step_x
+        dy -= step_y
+
+
 def left_click(qmp: QmpClient) -> None:
     qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
     time.sleep(0.12)
@@ -230,9 +247,26 @@ def main() -> int:
         mouse_move(qmp, target_x - cursor_x, target_y - cursor_y)
         cursor_x, cursor_y = target_x, target_y
 
+    def move_to_fast(target_x: int, target_y: int) -> None:
+        nonlocal cursor_x, cursor_y
+        target_x = max(0, min(width - 1, target_x))
+        target_y = max(0, min(height - 1, target_y))
+        mouse_move_fast(qmp, target_x - cursor_x, target_y - cursor_y)
+        cursor_x, cursor_y = target_x, target_y
+        time.sleep(0.12)
+
     try:
         # Capture the actual GOP desktop frame before interacting with it.
         qmp.screendump(screenshot_dir / "01-desktop.png")
+
+        # Open the real notification center from the tray bell.
+        move_to(width - 30, height - 37)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop notification panel open: PASS")
+        qmp.screendump(screenshot_dir / "07-notifications.png")
+        move_to(width - 360, 160)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop notification panel close: PASS")
 
         # Verify the right-click desktop context menu.
         move_to(width - 150, 168)
@@ -243,52 +277,156 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "06-desktop-context-menu.png")
         press_key(qmp, "esc")
 
-        # Open System Information and Settings from their visible dock icons.
-        dock_width = 4 * 56 + 3 * 12 + 24
-        dock_x = (width - dock_width) // 2
-        dock_y = height - 28
+        # Capture a clean Start menu before any application windows are open.
+        dock_y = height - 38
+        move_to(84, dock_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop Start menu click: PASS")
+        qmp.screendump(screenshot_dir / "04-start-menu.png")
+        press_key(qmp, "esc")
 
-        system_info_x = dock_x + 12 + 68 + 26
-        settings_x = dock_x + 12 + 2 * 68 + 26
-        move_to(system_info_x, dock_y)
+        # Open File Manager and exercise the RAM filesystem.
+        files_x = width // 2 - 110
+        settings_x = width // 2 - 38
+        move_to(files_x, dock_y)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 1)
+        file_x, file_y = (width - 820) // 2, (height - 560 - 74) // 2
+
+        move_to(file_x + 78, file_y + 72)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 1)
+        move_to(file_x + 190, file_y + 72)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 2)
+        qmp.screendump(screenshot_dir / "08-file-manager.png")
+
+        def right_click_at(target_x: int, target_y: int) -> None:
+            move_to(target_x, target_y)
+            qmp.input_events([{"type": "btn", "data": {"down": True, "button": "right"}}])
+            time.sleep(0.12)
+            qmp.input_events([{"type": "btn", "data": {"down": False, "button": "right"}}])
+            time.sleep(0.2)
+
+        # Copy a directory first, then delete that copied directory.
+        folder_row_y = file_y + 130 + 14
+        right_click_at(file_x + 112, folder_row_y)
+        move_to(file_x + 192, folder_row_y + 76)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 3)
+        copied_folder_row_y = file_y + 130 + 5 * 30 + 14
+        right_click_at(file_x + 112, copied_folder_row_y)
+        move_to(file_x + 192, copied_folder_row_y + 132)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 4)
+
+        # Rename the newly created file from its right-click menu.
+        file_row_y = file_y + 130 + 4 * 30 + 14
+        right_click_at(file_x + 112, file_row_y)
+        qmp.screendump(screenshot_dir / "09-file-context-menu.png")
+        move_to(file_x + 192, file_row_y + 104)
+        left_click(qmp)
+        for key in ("r", "a", "p", "o", "r", "semicolon", "i", "2"):
+            press_key(qmp, key)
+        wait_for_log(log_path, "Turkish Q keyboard mapping: PASS")
+        press_key(qmp, "ret")
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 5)
+
+        # Copy the renamed file, then delete the new copy.
+        right_click_at(file_x + 112, file_row_y)
+        move_to(file_x + 192, file_row_y + 76)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 6)
+        copy_row_y = file_y + 130 + 5 * 30 + 14
+        right_click_at(file_x + 112, copy_row_y)
+        move_to(file_x + 192, copy_row_y + 132)
+        left_click(qmp)
+        wait_for_log_count(log_path, "File Manager filesystem mutation: PASS", 7)
+
+        # Open the renamed file and verify its preview surface.
+        right_click_at(file_x + 112, file_row_y)
+        move_to(file_x + 192, file_row_y + 48)
+        left_click(qmp)
+        qmp.screendump(screenshot_dir / "10-file-preview.png")
+        move_to(file_x + 760, file_y + 72)
+        left_click(qmp)
+
+        # Close File Manager before capturing the standalone system windows.
+        move_to(file_x + 800, file_y + 16)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop window close action: PASS")
+
+        # System Information stays in Start; the dock follows the chosen reference order.
+        move_to(84, dock_y)
+        left_click(qmp)
+        wait_for_log_count(log_path, "Desktop Start menu click: PASS", 2)
+        menu_y = height - (74 + 300 + 12)
+        move_to(width // 2, menu_y + 142)
+        left_click(qmp)
+        wait_for_log_count(log_path, "Desktop window open action: PASS", 2)
         qmp.screendump(screenshot_dir / "02-system-information.png")
 
         move_to(settings_x, dock_y)
         left_click(qmp)
-        wait_for_log_count(log_path, "Desktop window open action: PASS", 2)
+        wait_for_log_count(log_path, "Desktop window open action: PASS", 3)
         qmp.screendump(screenshot_dir / "03-two-windows.png")
 
-        # Open Start and select Terminal using the menu's real bounds.
-        move_to(dock_x + 38, dock_y)
+        # Open Start again and select Terminal using the menu's real bounds.
+        move_to(84, dock_y)
         left_click(qmp)
-        wait_for_log(log_path, "Desktop Start menu click: PASS")
-        qmp.screendump(screenshot_dir / "04-start-menu.png")
+        wait_for_log_count(log_path, "Desktop Start menu click: PASS", 3)
 
-        menu_y = height - (56 + 244 + 12)
-        move_to(width // 2, menu_y + 199)
+        menu_y = height - (74 + 300 + 12)
+        move_to(width // 2, menu_y + 236)
         left_click(qmp)
-        wait_for_log_count(log_path, "Desktop window open action: PASS", 3)
+        wait_for_log_count(log_path, "Desktop window open action: PASS", 4)
 
         window_width = min(820, max(120, width - 80), max(120, width - 16))
-        window_height = min(560, max(120, height - 56 - 80), max(120, height - 56 - 8))
+        window_height = min(560, max(120, height - 74 - 80), max(120, height - 74 - 8))
+        # File Manager was closed before opening these windows, so Terminal
+        # occupies the third slot (two prior windows), not the fourth.
         offset = 2 * 56
         window_x = min((width - window_width) // 2 + offset, width - window_width)
-        window_y = min((height - window_height - 56) // 2 + offset, height - window_height - 56)
+        window_y = min((height - window_height - 74) // 2 + offset, height - window_height - 74)
 
         # Drag the Terminal title bar down and right.
         drag_start = (window_x + 80, window_y + 15)
         move_to(*drag_start)
         qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
         time.sleep(0.12)
-        move_to(drag_start[0] + 50, drag_start[1] - 30)
+        move_to(drag_start[0] + 10, drag_start[1] - 30)
         qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
         time.sleep(0.2)
         wait_for_log(log_path, "Desktop window drag action: PASS")
 
-        moved_x = window_x + 50
+        moved_x = window_x + 10
         moved_y = window_y - 30
+
+        # Slow multi-step drag: verify intermediate dirty-region composition,
+        # then return to the original placement before keyboard/resize checks.
+        drag_start = (moved_x + 80, moved_y + 15)
+        move_to(*drag_start)
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        move_to(drag_start[0] + 30, drag_start[1] + 12)
+        move_to(drag_start[0] + 60, drag_start[1] + 24)
+        move_to(drag_start[0] + 90, drag_start[1] + 36)
+        move_to(*drag_start)
+        qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        time.sleep(0.15)
+
+        # Fast left/right burst across the desktop with a distinct final
+        # offset; every intermediate movement uses the paint-first fast path.
+        drag_start = (moved_x + 80, moved_y + 15)
+        move_to(*drag_start)
+        qmp.input_events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        move_to_fast(drag_start[0] + 100, drag_start[1] + 18)
+        move_to_fast(drag_start[0] - 120, drag_start[1] - 8)
+        move_to_fast(drag_start[0] + 30, drag_start[1] + 10)
+        qmp.input_events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        moved_x += 30
+        moved_y += 10
+        qmp.screendump(screenshot_dir / "11-window-drag-fast.png")
+        wait_for_log(log_path, "Window drag exposed-region redraw: PASS")
 
         # Focus Terminal's text field and send real emulated key transitions.
         field_x = moved_x + 60
@@ -314,25 +452,47 @@ def main() -> int:
         window_width += 50
         window_height += 20
 
+        # Maximize and restore using the title-bar center control.
+        maximize_x = moved_x + window_width - 55
+        maximize_y = moved_y + 20
+        move_to(maximize_x, maximize_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop window maximize action: PASS")
+        move_to(width - 16 - 55, 44 + 20)
+        left_click(qmp)
+        wait_for_log(log_path, "Desktop window restore-size action: PASS")
+
         # Minimize and restore from the Terminal dock icon.
-        minimize_x = moved_x + window_width - 50
+        minimize_x = moved_x + window_width - 89
         minimize_y = moved_y + 20
         move_to(minimize_x, minimize_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window minimize action: PASS")
 
-        terminal_dock_x = dock_x + 12 + 3 * 68 + 26
+        terminal_dock_x = width // 2 + 34
+        settings_dock_x = width // 2 - 136 + 72 + 34
         move_to(terminal_dock_x, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop window restore action: PASS")
+
+        # Switch between two already-open applications, then click the
+        # already-active Terminal dock item again. The last click must be a
+        # no-op: no z-order churn and no framebuffer repaint.
+        move_to(settings_dock_x, dock_y)
+        left_click(qmp)
+        move_to(terminal_dock_x, dock_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Focused window click avoided redraw: PASS")
+        wait_for_log_count(log_path, "Taskbar window switch: PASS", 5)
 
         # Close the window using its title-bar close control.
         close_x = moved_x + window_width - 20
         close_y = moved_y + 16
         move_to(close_x, close_y)
         left_click(qmp)
-        wait_for_log(log_path, "Desktop window close action: PASS")
+        wait_for_log_count(log_path, "Desktop window close action: PASS", 2)
 
+        wait_for_log(log_path, "Interaction dirty-region redraw: PASS")
         print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
         return 0
     finally:

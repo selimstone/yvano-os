@@ -1,50 +1,37 @@
-# YVANO OS — Interactive desktop implementation status
+# YVANO OS — Etkileşimli masaüstü durumu
 
-## Implemented
+## MVP 0.3.0 içinde uygulananlar
 
-- GOP framebuffer desktop with a graphite/blue visual hierarchy, large application cards, a current graphics/input/storage status panel, taskbar, Start menu, pointer, and distinct window surfaces.
-- System Information and Settings information windows.
-- A bounded window manager with one instance per built-in app, focus/raise, cascaded window placement, title-bar movement, bottom-right resizing, minimizing, taskbar restore, and close.
-- PS/2 keyboard text entry in the terminal's fixed-size RAM buffer, including Backspace and Enter.
-- Four explicit terminal built-ins: `help`, `clear`, `about`, and `status`. Unknown commands return an error line. These commands do not pretend to access files or launch processes.
-- Fixed-capacity input queue and a bounded per-loop PS/2 polling read.
-- CI QEMU/QMP test that injects events into QEMU's emulated PS/2 devices and checks serial markers for cursor movement, Start, app open, move, text entry, command execution, resize, minimize, restore, and close.
+- Inter Variable TTF, `fontdue` ile firmware hizmetleri açıkken ASCII ve Türkçe karakterler için glif atlasına rasterize edilir.
+- Framebuffer yazı çizimi gri ton coverage değerlerini alpha blending ile kullanır; desteklenmeyen karakterlerde bitmap fallback bulunur.
+- Alt panel solda YVANO başlatıcısı ve arama yüzeyi, merkezde Dosyalar/Ayarlar/Terminal uygulamaları ve uygulama ızgarası, sağda sistem göstergeleri, CMOS saat/tarih ve bildirim düğmesi sunar.
+- Bildirim merkezi sabit kapasiteli kayıtları, okunmamış sayısını, okundu işaretleme ve temizleme davranışını yönetir.
+- CMOS RTC saat/tarih verisini sağlar; QEMU başlatma betiği yerel ana makine saati için `-rtc base=localtime` kullanır.
+- Dosya Yöneticisi, geçici RAMFS üzerinde klasör/dosya listeler, klasörlere girer, dosya önizler ve oluşturma, kopyalama, yeniden adlandırma, silme işlemlerini yürütür.
+- Dosya satırlarının sağ tık menüsünde Aç, Kopyala, Yeniden adlandır ve Sil seçenekleri vardır.
+- PS/2 Türkçe Q eşlemesi Türkçe harfleri Unicode karakterlere çevirir.
+- Pencere yöneticisi odaklama, taşıma, yeniden boyutlandırma, büyütme/geri yükleme, küçültme, görev çubuğundan geri getirme ve kapatmayı destekler.
+- CI, QEMU QMP üzerinden sanal PS/2 olayları göndererek bu etkileşimlerin önemli bölümünü test eder ve gerçek konuk ekran görüntüleri saklar.
 
-## Hardware and correctness limits
+- Framebuffer çizimi, tam masaüstü çizimine ek olarak imleç, başlık çubuğu, görev çubuğu ve değişen pencere alanları için clip/dirty-region yolunu kullanır. Pencere taşıma hızlı yolunda hedef konum önce çizilir, ardından eski konumda açığa çıkan alanlar ve pencere gölgesinin şeffaf köşeleri yeniden oluşturulur.
+- Zaten önde olan pencerenin görev çubuğu sekmesine yeniden basmak z-sırasını değiştirmez ve framebuffer yenilemesi üretmez.
+- Pencere kapatma ve küçültme, eski pencere alanı ile görev çubuğu bölgesini hasar alanı olarak günceller; diğer ekran alanları clip dışında kalır.
 
-This is **not** a USB HID driver. Input currently uses the classic i8042/PS/2-compatible device path exposed by QEMU. PCI discovery, xHCI controller support, USB enumeration, HID report parsing, and USB interrupt transfers are not implemented. Internal laptop touchpads and keyboards are not supported.
+## Sınırlamalar
 
-CPU interrupts remain disabled. Input is polled by the kernel main loop; the current GDT/IDT setup is not full IRQ or exception handling. This implementation does not complete timer, APIC, scheduler, virtual memory, or heap support. The physical frame allocator still only returns physical addresses.
+- RAMFS 32 toplam giriş, 32 UTF-8 bayt isim ve 256 bayt dosya içeriği sınırlarına sahiptir. Yeniden başlatmada her şey sıfırlanır; blok aygıtı, bölüm keşfi veya FAT32 yoktur.
+- Wi-Fi, ses ve pil simgeleri görseldir; ilgili donanım sürücüleri ve gerçek telemetri henüz yoktur.
+- Girdi yalnızca i8042/PS/2 polling yoludur. USB HID ve I2C HID yoktur; QEMU testi fiziksel Acer klavye/touchpad desteği anlamına gelmez.
+- RTC CMOS tabanlıdır; ağ zamanı, saat dilimi ayarı ve kesme/timer tabanlı scheduler yoktur.
+- Inter atlası ASCII ve Türkçe harflerle sınırlıdır; atlas dışındaki karakterlerde bitmap fallback görülebilir.
+- GOP framebuffer CPU ile çizilir; GPU hızlandırması ve compositor yoktur.
+- Settings penceresi bilgi sunar; henüz gerçek sistem ayarı uygulamaz.
 
-Terminal input exists only in a temporary RAM buffer. There is no FAT filesystem, persistent file access, file manager, or text editor. A real-time clock and date are omitted until a supported timer/clock source exists. Settings are informational/read-only.
-
-## QEMU test
-
-From Windows PowerShell in the repository root:
+## QEMU testi
 
 ```powershell
 .\scripts\build.ps1
 .\scripts\run-qemu.ps1
 ```
 
-The QEMU input CI test starts a separate QEMU/OVMF instance and uses QMP `input-send-event` to drive virtual mouse and keyboard device events. The test verifies state transitions through kernel serial markers; it does not inject synthetic `InputEvent` values into the desktop itself.
-
-The result is an **emulator integration test**, not a physical USB or Acer laptop test. QEMU's PS/2 path does not demonstrate xHCI/HID compatibility.
-
-## Remaining required work
-
-1. Establish a kernel-owned virtual address space and page-table manager.
-2. Add a kernel heap and explicit image/stack/framebuffer reservations.
-3. Install CPU exception handlers, PIC/APIC configuration, real IRQ handlers, and a timer.
-4. Add PCI discovery, xHCI, USB enumeration, and USB HID keyboard/mouse.
-5. Implement block-device access, USB mass storage, partition discovery, and a read/write FAT32 driver.
-6. Build a persistent file manager and text editor on the filesystem API.
-7. Verify create/write/reboot/read persistence using a disposable QEMU disk image.
-8. Run QEMU long-duration and failure-path tests, capture and inspect desktop screenshots, then test supported external USB peripherals on the Acer Nitro ANV15-52.
-
-Acer compatibility, physical-device operation, file persistence, and the 0.2.0 desktop MVP release are not claimed until their tests pass.
-
-
-## QEMU visual captures
-
-The CI interaction test uses the QMP `screendump` command, converts its raw PPM output to standards-compliant PNG, and saves the real guest framebuffer: initial desktop, System Information, two open windows, Start menu, and Terminal command output. They are uploaded as the `yvano-os-0.2.0-qemu-desktop-screenshots` Actions artifact. These captures are for visual inspection of implemented screens only; they do not imply a File Manager or text editor exists.
+CI seri log işaretleri, QEMU QMP olayları ve ekran görüntüleri emülatör davranışını doğrular. Bunlar fiziksel donanım testi veya kalıcı depolama doğrulaması değildir.

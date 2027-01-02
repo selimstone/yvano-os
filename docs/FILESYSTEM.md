@@ -1,33 +1,38 @@
 # YVANO OS — Dosya Sistemi Durumu
 
-## Mevcut durum
+## MVP 0.3.0: RAM dosya sistemi
 
-YVANO OS 0.1.0 kernel'i kendi dosya sistemi sürücüsüne sahip değildir. Bootloader, kernel imajını bulmak için UEFI SimpleFileSystem hizmetini kullanır. Bu yalnızca UEFI boot aşamasında dosya yükleme yoludur; kernel'in kendi FAT32 sürücüsü veya yazılabilir kalıcı depolama katmanı değildir.
-
-0.2.0 grafik geliştirme dalında da kernel FAT32 mount etmez, dosya oluşturmaz, dosya silmez veya dosya kaydetmez.
+Dosya Yöneticisi, çekirdek içinde sabit kapasiteli ve geçici bir RAM dosya sistemi kullanır.
 
 | Özellik | Durum |
 |---|---|
-| UEFI boot dosyası okuma | Mevcut |
-| Kernel içinden block device | Yok |
+| Kök dizin ve alt klasörler | Mevcut |
+| Dosya/klasör listeleme | Mevcut |
+| Dosya önizleme | Mevcut |
+| Yeni klasör oluşturma | Mevcut |
+| Yeni dosya oluşturma | Mevcut |
+| Yeniden adlandırma | Mevcut |
+| Dosya silme | Mevcut |
+| Klasör silme (alt içerikle) | Mevcut |
+| Dosya kopyalama | Mevcut |
+| Klasör kopyalama (özyinelemeli) | Mevcut |
+| Kalıcı blok aygıtı | Yok |
 | GPT/MBR bölüm keşfi | Yok |
-| USB Mass Storage BOT | Yok |
-| FAT32 okuma | Yok |
-| FAT32 yazma | Yok |
-| Dizin listeleme ve gezinme | Yok |
-| Dosya oluşturma/silme/yeniden adlandırma | Yok |
-| Yeniden başlatma sonrası veri kalıcılığı | Test edilmedi / desteklenmiyor |
+| FAT32 okuma/yazma | Yok |
+| Yeniden başlatma sonrası veri kalıcılığı | Yok |
 
-## Hedef mimari
+RAMFS sınırları: 32 toplam giriş, giriş başına en fazla 32 UTF-8 baytı dosya/klasör adı ve dosya başına 256 bayt içerik. Depolama kapasitesi dolduğunda işlem başarısız olur; uygulama olmayan bir başarı üretmez. Veriler yeniden başlatmada kaybolur.
 
-1. Block-device trait: sektör boyutu, sektör sayısı, read/write.
-2. USB xHCI ve USB Mass Storage Bulk-Only Transport.
-3. SCSI komutları: INQUIRY, TEST UNIT READY, READ CAPACITY, READ(10), WRITE(10).
-4. MBR/GPT bölüm tablosu keşfi ve FAT32 bölüm doğrulama.
-5. FAT32 BPB, FAT zinciri, dizin girdileri ve uzun dosya adları için kontrollü okuma.
-6. Yazma işlemlerinde FAT kopyaları, dizin güncellemeleri ve hata durumlarını tutarlı yönetme.
-7. QEMU disk imajında dosya oluşturma, yeniden başlatma ve içeriği tekrar okuma testi.
+## Kalıcı depolama için eksik mimari
+
+1. Block-device arabirimi: sektör boyutu, sektör sayısı, okuma ve yazma.
+2. QEMU için ayrı sanal disk imajı ve güvenli test aygıtı.
+3. Aygıt sürücüsü ve bölüm tablosu keşfi.
+4. FAT32 BPB, FAT zinciri, dizin girdileri ve uzun dosya adları.
+5. Tutarlı yazma, hata kurtarma ve yeniden başlatma sonrası veri doğrulaması.
+
+USB xHCI / Mass Storage ve gerçek donanım sürücüleri tamamlanmadan fiziksel USB depolama desteği iddia edilmez.
 
 ## Güvenlik sınırı
 
-Geliştirme aşamasında Windows'un dahili diski otomatik bağlanmayacak veya yazılmayacak. Kalıcı yazma testleri yalnızca ayrı QEMU disk imajı ve açıkça seçilmiş test USB belleği üzerinde yapılacak. Fiziksel USB testi, doğru aygıtın kullanıcı tarafından seçilmesini gerektirir.
+Geliştirme/test sürecinde Windows'un dahili diski, EFI System Partition'ı veya Boot Manager'ı kullanılmaz. Kalıcı yazma testleri eklendiğinde yalnızca ayrı QEMU disk imajı hedeflenmelidir.

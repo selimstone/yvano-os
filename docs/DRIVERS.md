@@ -1,38 +1,36 @@
 # YVANO OS — Sürücü Durumu
 
-Bu belge, mevcut kodun gerçekten yaptığı işleri ve henüz bulunmayan sürücüleri ayırır.
-
-## Mevcut durum
+Bu belge, mevcut kod ile henüz bulunmayan donanım sürücülerini birbirinden ayırır.
 
 | Bileşen | Durum | Açıklama |
 |---|---|---|
-| UEFI firmware | Kullanılıyor | Firmware, çıkarılabilir medya UEFI yolundan bootloader'ı başlatır. |
-| GOP | Kısmi kullanım | 0.2.0 geliştirme dalı GOP modunu ve framebuffer adresini okur. |
-| Framebuffer çizimi | İlk temel mevcut | ExitBootServices sonrasında doğrudan framebuffer yazımı yapılır. |
-| COM1 UART | Temel tanılama | Kernel seri porta yazı gönderir. |
+| UEFI | Kullanılıyor | UEFI çıkarılabilir medya açılış zinciri. |
+| GOP | Kısmi kullanım | Framebuffer adresi/modu boot sırasında alınır; kernel CPU ile piksel yazar. |
+| Inter yazı | Mevcut | `fontdue` atlası Boot Services öncesinde rasterize edilir; GPU sürücüsü değildir. |
+| COM1 UART | Temel tanılama | Kernel seri porta doğrulama mesajları gönderir. |
+| CMOS RTC | Mevcut | Tarih/saat register'ları polling ile okunur. |
+| PS/2 klavye/fare | Emülatör yolu | i8042 polling; Türkçe Q karakter eşlemesi. |
 | PCI | Yok | PCI aygıt keşif kodu henüz yok. |
-| APIC / kesmeler | Yok | Native interrupt altyapısı henüz yok. |
+| APIC / IRQ / timer | Yok | Gerçek IRQ ve scheduler yok; maskable IRQ'lar kapalıdır. |
 | xHCI | Yok | USB kontrolcüsü sürücüsü henüz yok. |
-| USB HID klavye | Yok | USB klavye raporlarını kernel okuyamaz. |
-| USB HID fare | Yok | USB fare raporlarını kernel okuyamaz. |
-| I2C HID | Yok | Dahili laptop klavyesi ve touchpad desteklenmez. |
-| NVMe | Yok | Dahili NVMe depolama sürücüsü yok. |
-| USB Mass Storage | Yok | USB bellek block-device sürücüsü yok. |
-| NVIDIA GPU | Yok | RTX 5050 için özel sürücü veya hızlandırma yok. |
+| USB HID klavye/fare | Yok | USB HID raporlarını kernel okuyamaz. |
+| I2C HID | Yok | Dahili laptop klavyesi/touchpad doğrulanmamıştır. |
+| NVMe / SATA | Yok | Dahili depolama sürücüsü yok. |
+| USB Mass Storage | Yok | USB block-device sürücüsü yok. |
+| FAT32 | Yok | RAMFS dışında kalıcı filesystem yok. |
+| Wi-Fi / ses / pil | Yok | Sistem tepsisindeki ikonlar görseldir; gerçek telemetri yoktur. |
+| NVIDIA GPU | Yok | RTX 5050 için özel sürücü veya hızlandırma yoktur. |
 
 ## GOP sınırı
 
-GOP, UEFI firmware'in sağladığı grafik protokolüdür; native GPU sürücüsü değildir. Kernel framebuffer adresini ve modunu firmware hizmetleri açıkken alır. ExitBootServices sonrasında protokolü kullanmaz; yalnızca daha önce alınan framebuffer belleğine yazar.
-
-Bu yöntem firmware'in bıraktığı görüntü moduna ve bellek eşlemesine bağlıdır. Kernel henüz PCI BAR yapılandırması, GPU güç yönetimi veya kendi grafik sürücüsünü yapmaz.
+GOP, UEFI firmware'in sağladığı grafik protokolüdür; native GPU sürücüsü değildir. Kernel framebuffer adresini ve modunu firmware hizmetleri açıkken alır. ExitBootServices sonrasında protokolü kullanmaz; yalnızca önceden alınmış framebuffer belleğine yazar.
 
 ## Sonraki sürücü sırası
 
-1. PCI yapılandırma alanı keşfi.
-2. xHCI controller reset, capability ve operational register yönetimi.
-3. USB device enumeration ve control/bulk/interrupt transfer altyapısı.
-4. HID report descriptor ayrıştırma.
-5. USB klavye ve fare olay kuyruğu.
-6. USB Mass Storage BOT ve SCSI block komutları.
-
-Her sürücü QEMU'da ve fiziksel donanımda ayrı test edilmeden destekleniyor olarak işaretlenmeyecek.
+1. Page table/sanal bellek ve exception güvenliği.
+2. PCI yapılandırma alanı keşfi.
+3. APIC/IRQ ve zamanlayıcı.
+4. xHCI controller, USB enumeration ve transfer altyapısı.
+5. HID report descriptor ayrıştırma ve USB klavye/fare.
+6. USB Mass Storage BOT/SCSI, block device ve partition discovery.
+7. FAT32 read/write ve QEMU reboot persistence.

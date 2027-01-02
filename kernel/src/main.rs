@@ -5,23 +5,34 @@
 //! firmware-provided framebuffer and a polled legacy PS/2 compatibility path.
 
 mod desktop;
+mod font;
 mod graphics;
 mod input;
 mod interrupts;
 mod memory;
+mod notifications;
+mod ramfs;
+mod rtc;
 
 use desktop::Desktop;
 use graphics::{Framebuffer, PixelOrder};
-use input::{EventQueue, Ps2Controller};
+use input::{EventQueue, InputEvent, Ps2Controller};
 use uefi::{
     boot,
     prelude::*,
     proto::console::gop::{GraphicsOutput, PixelFormat},
 };
+/// SBAT metadata embedded by the linker in this EFI image.
+#[used]
+#[unsafe(link_section = ".sbat")]
+static SBAT_METADATA: [u8; 150] = *b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\nyvano,1,Selim Aktas,YVANO OS,0.3.0,https://github.com/selimstone/yvano-os\n";
 
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().expect("kernel helper initialization failed");
+
+    // Build the static font cache while firmware allocation is available.
+    let inter_ready = font::initialize();
 
     let mut framebuffer = capture_framebuffer();
     uefi::println!("");
@@ -40,6 +51,11 @@ fn main() -> Status {
     let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
+    serial_write(if inter_ready {
+        b"Inter font atlas: READY\r\n"
+    } else {
+        b"Inter font atlas: UNAVAILABLE\r\n"
+    });
     serial_write(b"Installing GDT and fail-safe IDT...\r\n");
     unsafe { interrupts::initialize() };
     serial_write(b"GDT/IDT initialization: PASS (IRQs remain disabled)\r\n");
@@ -100,6 +116,13 @@ fn main() -> Status {
         let (width, height) = fb.dimensions();
         let mut desktop = Desktop::new(width, height);
         let mut events = EventQueue::new();
+        let initial_time = rtc::read();
+        desktop.update_clock(initial_time);
+        serial_write(if initial_time.is_some() {
+            b"RTC time source: READY\r\n"
+        } else {
+            b"RTC time source: UNAVAILABLE\r\n"
+        });
         serial_write(b"Framebuffer resolution: ");
         serial_write_u64(width as u64);
         serial_write(b"x");
@@ -108,16 +131,66 @@ fn main() -> Status {
         desktop.draw(fb);
         serial_write(b"Interactive framebuffer desktop initialized.\r\n");
 
+        let mut clock_poll_counter = 0u32;
+        let mut mouse_motion_reported = false;
+        let mut interaction_redraw_reported = false;
+        let mut focused_click_reported = false;
+        let mut window_move_fast_path_reported = false;
+        let mut window_drag_action_reported = false;
+        let mut cursor_redraw_reported = false;
+        let mut taskbar_switches = 0u8;
+
         loop {
             controller.poll(&mut events);
             let before = desktop.snapshot();
-            let mut redraw = false;
-            while let Some(event) = events.pop() {
-                redraw |= desktop.handle_event(event);
+            let mut left_click_seen = false;
+            let mut window_drag_moved = false;
+
+            clock_poll_counter = clock_poll_counter.wrapping_add(1);
+            if clock_poll_counter >= 10_000_000 {
+                clock_poll_counter = 0;
+                desktop.update_clock(rtc::read());
             }
+
+            // Process queued input as one state transition. Repainting happens
+            // once from the before/after snapshots, not once per PS/2 packet.
+            while let Some(event) = events.pop() {
+                match event {
+                    InputEvent::MouseMove { .. } => {
+                        let old_window_position = desktop.snapshot().top_window_position;
+                        let _ = desktop.handle_event(event);
+                        window_drag_moved |=
+                            old_window_position != desktop.snapshot().top_window_position;
+                    }
+                    InputEvent::MouseButtons { buttons } => {
+                        left_click_seen |= buttons & 1 != 0;
+                        let _ = desktop.handle_event(event);
+                    }
+                    _ => {
+                        let _ = desktop.handle_event(event);
+                    }
+                }
+            }
+
             let after = desktop.snapshot();
-            if before.cursor != after.cursor {
+            if after.turkish_input_chars > before.turkish_input_chars {
+                serial_write(b"Turkish Q keyboard mapping: PASS\r\n");
+            }
+            // UART writes are blocking on this polling-only kernel. Emit motion
+            // diagnostics once, never once per mouse packet during a drag.
+            if before.cursor != after.cursor && !mouse_motion_reported {
                 serial_write(b"PS/2 mouse motion event: PASS\r\n");
+                mouse_motion_reported = true;
+            }
+            if before.notification_open != after.notification_open {
+                serial_write(if after.notification_open {
+                    b"Desktop notification panel open: PASS\r\n"
+                } else {
+                    b"Desktop notification panel close: PASS\r\n"
+                });
+            }
+            if after.file_operations > before.file_operations {
+                serial_write(b"File Manager filesystem mutation: PASS\r\n");
             }
             if !before.start_menu_open && after.start_menu_open {
                 serial_write(b"Desktop Start menu click: PASS\r\n");
@@ -133,8 +206,10 @@ fn main() -> Status {
                 && before.top_window_position.is_some()
                 && after.top_window_position.is_some()
                 && before.top_window_position != after.top_window_position
+                && !window_drag_action_reported
             {
                 serial_write(b"Desktop window drag action: PASS\r\n");
+                window_drag_action_reported = true;
             }
             if after.terminal_len > before.terminal_len {
                 serial_write(b"Terminal keyboard text input: PASS\r\n");
@@ -151,11 +226,50 @@ fn main() -> Status {
             if before.top_window_position == after.top_window_position
                 && before.top_window_size != after.top_window_size
                 && after.top_window_size.is_some()
+                && before.top_window_maximized == after.top_window_maximized
             {
                 serial_write(b"Desktop window resize action: PASS\r\n");
             }
-            if redraw {
-                desktop.draw(fb);
+            if before.top_window_maximized != after.top_window_maximized {
+                serial_write(if after.top_window_maximized == Some(true) {
+                    b"Desktop window maximize action: PASS\r\n"
+                } else {
+                    b"Desktop window restore-size action: PASS\r\n"
+                });
+            }
+
+            if left_click_seen
+                && before.cursor_on_taskbar
+                && after.cursor_on_taskbar
+                && before.active_window != after.active_window
+            {
+                taskbar_switches = taskbar_switches.saturating_add(1);
+                serial_write(b"Taskbar window switch: PASS\r\n");
+            }
+            if left_click_seen && before == after && !focused_click_reported {
+                serial_write(b"Focused window click avoided redraw: PASS\r\n");
+                focused_click_reported = true;
+            }
+            if before != after {
+                let interaction_changed = before.interaction_changed(after);
+                let used_window_move_fast_path = desktop.redraw_changes(fb, before, after);
+                if window_drag_moved
+                    && used_window_move_fast_path
+                    && !window_move_fast_path_reported
+                {
+                    serial_write(b"Window drag exposed-region redraw: PASS\r\n");
+                    window_move_fast_path_reported = true;
+                }
+                if interaction_changed && !interaction_redraw_reported {
+                    serial_write(b"Interaction dirty-region redraw: PASS\r\n");
+                    interaction_redraw_reported = true;
+                } else if !interaction_changed
+                    && before.cursor != after.cursor
+                    && !cursor_redraw_reported
+                {
+                    serial_write(b"Cursor-only dirty-region redraw: PASS\r\n");
+                    cursor_redraw_reported = true;
+                }
             }
             core::hint::spin_loop();
         }

@@ -15,7 +15,7 @@
 
 **Bu sürüm masaüstü sistemi veya kalıcı disk kurulum aracı değildir.** Kernel, MVP'de UEFI PE/COFF imajı olarak paketlenir; ELF yükleyici, bellek yöneticisi, sürücüler, dosya sistemi ve kullanıcı alanı henüz yoktur.
 
-## 0.2.0 geliştirme dalı
+## MVP 0.2.0 — birleştirilmiş temel
 
 `mvp/0.2.0` dalı GOP framebuffer üzerinde çalışan erken bir masaüstü kabuğu ve QEMU için i8042/PS/2 polling girdi yolu içerir. Masaüstünde uygulama kartları, görev çubuğu, Başlat menüsü ve Sistem Bilgisi/Ayarlar/Terminal pencereleri bulunur. Pencere yöneticisi odaklama, öne getirme, başlık çubuğundan taşıma, boyutlandırma, küçültme, görev çubuğundan geri getirme ve kapatma davranışlarını uygular. Terminal sınırlı RAM tamponuna klavye girdisi alır ve `help`, `clear`, `about`, `status` yerleşik komutlarını çalıştırır; süreç başlatma veya dosya erişimi iddia etmez.
 
@@ -30,7 +30,20 @@ Bu henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları
 - [Mimari](docs/ARCHITECTURE.md)
 - [Geliştirme yol haritası](docs/ROADMAP.md)
 
-## Derleme ve çalıştırma
+## MVP 0.3.0 — masaüstü ve uygulama dalı
+
+`mvp/0.3.0` dalı Inter font rasterizasyonu ve alpha-blended çizim, CMOS RTC saat/tarih alanı, bildirim paneli, Türkçe Q PS/2 klavye eşlemesi ve Dosya Yöneticisi içerir. Dosya işlemleri şu anda kalıcı disk üzerinde değil, yeniden başlatmada silinen sınırlı RAM dosya sisteminde gerçekleştirilir. Wi-Fi/ses/pil simgeleri görseldir; bu aygıt sürücüleri mevcut değildir. Dalın doğrulama durumu ve kalan sınırlar [MVP 0.3.0 durum belgesinde](docs/MVP-0.3.0-STATUS.md) yer alır.
+
+## Secure Boot ve fiziksel cihaz testi
+
+Standart `build.ps1` çıktısındaki YVANO bootloader ve kernel imzasız geliştirme imajlarıdır; Secure Boot açık bir bilgisayarda doğrudan başlatılmamalıdır. Secure Boot medyası için Microsoft tarafından imzalanmış Fedora shim 16.1-7 ilk aşama olarak kullanılır. Shim'in MOK Manager'ı Fedora Secure Boot CA ile imzalıdır. YVANO bootloader (`grubx64.efi`) ve kernel (`YVANO.EFI`) ise geliştirici bilgisayarında oluşturulan yerel MOK sertifikasıyla ayrı ayrı imzalanır.
+
+CI, Secure Boot açık OVMF/QEMU ortamında shim → imzalı YVANO bootloader → imzalı kernel zincirini test eder. CI anahtarı yalnızca izole sanal makinede kullanılır; indirilebilir Secure Boot şablonuna veya depoya eklenmez. Gerçek bilgisayarda hazırlık için [USB kurulum yönergesini](docs/INSTALLATION.md) ve [Secure Boot teknik notunu](docs/SECURE-BOOT.md) izleyin.
+
+**Güvenlik sınırları:** Secure Boot kapatılmaz; PK/KEK/db/dbx platform güven veritabanları değiştirilmez; Windows Boot Manager veya dahili EFI System Partition'a dokunulmaz. MOK Manager'da kullanıcı tarafından onaylanan kayıt yalnızca shim'in MOK listesine YVANO sertifikasını ekler; bu işlem platform PK/KEK/db/dbx anahtarlarını değiştirmez. Özel imza anahtarı bilgisayarda parola korumalı PFX olarak saklanır ve USB'ye kopyalanmaz.
+
+QEMU doğrulaması fiziksel Acer klavye/touchpad uyumluluğunu kanıtlamaz. Mevcut girdi yolu PS/2 polling'dir; USB HID sürücüsü henüz yoktur.
+
 
 Windows PowerShell'de depo kökünden:
 
@@ -52,9 +65,9 @@ Ayrıntılar:
 | Firmware | x86-64 UEFI |
 | Bootloader | Rust `no_std` UEFI uygulaması |
 | Kernel | Rust `no_std` UEFI PE/COFF kernel imajı |
-| Ekran | GOP framebuffer doğrudan yazımı (0.2.0 geliştirme dalı); UEFI metin konsolu açılış tanılaması |
+| Ekran | GOP framebuffer CPU çizimi; Inter TTF glyph atlası ve alpha blending; UEFI metin konsolu açılış tanılaması |
 | CPU tabloları | Ring-0 GDT ve fail-safe IDT; kesmeler devre dışı |
-| Bellek | UEFI conventional memory haritasından sınırlı 4 KiB fiziksel frame allocator; sanal eşleme yok |
+| Bellek | UEFI conventional memory haritasından sınırlı 4 KiB fiziksel frame allocator; sanal eşleme/heap yok; masaüstü bileşenleri sabit kapasiteli RAM kullanır |
 | Tanılama | COM1 seri port |
 | Sanal makine | QEMU + OVMF |
 

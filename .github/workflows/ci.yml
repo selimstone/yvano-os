@@ -41,10 +41,144 @@ jobs:
           cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi build/esp/EFI/BOOT/BOOTX64.EFI
           cp target/x86_64-unknown-uefi/release/yvano-kernel.efi build/esp/EFI/BOOT/YVANO.EFI
 
+      - name: Prepare Secure Boot media template
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y rpm2cpio cpio sbsigntool
+
+          # Pin the Fedora shim 16.1-7 RPM by SHA-256. Version 16.1
+          # exports the shim loader protocol through the system table,
+          # so YVANO's second-stage can load its signed kernel via UEFI.
+          SHIM_RPM_URL="https://kojipkgs.fedoraproject.org/packages/shim/16.1/7/x86_64/shim-x64-16.1-7.x86_64.rpm"
+          SHIM_RPM_SHA256="0a119f3488e5da27ca55c1864ee8e131afa5ecf27689385ba09b805eb00dd608"
+          curl --fail --location --retry 3 "$SHIM_RPM_URL" -o build/shim-x64-16.1-7.x86_64.rpm
+          echo "$SHIM_RPM_SHA256  build/shim-x64-16.1-7.x86_64.rpm" | sha256sum --check -
+          echo "Verified pinned Fedora shim package: 16.1-7"
+
+          mkdir -p build/shim-extract
+          (
+            cd build/shim-extract
+            rpm2cpio ../shim-x64-16.1-7.x86_64.rpm | cpio --extract --make-directories --no-absolute-filenames
+          )
+
+          find build/shim-extract -type f -print | sort
+          SHIM="$(find build/shim-extract -type f -iname 'BOOTX64.EFI' -print -quit)"
+          MOK_MANAGER="$(find build/shim-extract -type f -iname 'mmx64.efi' -print -quit)"
+          test -n "$SHIM"
+          test -n "$MOK_MANAGER"
+          test -s "$SHIM"
+          test -s "$MOK_MANAGER"
+          echo "Using shim: $SHIM"
+          echo "Using MokManager: $MOK_MANAGER"
+
+          # Publish an unsigned template. The user's local MOK signs
+          # YVANO's two images; CI uses a separate signed copy for QEMU.
+          SECURE_ESP=build/secure-boot/EFI/BOOT
+          SECURE_TEST_ESP=build/secure-boot-test/EFI/BOOT
+          mkdir -p "$SECURE_ESP" "$SECURE_TEST_ESP"
+
+          sbverify --list "$SHIM" | tee build/shim-signature.txt
+          grep -Eq 'Microsoft Corporation UEFI CA 2011|Microsoft UEFI CA 2023' build/shim-signature.txt
+          sbverify --list "$MOK_MANAGER" | tee build/mokmanager-signature.txt
+          grep -F 'Fedora Secure Boot CA' build/mokmanager-signature.txt
+
+          cp "$SHIM" "$SECURE_ESP/BOOTX64.EFI"
+          cp "$MOK_MANAGER" "$SECURE_ESP/mmx64.efi"
+          cp target/x86_64-unknown-uefi/release/yvano-bootloader.efi "$SECURE_ESP/grubx64.efi"
+          cp target/x86_64-unknown-uefi/release/yvano-kernel.efi "$SECURE_ESP/YVANO.EFI"
+
+          # SBAT is linked into both PE/COFF images as a real allocated
+          # section; do not mutate section headers post-link with objcopy.
+          objdump -h "$SECURE_ESP/grubx64.efi" | grep -F '.sbat'
+          objdump -h "$SECURE_ESP/YVANO.EFI" | grep -F '.sbat'
+
+          # Keep the downloadable template unsigned so the Windows
+          # preparation script can sign it with the user's private MOK.
+          # CI's ephemeral key and signed images stay outside the artifact.
+          cp -a "$SECURE_ESP/." "$SECURE_TEST_ESP/"
+
+          openssl req -new -x509 -newkey rsa:2048 -nodes -keyout build/ci-mok.key \
+            -out build/ci-mok.crt -days 2 -subj "/CN=YVANO CI Secure Boot Test/"
+          sbsign --key build/ci-mok.key --cert build/ci-mok.crt \
+            --output "$SECURE_TEST_ESP/grubx64.efi.signed" "$SECURE_TEST_ESP/grubx64.efi"
+          sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/grubx64.efi.signed"
+          mv "$SECURE_TEST_ESP/grubx64.efi.signed" "$SECURE_TEST_ESP/grubx64.efi"
+
+          sbsign --key build/ci-mok.key --cert build/ci-mok.crt \
+            --output "$SECURE_TEST_ESP/YVANO.EFI.signed" "$SECURE_TEST_ESP/YVANO.EFI"
+          sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/YVANO.EFI.signed"
+          mv "$SECURE_TEST_ESP/YVANO.EFI.signed" "$SECURE_TEST_ESP/YVANO.EFI"
+
+          sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/grubx64.efi"
+          sbverify --cert build/ci-mok.crt "$SECURE_TEST_ESP/YVANO.EFI"
+          echo "Secure Boot shim 16.1, SBAT and both isolated CI PE signatures: PASS"
+
       - name: Install QEMU and OVMF
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-system-x86 ovmf
+
+      - name: Boot signed YVANO through Microsoft shim with Secure Boot enabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y python3-virt-firmware
+
+          CODE=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
+          VARS_TEMPLATE=/usr/share/OVMF/OVMF_VARS_4M.ms.fd
+          test -s "$CODE"
+          test -s "$VARS_TEMPLATE"
+          test -s build/ci-mok.crt
+
+          # Simulate the one-time user MOK enrollment in an isolated OVMF
+          # variable store. No host or physical-device firmware is touched.
+          virt-fw-vars \
+            --input "$VARS_TEMPLATE" \
+            --output build/OVMF_SECURE_VARS.fd \
+            --add-mok 605dab50-e046-4300-abb6-3dd810dd8b23 build/ci-mok.crt
+
+          virt-fw-vars --input build/OVMF_SECURE_VARS.fd --print | tee build/OVMF_SECURE_VARS.txt
+          grep -F "MokList" build/OVMF_SECURE_VARS.txt
+
+          rm -f build/qemu-secure-boot.log
+          set +e
+          timeout 30s qemu-system-x86_64 \
+            -machine q35,smm=on,accel=tcg \
+            -smp 1 \
+            -m 512M \
+            -rtc base=localtime \
+            -vga none \
+            -device VGA,edid=on,xres=1280,yres=720 \
+            -drive if=pflash,format=raw,unit=0,readonly=on,file="$CODE" \
+            -drive if=pflash,format=raw,unit=1,file=build/OVMF_SECURE_VARS.fd \
+            -device qemu-xhci,id=xhci \
+            -drive if=none,id=usbstick,format=raw,file=fat:rw:build/secure-boot-test \
+            -device usb-storage,bus=xhci.0,drive=usbstick,bootindex=1 \
+            -display none \
+            -serial stdio \
+            -monitor none \
+            -no-reboot \
+            -d int,cpu_reset \
+            -D build/qemu-secure-debug.log \
+            > build/qemu-secure-boot.log 2>&1
+          qemu_status=$?
+          set -e
+
+          if [ "$qemu_status" -ne 124 ]; then
+            cat build/qemu-secure-boot.log
+            echo "QEMU guest diagnostics:"
+            tail -n 160 build/qemu-secure-debug.log || true
+            echo "Secure Boot QEMU exited unexpectedly (status $qemu_status)"
+            exit 1
+          fi
+
+          cat build/qemu-secure-boot.log
+          grep -F "YVANO OS bootloader" build/qemu-secure-boot.log
+          grep -F "Kernel successfully started." build/qemu-secure-boot.log
+          grep -F "Interactive framebuffer desktop initialized." build/qemu-secure-boot.log
+          echo "Secure Boot OVMF -> Microsoft shim 16.1 -> MOK-signed YVANO bootloader -> MOK-signed kernel: PASS"
 
       - name: Boot YVANO in QEMU with OVMF
         shell: bash
@@ -64,7 +198,12 @@ jobs:
           set +e
           timeout 20s qemu-system-x86_64 \
             -machine q35 \
+            -accel tcg \
+            -smp 1 \
             -m 512M \
+            -rtc base=localtime \
+            -vga none \
+            -device VGA,edid=on,xres=1280,yres=720 \
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file=build/OVMF_VARS.fd \
             -device qemu-xhci,id=xhci \
@@ -93,6 +232,8 @@ jobs:
           grep -F "Physical frame allocator self-check: PASS" build/qemu-serial.log
           grep -F "Interactive framebuffer desktop initialized." build/qemu-serial.log
           grep -F "Input mode: bounded PS/2 polling" build/qemu-serial.log
+          grep -F "Inter font atlas: READY" build/qemu-serial.log
+          grep -F "RTC time source: READY" build/qemu-serial.log
 
       - name: Boot YVANO in QEMU with 1024 MB RAM
         shell: bash
@@ -112,6 +253,7 @@ jobs:
             -accel tcg \
             -smp 1 \
             -m 1024M \
+            -rtc base=localtime \
             -vga none \
             -device VGA,edid=on,xres=1280,yres=720 \
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
@@ -151,7 +293,12 @@ jobs:
 
           qemu-system-x86_64 \
             -machine q35 \
+            -accel tcg \
+            -smp 1 \
             -m 512M \
+            -rtc base=localtime \
+            -vga none \
+            -device VGA,edid=on,xres=1280,yres=720 \
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file=build/OVMF_INPUT_VARS.fd \
             -device qemu-xhci,id=xhci \
@@ -180,14 +327,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.2.0-qemu-desktop-screenshots
+          name: yvano-os-0.3.0-qemu-desktop-screenshots
           path: build/screenshots/
           if-no-files-found: ignore
+
+      - name: Upload Secure Boot media template
+        uses: actions/upload-artifact@v4
+        with:
+          name: yvano-os-0.3.0-secure-boot-template
+          path: build/secure-boot/
+          if-no-files-found: error
 
       - name: Upload UEFI media artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.2.0-graphics-preview-uefi
+          name: yvano-os-0.3.0-uefi-media
           path: build/esp/
           if-no-files-found: error
 
@@ -214,9 +368,50 @@ jobs:
         shell: pwsh
         run: .\scripts\build.ps1
 
+      - name: Smoke-test Windows Authenticode signing for both YVANO EFI images
+        shell: pwsh
+        run: |
+          $sources = @(
+            "build/esp/EFI/BOOT/BOOTX64.EFI",
+            "build/esp/EFI/BOOT/YVANO.EFI"
+          )
+          $testFiles = @()
+          $cert = New-SelfSignedCertificate -Subject "CN=YVANO CI Authenticode Smoke Test" -CertStoreLocation "Cert:\CurrentUser\My" -Type CodeSigningCert -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyUsage DigitalSignature -KeyExportPolicy Exportable
+          try {
+            foreach ($source in $sources) {
+              $testFile = Join-Path $env:TEMP ("yvano-authenticode-" + [IO.Path]::GetFileName($source))
+              Copy-Item $source $testFile -Force
+              $testFiles += $testFile
+              $null = Set-AuthenticodeSignature -FilePath $testFile -Certificate $cert -HashAlgorithm SHA256
+              $verified = Get-AuthenticodeSignature -FilePath $testFile
+              if ($null -eq $verified.SignerCertificate -or $verified.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
+                throw "Windows could not verify the Authenticode signature for $source."
+              }
+              Write-Host "Windows EFI Authenticode signature: PASS ($source; $($verified.Status))"
+            }
+          }
+          finally {
+            foreach ($testFile in $testFiles) {
+              Remove-Item $testFile -Force -ErrorAction SilentlyContinue
+            }
+            Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Validate Secure Boot preparation script syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/prepare-secure-boot.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_ }
+            throw "Secure Boot PowerShell script has parser errors."
+          }
+          Write-Host "Secure Boot PowerShell syntax: PASS"
+
       - name: Upload Windows UEFI media
         uses: actions/upload-artifact@v4
         with:
-          name: yvano-os-0.2.0-graphics-preview-windows-uefi
+          name: yvano-os-0.3.0-windows-uefi-media
           path: build/esp/
           if-no-files-found: error

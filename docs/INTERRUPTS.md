@@ -1,5 +1,7 @@
 # YVANO OS — GDT, IDT ve Kesmeler
 
+> **Kapsam:** Güncel main, MVP 0.3.4 masaüstünü 0.1.0–0.3.2 çekirdek ve platform temeli üzerinde taşır. Bu belge, ilgili teknik alanın uygulama durumunu ve sınırlarını açıklar.
+
 ## Mevcut uygulama
 
 Kernel, UEFI Boot Services kapandıktan ve COM1 seri tanılama açıldıktan sonra:

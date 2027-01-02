@@ -1,6 +1,10 @@
-# YVANO OS Güncelleme Sistemi — MVP 0.3.2
+# YVANO OS Güncelleme Sistemi — MVP 0.3.2 altyapısı (main / 0.3.4)
+
+> **Kapsam:** Bu belge, MVP 0.3.2'de geliştirilen host-side update altyapısını main / MVP 0.3.4 içindeki güncel durumuyla açıklar.
 
 ## Durum özeti
+
+Bu belge, 0.3.2'de geliştirilen ve 0.3.4 ile main dalına taşınan host-side güncelleme altyapısını açıklar. Güncel masaüstü sürümü 0.3.4'tür; güncelleme servisi hâlâ Windows ana makinesinde çalışır.
 
 MVP 0.3.2'de Windows host-side USB güncelleyici, release paket/manifest/payload doğrulaması, GitHub Actions attestation üretim workflow'u, MOK imzalama, yedekleme ve geri yükleme araçları vardır.
 

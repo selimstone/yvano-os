@@ -1,5 +1,7 @@
 # YVANO OS Roadmap
 
+> **Kapsam:** Bu belge main dalındaki MVP 0.3.4 uygulamasını ve QEMU/CI doğrulama sınırlarını anlatır.
+
 Bir kilometre taşı ancak çıkış kriteri test edilip belgelendiğinde tamamlanır. Görsel bir placeholder etkileşimli özellik sayılmaz; başarılı derleme tek başına donanım testi değildir.
 
 ## M0 — Depo temeli
@@ -107,7 +109,7 @@ M8'in tamamlanan maddeleri Windows host üzerinden paketleme ve USB medyası gü
 - [x] SHA-256 FIPS known-answer tests
 - [x] Manifest repo/channel/version/compatibility/asset URL/payload hash validation
 - [x] A/B BootControlRecord CRC, attempts, rollback-selection ve boot-health confirmation primitives
-- [x] Host platform-core testleri GitHub Actions'ta geçiyor (41 test)
+- [x] Host platform-core testleri GitHub Actions'ta geçiyor (43 test)
 - [ ] Manifest/payload doğrulamasını gerçek HTTPS ve GitHub artifact attestation doğrulamasına bağlama
 - [ ] Güncelleme servisi ve Settings UI
 - [ ] Inactive Slot B staging ve end-to-end install/boot/confirm/rollback
@@ -134,3 +136,14 @@ M8'in tamamlanan maddeleri Windows host üzerinden paketleme ve USB medyası gü
 - [ ] Fiziksel USB standard UEFI ve Secure Boot update/restore
 
 MVP 0.3.2 sonunda host-side updater kullanılabilir ve QEMU içindeki temel ağ/depolama yolları doğrulanmıştır. Ancak Settings'ten GitHub Release indirip inactive slot'a kuran tam OS-native updater henüz tamamlanmamıştır. Gerçek Release attestation ve fiziksel USB/donanım testleri ayrıca yapılmalıdır.
+
+
+## M12 — Dock ve imleç redraw kararlılığı (MVP 0.3.4)
+
+- [x] Fare imleci eski/yeni alanlarını sahne yeniden çizimiyle doğru sırada temizleme ve oluşturma
+- [x] QEMU fare hareketi testinde ara konumlarda imleç görünürlüğünü kontrol etme
+- [x] Dock hover invalidation'ını hedef değişimine bağlama; tam dock şeridinin tekrarlı redraw'ını önleme
+- [x] Dock hover/çıkış ve durağan durum framebuffer görüntülerini karşılaştırma
+- [x] 1280×720 ve 1024×768 QEMU test senaryolarını çalıştırma
+
+Bu kilometre taşı emüle PS/2/QEMU framebuffer yolunu doğrular. Fiziksel monitör, USB HID, GPU compositor veya gerçek donanım ekran zamanlaması doğrulaması değildir.

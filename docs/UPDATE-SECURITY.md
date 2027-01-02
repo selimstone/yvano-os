@@ -1,5 +1,7 @@
 # YVANO OS Güncelleme Güvenliği ve Kurtarma
 
+> **Kapsam:** Bu belge, MVP 0.3.2'de geliştirilen host-side update altyapısını main / MVP 0.3.4 içindeki güncel durumuyla açıklar.
+
 ## Üç farklı doğrulama katmanı
 
 1. GitHub artifact attestation: Manifest ve ZIP'in izin verilen GitHub repository/workflow bağlamında üretildiğini doğrular.

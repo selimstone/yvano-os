@@ -1,5 +1,16 @@
 # MVP 0.3.1 → 0.3.2 Entegrasyon Notları
 
+> **Kapsam:** Bu belge, MVP 0.3.2'de geliştirilen host-side update altyapısını main / MVP 0.3.4 içindeki güncel durumuyla açıklar.
+
+> **Tarihsel entegrasyon notu:** Bu belge 0.3.1 ve 0.3.2 dallarının ilk birleştirme planını kaydeder. Bu entegrasyon daha sonra tamamlandı; 0.3.2 platform/update altyapısı ve 0.3.1 masaüstü temeli MVP 0.3.4 ile birlikte main dalına alındı. Aşağıdaki eski plan maddeleri güncel yapılacaklar listesi değildir.
+
+## Gerçekleşen entegrasyon durumu
+
+- [x] 0.3.1 masaüstü çizim ve güç yönetimi temelinin korunması.
+- [x] 0.3.2 platform-core, ağ/depolama algoritmaları ve host-side USB updater altyapısının entegre edilmesi.
+- [x] 0.3.4 masaüstü görünümü, dock/imleç redraw düzeltmeleri ve testlerin main dalına birleştirilmesi.
+- [x] Birleştirme sonrası CI ve Update Tooling iş akışlarının başarılı olması.
+
 ## Dal sınırları
 
 - MVP 0.3.1 masaüstü özelliklerini geliştiren bağımsız dal olarak kalır.
@@ -20,7 +31,7 @@
 | README.md, BUILD.md, CHANGELOG.md | 0.3.2 güncelleme açıklamaları eklendi; 3.1 özellik metinleriyle birleştirme gerekebilir. |
 | docs/INSTALLATION.md ve docs/SECURE-BOOT.md | USB güncelleme yönergeleri 0.3.2 kapsamında güncellendi. |
 
-## Entegrasyon sırası
+## İlk entegrasyon planı (tamamlandı)
 
 1. Önce 0.3.1 branch CI ve QEMU testlerini bitir.
 2. 0.3.1'i main'e birleştir.

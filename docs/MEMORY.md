@@ -1,6 +1,8 @@
 # YVANO OS — Bellek Yönetimi
 
-## Mevcut 0.2.0 geliştirme aşaması
+> **Kapsam:** Bu belge, main dalında korunan mevcut kernel bellek yönetimi temelini açıklar; bölümdeki 0.2.0 ifadesi özelliğin ilk eklendiği kilometre taşını belirtir.
+
+## Mevcut allocator (0.2.0'da tanıtıldı, 0.3.4'te korunuyor)
 
 Kernel, ExitBootServices sonrasında dönen son UEFI bellek haritasını okur. İlk fiziksel frame allocator yalnızca `EfiConventionalMemory` olarak bildirilen bölgeleri değerlendirir.
 

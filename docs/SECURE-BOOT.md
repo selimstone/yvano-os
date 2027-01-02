@@ -1,5 +1,7 @@
 # Secure Boot — uygulama ve doğrulama durumu
 
+> **Kapsam:** Bu belge main dalındaki MVP 0.3.4 uygulamasını ve QEMU/CI doğrulama sınırlarını anlatır.
+
 ## Güven zinciri
 
 MVP 0.3.4 Secure Boot medyası şu yapıyı kullanır:

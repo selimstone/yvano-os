@@ -1,5 +1,7 @@
 # YVANO OS Mimarisi
 
+> **Kapsam:** Güncel main, MVP 0.3.4 masaüstünü 0.1.0–0.3.2 çekirdek ve platform temeli üzerinde taşır. Bu belge, ilgili teknik alanın uygulama durumunu ve sınırlarını açıklar.
+
 ## Açılış zinciri
 
 1. UEFI firmware, `EFI/BOOT/BOOTX64.EFI` dosyasını başlatır.
@@ -18,6 +20,7 @@ Fiziksel frame allocator 4 KiB conventional memory adresleri döndürür. Henüz
 
 - Grafik: GOP RGB/BGR framebuffer, 4×4 örneklemeli kenar yumuşatılmış yuvarlak köşeler, alfa harmanlamalı özgün CUR pikselleri, Inter glifleri ve DejaVu Sans Mono terminal atlası. `kernel/src/theme.rs` ortak 3.1 grafit/mavi tema token'larını tanımlar.
 - Masaüstü: 3.1 prosedürel wallpaper, ekrana göre ölçülen kompakt merkez dock (YVANO başlatıcı + dört uygulama) ve arama menüsü. Sol masaüstü uygulama kısayolu yoktur. Soldaki traffic-light pencere düğmeleri gerçek kapat/küçült/büyüt-geri yükle işlemlerini çağırır; hit-test ve dirty-region redraw korunur.
+- Redraw kararlılığı: fare imlecinin eski/yeni alanı sahneye doğru sırayla geri çizilir; dock ve menü hover hedefi değişmedikçe aynı kontrol alanı tekrar tekrar invalidation üretmez. QEMU QMP framebuffer senaryoları fare hareketi ve dock hover/çıkışını iki çözünürlükte denetler.
 - Arama: sabit boyutlu UTF-8 sorgu tamponu; yerleşik Files, System Info, Settings ve Terminal uygulamalarını bulur. Enter eşleşen ilk uygulamayı açar; boş eşleşme durumu gösterilir. RAMFS dosya araması yapılmaz.
 - Saat: CMOS RTC polling; QEMU betikleri `base=localtime` kullanır.
 - Girdi: i8042 PS/2 polling ve Türkçe Q karakter eşlemesi; USB HID/I2C HID yoktur.
@@ -36,7 +39,7 @@ Sanal bellek/page table, heap, tam exception/diagnostics, APIC/IRQ, timer/schedu
 
 ## Test kapsamı
 
-CI; rustfmt, Clippy, 41 platform-core host testi, UEFI derleme, Windows PowerShell/USB updater testleri, Secure Boot shim açılışı, normal OVMF ve 1024 MB QEMU açılışı, e1000/ATA/DHCP/ARP/DNS tanılamaları ve QMP üzerinden PS/2 etkileşimlerini sınar. Testler gerçek Acer donanımı, fiziksel USB veya disk reboot persistence desteğini kanıtlamaz.
+CI; rustfmt, Clippy, 43 platform-core host testi, UEFI derleme, Windows PowerShell/USB updater testleri, Secure Boot shim açılışı, normal OVMF ve 1024 MB QEMU açılışı, e1000/ATA/DHCP/ARP/DNS tanılamaları ve QMP üzerinden PS/2 etkileşimlerini sınar. Testler gerçek Acer donanımı, fiziksel USB veya disk reboot persistence desteğini kanıtlamaz.
 
 
 ## MVP 0.3.2 güncelleme dağıtım mimarisi

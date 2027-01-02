@@ -1,5 +1,7 @@
 # YVANO OS MVP 0.3.4 — kurulum ve USB denemesi
 
+> **Kapsam:** Bu yönerge, main dalındaki MVP 0.3.4'ü ve yalnızca belgelenen UEFI/QEMU veya kontrollü USB akışını anlatır; günlük kullanım için kurulum veya fiziksel donanım desteği iddia etmez.
+
 Windows 11 QEMU derleme ve masaüstü kullanım adımları için [Türkçe Windows rehberine](INSTALL-WINDOWS.md) bakın.
 
 ## QEMU ile geliştirme sürümünü çalıştırma
@@ -13,7 +15,7 @@ Gereksinimler: Git, Rust stable/rustup, `x86_64-unknown-uefi` Rust hedefi ve MSY
 PowerShell'de:
 
 ```powershell
-git clone --branch mvp/0.3.4 --single-branch https://github.com/selimstone/yvano-os.git
+git clone --branch main --single-branch https://github.com/selimstone/yvano-os.git
 cd yvano-os
 rustup target add x86_64-unknown-uefi
 .\scripts\build.ps1
@@ -86,8 +88,8 @@ Bu yönerge, Secure Boot açık x86-64 UEFI bilgisayar için hazırlanmıştır.
 Depo kökünde:
 
 ```powershell
-git switch mvp/0.3.4
-git pull --ff-only
+git switch main
+git pull --ff-only origin main
 ```
 
 ## 2. Salt-okunur ön kontrol

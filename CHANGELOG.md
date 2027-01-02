@@ -1,5 +1,7 @@
 # Changelog
 
+> **Kapsam:** Bu belge main dalındaki MVP 0.3.4 ile birlikte gelen geliştirme/işletim yönergeleri için güncel tutulur.
+
 ## [0.3.4] — 3.1 koyu masaüstü (geliştirme sürümü)
 
 - Özgün YVANO OS 3.1 grafit/mavi paleti ve prosedürel dağ sırtı duvar kâğıdı uygulandı.
@@ -20,7 +22,7 @@
 
 **Sınırlar:** Bu değişiklik framebuffer masaüstü kabuğunu yeniler; login/lock screen, gerçek ayar denetimleri, USB HID, kalıcı dosya sistemi, donanım telemetrisi, compositor ve fiziksel cihaz testi eklemez. Dosya Yöneticisi sınırlı ve geçici RAMFS kullanmaya devam eder.
 
-## [0.3.2] — kalıcı güncelleme temeli (geliştirme dalı; henüz yayın değil)
+## [0.3.2] — platform ve host-side güncelleme altyapısı (0.3.4'e entegre)
 
 - Workspace sürümü 0.3.4 olarak hizalandı; 0.3.2 teknik tabanı platform-core, güncelleme araçları, Secure Boot, A/B boot-control, PCI/e1000 ve ATA FAT32 işlevleriyle korunmuştur.
 - Derleme çıktısına EFI/BOOT/YVANO.VERSION sürüm işaretçisi eklendi.
@@ -31,6 +33,17 @@
 - release.yml, kararlı sürüm etiketi main üzerinde doğrulandıktan sonra UEFI paketi oluşturup GitHub artifact attestation üretir ve GitHub Release yayımlar.
 
 **Sınırlar:** Kernel içi ağ istemcisi veya Ayarlar içinden güncelleme UI'sı yoktur. USB güncellemesi host-side Windows PowerShell aracıdır. Rollback, USB'deki EFI dosya yedekleriyle sınırlıdır; güç kesintisine dayanıklı atomik rollback yoktur. Gerçek fiziksel cihaz doğrulaması yapılmamıştır.
+
+## [0.3.1] — masaüstü çizim ve güç yönetimi iyileştirmeleri
+
+- Görev çubuğu, dock ve menü hover durumlarında yalnızca değişen etkileşim alanlarını dirty-region olarak yeniden çizme yaklaşımı geliştirildi.
+- Terminal yazımı ve Dosya Yöneticisi yeniden adlandırma sırasında güncellenen alanlar daraltıldı; gereksiz tam panel çizimleri azaltıldı.
+- GOP sahnesi için sınırlı RAM backbuffer ve birleştirilmiş pencere sürükleme redraw yolu eklendi.
+- Başlat menüsü Başlat düğmesinin üzerine hizalandı; arayüzde Kapat ve Yeniden Başlat kontrolleri eklendi.
+- UEFI ResetSystem üzerinden shutdown ve cold-reset istekleri uygulandı; QEMU senaryoları bu istek yollarını test eder.
+- Ağ sürücüsü bulunmadığı için bağlantı varmış izlenimi veren durum göstergeleri kaldırıldı veya açıkça kullanılamaz olarak sunuldu.
+
+**Sınırlar:** Bu sürüm GPU compositor, vsync, fiziksel ekran tearing ölçümü, USB HID, kalıcı File Manager depolaması veya gerçek donanım güç testi sağlamaz. PS/2 polling ve CPU framebuffer çizimi devam eder.
 
 ## [0.3.0] — masaüstü ve uygulama dalı (henüz yayın değil)
 

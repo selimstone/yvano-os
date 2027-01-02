@@ -1,5 +1,7 @@
 # YVANO OS — GOP Grafik Katmanı
 
+> **Kapsam:** Güncel main, MVP 0.3.4 masaüstünü 0.1.0–0.3.2 çekirdek ve platform temeli üzerinde taşır. Bu belge, ilgili teknik alanın uygulama durumunu ve sınırlarını açıklar.
+
 ## MVP 0.3.4 kapsamı
 
 Kernel, UEFI Graphics Output Protocol (GOP) üzerinden framebuffer adresini, çözünürlüğü ve scanline stride değerini Boot Services kapanmadan önce alır. `ExitBootServices` sonrasında grafik kodu UEFI protokollerini çağırmadan doğrudan framebuffer'a yazar.
@@ -14,6 +16,12 @@ Grafik modülü:
 - DejaVu Sans Mono `kernel/assets/fonts/DEJAVU-LICENSE.txt` içindeki Bitstream Vera lisansı ve atıf koşullarıyla dağıtılır.
 - Orijinal imleç dosyaları, kaynak bağlantıları ve izin/atıf koşulları `kernel/assets/cursors/w11-light/ATTRIBUTION.txt` içindedir. `.ani` animasyonları mevcut zamanlayıcılı imleç durumuna bağlanmadığı için dağıtılmaz/çalıştırılmaz.
 - Desteklenmeyen gliflerde eski 5×7 bitmap fallback kullanılabilir.
+
+## İmleç ve dock yeniden çizim davranışı
+
+İmleç hareketinde eski imleç alanı temizlenirken masaüstü sahnesi ve yeni imleç alanı aynı framebuffer güncelleme döngüsünde birleştirilir. Bu sayede imleç, hareket eden pointer'ın arkasında bırakılmış piksellerden veya sonraki tam ekran çiziminden etkilenmemelidir.
+
+Dock ve menü hover invalidation'ı hedef kimliğine bağlıdır: pointer aynı kontrol alanında kaldığı sürece tekrar tekrar bütün dock şeridi çizilmez; yalnızca eski ve yeni hover hedeflerinin hasarlı dikdörtgenleri işlenir. QEMU testleri, fare hareketi sırasında cursor görünürlüğünü ve dock hover/çıkış durumlarını 1280×720 ile 1024×768 framebuffer görüntülerinde sınar.
 
 ## Sınırlar
 

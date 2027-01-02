@@ -1,13 +1,15 @@
 # YVANO OS MVP — Derleme
 
-## MVP 0.3.4 dalını alma
+> **Kapsam:** Bu belge main dalındaki MVP 0.3.4 ile birlikte gelen geliştirme/işletim yönergeleri için güncel tutulur.
+
+## Güncel main dalını alma
 
 ```powershell
-git clone --branch mvp/0.3.4 --single-branch https://github.com/selimstone/yvano-os.git
+git clone --branch main --single-branch https://github.com/selimstone/yvano-os.git
 cd yvano-os
 ```
 
-> MVP 0.3.4, 3.1 grafit/mavi framebuffer masaüstü, responsive merkez dock, başlat/arama menüsü, W11 Cursor Light Free `.cur` şekilleri ve işlevsel trafik ışığı pencere düğmeleri içerir. File Manager ve yerleşik Terminal komutları geçici RAMFS kullanır. Kalıcı disk dosya sistemi (block device/FAT32), USB HID ve fiziksel donanım doğrulaması henüz yoktur. Ayrıntı: [MVP 0.3.4 durum belgesi](docs/MVP-0.3.4-STATUS.md).
+> main dalındaki MVP 0.3.4; 3.1 grafit/mavi framebuffer masaüstü, merkez dock, Başlat/arama menüsü, W11 Cursor Light Free `.cur` imleçleri, pencere kontrolleri ve dock/imleç redraw regresyon düzeltmelerini içerir. Masaüstü Dosya Yöneticisi ve Terminal geçici RAMFS kullanır. Platform-core tarafında yalnızca sınırlı FAT32 root 8.3 read/create altyapısı vardır; bu, masaüstüne bağlı kalıcı dosya sistemi değildir. USB HID ve fiziksel donanım doğrulaması yoktur. Ayrıntı: [MVP 0.3.4 durum belgesi](docs/MVP-0.3.4-STATUS.md).
 
 ## Gereksinimler
 
@@ -66,9 +68,9 @@ cargo build --locked --release -p yvano-bootloader -p yvano-kernel --target x86_
 Güncelleme araçları mevcut Windows PowerShell + UEFI derleme akışının üzerine kuruludur. scripts/build.ps1, Cargo.toml içindeki workspace sürümünü okur ve derlenen EFI medyasına EFI/BOOT/YVANO.VERSION işaretçisini ekler.
 
 Komutlar: .\scripts\build.ps1
-.\scripts\New-UpdatePackage.ps1 -Version 0.3.2 -MinimumSupportedVersion 0.3.0
-.\scripts\Test-UpdatePackage.ps1 -Version 0.3.2
+.\scripts\New-UpdatePackage.ps1 -Version 0.3.4 -MinimumSupportedVersion 0.3.0
+.\scripts\Test-UpdatePackage.ps1 -Version 0.3.4
 
-Paket arşivi dist\yvano-os-v0.3.2-uefi-update.zip, sürüm manifestosu dist\manifest.json altında oluşturulur. Paket yalnızca YVANO UEFI bootloader ve kernel imajlarını ve sürüm işaretçisini içerir; Microsoft shim, Fedora MokManager veya özel anahtar içermez. Release üretimindeki imzalı provenance ve dağıtım akışı için [UPDATE-RELEASES.md](docs/UPDATE-RELEASES.md) belgesine bakın.
+Paket arşivi dist\yvano-os-v0.3.4-uefi-update.zip, sürüm manifestosu dist\manifest.json altında oluşturulur. Paket yalnızca YVANO UEFI bootloader ve kernel imajlarını ve sürüm işaretçisini içerir; Microsoft shim, Fedora MokManager veya özel anahtar içermez. Release üretimindeki imzalı provenance ve dağıtım akışı için [UPDATE-RELEASES.md](docs/UPDATE-RELEASES.md) belgesine bakın.
 
 **Bu komutlar bir işletim sistemi kurulum/güncellemesi yapmaz.** USB'ye yazma işlemi ayrı scripts/Update-Usb.ps1 aracıyla yapılır ve yalnızca manifest, GitHub attestation, paket hash'leri, USB tipi/dosya sistemi ve Secure Boot MOK koşulları doğrulandıktan sonra kullanıcı onayı ister.

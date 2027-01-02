@@ -1,6 +1,8 @@
 # YVANO OS 0.3.4 — Windows 11 kurulum ve QEMU test rehberi
 
-Bu rehber, `mvp/0.3.4` dalındaki UEFI prototipini Windows 11 üzerinde derleyip QEMU içinde güvenli biçimde denemek içindir. **YVANO OS dahili SSD/HDD'ye kalıcı olarak kurulamaz.** Dosya sistemi RAM'dedir ve yeniden başlatmada silinir. Bu rehber Windows diskini, Windows Boot Manager'ı veya EFI bölümünü değiştirmez; fiziksel USB'yi biçimlendirmez.
+> **Kapsam:** Bu yönerge, main dalındaki MVP 0.3.4'ü ve yalnızca belgelenen UEFI/QEMU veya kontrollü USB akışını anlatır; günlük kullanım için kurulum veya fiziksel donanım desteği iddia etmez.
+
+Bu rehber, `main` dalındaki MVP 0.3.4 UEFI prototipini Windows 11 üzerinde derleyip QEMU içinde güvenli biçimde denemek içindir. **YVANO OS dahili SSD/HDD'ye masaüstü işletim sistemi olarak kalıcı kurulamaz.** Masaüstü Dosya Yöneticisi RAMFS kullanır ve dosyalar yeniden başlatmada silinir. Platform-core içinde sınırlı FAT32 root 8.3 read/create algoritmaları bulunması, masaüstüne bağlı kalıcı depolama desteği anlamına gelmez. Bu rehber Windows diskini, Windows Boot Manager'ı veya EFI bölümünü değiştirmez; fiziksel USB'yi biçimlendirmez.
 
 ## 1. Gereksinimler
 
@@ -49,10 +51,10 @@ rustup component add rustfmt clippy
 PowerShell'i açıp depoyu klonlayın:
 
 ```powershell
-git clone --branch mvp/0.3.4 --single-branch https://github.com/selimstone/yvano-os.git
+git clone --branch main --single-branch https://github.com/selimstone/yvano-os.git
 Set-Location yvano-os
 git branch --show-current
-git pull --ff-only origin mvp/0.3.4
+git pull --ff-only origin main
 ```
 
 İlk komut `mvp/0.3.4` göstermelidir. Daha sonra güncellemek için aynı depo klasöründe `git pull --ff-only origin mvp/0.3.4` kullanın.
@@ -131,7 +133,7 @@ cargo build --locked --release --workspace --target x86_64-unknown-uefi
 
 ## 7. Fiziksel USB ve kurulum sınırları
 
-Bu MVP dahili SSD/HDD'ye kalıcı işletim sistemi olarak kurulamaz; blok aygıtı ve FAT dosya sistemi sürücüsü yoktur. RAMFS geçicidir ve kapatma/yeniden başlatmada dosyalar kaybolur. Masaüstü yalnızca PS/2 girdi yolunu destekler; USB HID ve I²C HID sürücüsü yoktur. Fiziksel dizüstü klavyesi/touchpad'i veya belirli bir bilgisayarda USB'den açılış doğrulanmış değildir.
+Bu MVP dahili SSD/HDD'ye masaüstü işletim sistemi olarak kalıcı kurulamaz. File Manager geçici RAMFS kullanır ve dosyalar kaybolur. Ayrı platform-core katmanındaki ATA PIO ve FAT32 root 8.3 read/create desteği sınırlıdır; AHCI/NVMe, USB Mass Storage ve kalıcı File Manager entegrasyonu yoktur. Masaüstü yalnızca PS/2 girdi yolunu destekler; USB HID ve I²C HID sürücüsü yoktur. Fiziksel dizüstü klavyesi/touchpad'i veya belirli bir bilgisayarda USB'den açılış doğrulanmış değildir.
 
 QEMU'daki sanal USB açılışı gerçek USB cihaz testi değildir. Gerçek bilgisayarda ileride yapılacak deneysel açılış için UEFI uyumluluğu, imzalı medya ve uygun Secure Boot/MOK akışı ayrıca doğrulanmalıdır; yalnızca ayrılmış test USB'si kullanılmalı, Windows diski/EFI bölümü ve firmware anahtarları değiştirilmemelidir. `docs/INSTALLATION.md` ile `docs/SECURE-BOOT.md` mevcut imzalı medya prosedürünü ve risk sınırlarını açıklar. Fiziksel USB hazırlığı bu rehberin parçası değildir ve otomatik yapılmaz.
 

@@ -1,5 +1,7 @@
 # YVANO OS Sürüm Paketleme ve GitHub Release Rehberi
 
+> **Kapsam:** Bu belge, MVP 0.3.2'de geliştirilen host-side update altyapısını main / MVP 0.3.4 içindeki güncel durumuyla açıklar.
+
 ## Sürüm kaynakları
 
 Sürüm numarası Cargo.toml dosyasındaki [workspace.package] version alanından okunur. UEFI bootloader ve kernel içindeki SBAT metadata sürümü de aynı sürüme göre güncellenmelidir. README, CHANGELOG ve ilgili durum belgeleri gerçek tamamlanma durumunu yansıtmalıdır.
@@ -9,7 +11,7 @@ Sürüm numarası Cargo.toml dosyasındaki [workspace.package] version alanında
 Windows PowerShell'de depo kökünden:
 
     .\scripts\build.ps1
-    .\scripts\New-UpdatePackage.ps1 -Version 0.3.2 -MinimumSupportedVersion 0.3.0
+    .\scripts\New-UpdatePackage.ps1 -Version 0.3.4 -MinimumSupportedVersion 0.3.0
     .\scripts\Test-UpdatePackage.ps1 -Version 0.3.2
 
 İlk komut UEFI imajlarını build klasörüne kopyalar ve EFI/BOOT/YVANO.VERSION üretir. İkinci komut sadece dolu ve mevcut iki EFI artifact'ını paketler; dosya boyutları ve SHA-256 değerleriyle manifest üretir. Üçüncü komut ZIP girişlerini, sürümü, manifest değerlerini ve payload hash'lerini yeniden okuyarak doğrular.
@@ -31,7 +33,7 @@ ZIP yalnızca payload/yvano-bootloader.efi, payload/yvano-kernel.efi ve payload/
 6. actions/attest@v4 ile ZIP ve manifest için GitHub artifact attestation üretir.
 7. İki dosyayı ilgili GitHub Release asset'i olarak yayımlar.
 
-Bu workflow 3.2 entegrasyonundan önce çalıştırılmamalıdır. mvp/0.3.2 dalı tek başına main ancestor koşulunu geçmez. 3.1 ve 3.2 entegrasyonu, testler, review ve main birleştirmesi tamamlandıktan sonra main üzerindeki doğru commit'e v0.3.2 tag'i eklenebilir.
+0.3.1, 0.3.2 ve 0.3.4 değişiklikleri main dalına entegre edilmiştir. Workspace sürümü şu anda 0.3.4'tür; yeni bir Release hazırlamak için v0.3.4 etiketi main üzerindeki sürümle eşleşmelidir. Etiket henüz yayımlanmamışsa Release asset'lerinin var olduğu varsayılmamalıdır. Bu belge yayın akışını açıklar; CI'de paket üretimi ve yerel doğrulama, gerçek bir GitHub Release'in yayımlandığı anlamına gelmez.
 
 ## Yeni sürüm yayımlama kontrol listesi
 
@@ -52,4 +54,4 @@ Bu workflow 3.2 entegrasyonundan önce çalıştırılmamalıdır. mvp/0.3.2 dal
 
 Release workflow yalnızca tagged source'un main üzerinde bulunmasını kabul eder. Workflow tarafından üretilen manifest ve ZIP GitHub artifact attestation ile ilişkilendirilir. Kullanıcı tarafında gh attestation verify, beklenen repository ve imzalayan workflow adıyla çalıştırılır. USB updater bunu dosya yazma işleminden önce uygular.
 
-Paket manifestine `critical`, `compatibility` ve kategorili `changelog` alanları eklenmiştir. Varsayılan olarak 0.3.2 kritik olmayan güncelleme olarak işaretlenir. Güvenlik açısından kritik bir sürüm hazırlarken `-Critical $true` parametresi kullanılabilir. Sürüm notlarını değiştirmek için `-Features`, `-Fixes` ve `-SecurityNotes` dizi parametreleri verilir. Bu alanlar Release asset'ine konan manifestte yer alır; GitHub Release açıklaması için ayrıca insan tarafından okunabilir not hazırlanmalıdır.
+Paket manifestine `critical`, `compatibility` ve kategorili `changelog` alanları eklenmiştir. Varsayılan olarak 0.3.4 kritik olmayan güncelleme olarak işaretlenir. Güvenlik açısından kritik bir sürüm hazırlarken `-Critical $true` parametresi kullanılabilir. Sürüm notlarını değiştirmek için `-Features`, `-Fixes` ve `-SecurityNotes` dizi parametreleri verilir. Bu alanlar Release asset'ine konan manifestte yer alır; GitHub Release açıklaması için ayrıca insan tarafından okunabilir not hazırlanmalıdır.

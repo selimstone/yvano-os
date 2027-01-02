@@ -1,6 +1,10 @@
 # YVANO OS — Test
 
+> **Kapsam:** Bu belge main dalındaki MVP 0.3.4 uygulamasını ve QEMU/CI doğrulama sınırlarını anlatır.
+
 ## MVP 0.3.4 kalite kontrolleri
+
+Bu dalın host tarafında 43 platform-core testi bulunur. Kernel UEFI hedefinde çalıştığından masaüstü etkileşimi ayrıca QEMU QMP ile doğrulanır.
 
 Depo kökünden:
 
@@ -55,7 +59,7 @@ QEMU QMP etkileşim testi, masaüstünün dirty-region çizim yolunu da doğrula
 - Görev çubuğundan açık pencereler arasında geçiş; aynı öndeki pencerenin sekmesine tekrar basıldığında no-op davranışı.
 - Pencere küçültme, görev çubuğundan geri getirme, kapatma ve birden fazla pencere açıkken bu işlemler.
 - QEMU seri tanılamasında dirty-region çizim ve sürükleme hızlı yolunun işaretleri.
-- Durağan cursor/masaüstü, dock hover, tekrarlı dock giriş-çıkışı, açık Start menüsü, File Manager ve pencere sürükleme bırakma sonrasında aralıklı gerçek framebuffer yakalamaları.
+- Fare hareketi boyunca ara konumlarda cursor görünürlüğü; durağan cursor/masaüstü, dock hover, tekrarlı dock giriş-çıkışı, açık Start menüsü, File Manager ve pencere sürükleme bırakma sonrasında aralıklı gerçek framebuffer yakalamaları.
 - Eş framebuffer çiftlerinin RGB pikselleri karşılaştırılır; görünür RTC metin alanı saat değişebildiğinden karşılaştırmadan çıkarılır. Farklı başka pikseller test hatasıdır.
 - Start menüsü power kontrollerinin görünmesi, her iki onay ekranının açılması/iptali, ardından 1280×720'de UEFI `SHUTDOWN` ve 1024×768'de `COLD` ResetSystem talebinin seri kayıt marker'ları.
 
@@ -72,7 +76,7 @@ Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU a�
 - Grafikler GOP framebuffer'a CPU yazımıdır; GPU hızlandırması veya compositor yoktur.
 
 QEMU testleri fiziksel Acer donanım desteğini, USB HID uyumluluğunu veya kalıcı depolamayı kanıtlamaz. Yerel Windows QEMU testi ayrıca çalıştırılmalı; fiziksel donanım testi ayrıca yapılmalıdır.
-QEMU testleri fiziksel Acer donanım desteğini, USB HID uyumluluğunu veya kalıcı depolamayı kanıtlamaz. Türkçe Windows 11 QEMU yönergesi için [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md) dosyasına bakın. Fiziksel donanım testi ayrıca yapılmalıdır.
+Türkçe Windows 11 QEMU yönergesi için [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md) dosyasına bakın.
 
 ## MVP 0.3.2 update-tooling doğrulaması
 

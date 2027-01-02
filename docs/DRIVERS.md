@@ -1,5 +1,7 @@
 # YVANO OS — Sürücü Durumu
 
+> **Kapsam:** Güncel main, MVP 0.3.4 masaüstünü 0.1.0–0.3.2 çekirdek ve platform temeli üzerinde taşır. Bu belge, ilgili teknik alanın uygulama durumunu ve sınırlarını açıklar.
+
 Bu belge, gerçek kernel uygulamasını, QEMU emülasyon kapsamını ve henüz bulunmayan fiziksel donanım sürücülerini ayırır.
 
 | Bileşen | Durum | Açıklama |

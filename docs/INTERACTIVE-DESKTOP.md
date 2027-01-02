@@ -1,5 +1,7 @@
 # YVANO OS — Etkileşimli masaüstü durumu
 
+> **Kapsam:** Güncel main, MVP 0.3.4 masaüstünü 0.1.0–0.3.2 çekirdek ve platform temeli üzerinde taşır. Bu belge, ilgili teknik alanın uygulama durumunu ve sınırlarını açıklar.
+
 ## MVP 0.3.4 koyu masaüstü
 
 - Ortak renk belirteçleri `kernel/src/theme.rs` içindedir. Masaüstü, pencere, başlat menüsü, dock, dosya yöneticisi, terminal ve bildirim yüzeyleri 3.1 sürümündeki koyu grafit/mavi paleti paylaşır.
@@ -14,11 +16,11 @@
 - Terminal, gerçek RAMFS üzerinde `ls`, `pwd`, `cd`, `cat`, `mkdir`, `touch`, `write`, `cp`, `mv` (aynı dizinde yeniden adlandırma) ve `rm` yerleşik komutlarını çalıştırır; ayrıca `help`, `clear`, `about`, `status` destekler. Harici süreç çalıştırmaz ve veriler yeniden başlatmada kaybolur.
 - Settings yalnızca mevcut çekirdek/donanım durumunu gösterir; henüz ayar değiştiren sistem servisi yoktur. System Info GOP, PS/2 ve depolama sınırlamalarını gösterir.
 - Sistem tepsisi yalnızca RTC saat/tarih ve gerçek bildirim merkezini gösterir. Ağ, ses ve pil durumu raporlanmadığından sahte göstergeler kaldırılmıştır.
-- Arayüz ve uygulama içerikleri statik framebuffer yüzeyleridir; UEFI Boot Services kapandıktan sonra heap veya GPU kullanımı yoktur. Görsel güncellemeler dirty-region çizim yolunu kullanır. Saat snapshot'ı yalnızca görünür saat/dakika/tarih alanlarını izler; saniye değişimi gereksiz taskbar redraw üretmez. Dock, Start menüsü, başlık kontrolleri ve context-menu hover bölgeleri sadece hover hedefi değişince yeniden birleştirilir. Eski/yeni cursor pikselleri sahneyi duvar kâğıdından yukarı yeniden kurarak temizlenir.
+- Arayüz ve uygulama içerikleri statik framebuffer yüzeyleridir; UEFI Boot Services kapandıktan sonra heap veya GPU kullanımı yoktur. Görsel güncellemeler dirty-region çizim yolunu kullanır. Saat snapshot'ı yalnızca görünür saat/dakika/tarih alanlarını izler; saniye değişimi gereksiz taskbar redraw üretmez. Dock, Start menüsü, başlık kontrolleri ve context-menu hover bölgeleri sadece hover hedefi değişince yeniden birleştirilir. Eski/yeni cursor pikselleri sahneyi duvar kâğıdından yukarı yeniden kurarak temizlenir. Fare hareketinde cursor görünürlük kontrolü ve dock hover/çıkış framebuffer karşılaştırmaları QEMU'da iki çözünürlükte çalıştırılır; aynı dock hedefi üzerinde kalmak tam alt şerit redraw'ı tetiklemez.
 
 ## Bilinen sınırlar
 
-- RAMFS sabit kapasiteli ve uçucudur: en fazla 32 giriş, 32 UTF-8 baytlık adlar ve dosya başına 256 bayt içerik. Yeniden başlatmada silinir; blok aygıtı, bölüm keşfi ve FAT sürücüsü yoktur.
+- RAMFS sabit kapasiteli ve uçucudur: en fazla 32 giriş, 32 UTF-8 baytlık adlar ve dosya başına 256 bayt içerik. Yeniden başlatmada silinir. Platform-core'de ayrı test edilen ATA PIO, GPT/MBR ve sınırlı FAT32 root 8.3 işlemleri vardır; bunlar File Manager'a bağlı kalıcı disk desteği değildir.
 - Terminal komut satırı 56 baytla sınırlıdır; `write` tek sözcüklü içerik alır. Genel amaçlı shell, süreç çalıştırma, borular ve geçmiş yoktur.
 - Settings salt okunurdur. Ağ, ses, pil, kullanıcı hesabı, oturum kilidi ve kalıcı tema ayarları uygulanmamıştır.
 - Girdi yalnızca i8042/PS/2 polling yoludur. USB HID ve I²C HID yoktur; QEMU testi fiziksel klavye/touchpad uyumluluğunu kanıtlamaz.

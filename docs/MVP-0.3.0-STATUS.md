@@ -1,4 +1,8 @@
-# YVANO OS MVP 0.3.0 — geliştirme durumu
+# YVANO OS MVP 0.3.0 — tarihsel geliştirme durumu
+
+> **Kapsam:** Bu, 0.3.0 sürümüne ait tarihsel durum belgesidir; sonraki sürümlerin özellikleri bu dalın parçası değildir.
+
+> Bu belge 0.3.0 dalının kendi kapsamını kaydeder. 0.3.2/0.3.4 ile gelen sonraki ağ, depolama ve masaüstü değişiklikleri bu sürümün özellikleri olarak değerlendirilmemelidir.
 
 ## Bu dalda uygulananlar
 

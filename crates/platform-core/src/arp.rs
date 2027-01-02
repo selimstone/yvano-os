@@ -57,9 +57,7 @@ pub fn parse_reply(
     local_ip: [u8; 4],
     target_ip: [u8; 4],
 ) -> Result<ArpReply, ArpError> {
-    if frame.len() < ETH_HEADER + ARP_PACKET
-        || u16::from_be_bytes([frame[12], frame[13]]) != 0x0806
-    {
+    if frame.len() < ETH_HEADER + ARP_PACKET || u16::from_be_bytes([frame[12], frame[13]]) != 0x0806 {
         return Err(ArpError::InvalidPacket);
     }
     let arp = &frame[ETH_HEADER..ETH_HEADER + ARP_PACKET];

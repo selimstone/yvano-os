@@ -705,8 +705,16 @@ impl Desktop {
 
         let old_bounds = Self::window_damage(old_window);
         let new_bounds = Self::window_damage(new_window);
-        let left = old_bounds.x.min(new_bounds.x).min(before.cursor.0).min(after.cursor.0);
-        let top = old_bounds.y.min(new_bounds.y).min(before.cursor.1).min(after.cursor.1);
+        let left = old_bounds
+            .x
+            .min(new_bounds.x)
+            .min(before.cursor.0)
+            .min(after.cursor.0);
+        let top = old_bounds
+            .y
+            .min(new_bounds.y)
+            .min(before.cursor.1)
+            .min(after.cursor.1);
         let right = old_bounds
             .x
             .saturating_add(old_bounds.width)
@@ -723,7 +731,12 @@ impl Desktop {
         // Recompose the complete old/new window union and both cursor footprints
         // in one clipped scene pass. This avoids a sequence of partially visible
         // intermediate surfaces during fast direct-framebuffer dragging.
-        framebuffer.set_clip(left, top, right.saturating_sub(left), bottom.saturating_sub(top));
+        framebuffer.set_clip(
+            left,
+            top,
+            right.saturating_sub(left),
+            bottom.saturating_sub(top),
+        );
         self.draw_scene(framebuffer, false);
         framebuffer.clear_clip();
         self.draw_cursor(framebuffer);

@@ -433,10 +433,10 @@ impl Framebuffer {
         const SAMPLE_OFFSETS: [f32; 4] = [0.125, 0.375, 0.625, 0.875];
         let half_width = thickness.max(1.0) * 0.5;
         let padding = half_width + 1.0;
-        let min_x = (x1.min(x2) - padding).floor().max(0.0) as usize;
-        let min_y = (y1.min(y2) - padding).floor().max(0.0) as usize;
-        let max_x = (x1.max(x2) + padding).ceil().min(self.width as f32) as usize;
-        let max_y = (y1.max(y2) + padding).ceil().min(self.height as f32) as usize;
+        let min_x = floor_clamped(x1.min(x2) - padding, self.width);
+        let min_y = floor_clamped(y1.min(y2) - padding, self.height);
+        let max_x = ceil_clamped(x1.max(x2) + padding, self.width);
+        let max_y = ceil_clamped(y1.max(y2) + padding, self.height);
         let delta_x = x2 - x1;
         let delta_y = y2 - y1;
         let length_squared = delta_x * delta_x + delta_y * delta_y;
@@ -455,8 +455,8 @@ impl Framebuffer {
                     0.0
                 };
                 let center_y = y1 + projection * delta_y;
-                let first_y = (center_y - padding).floor().max(min_y as f32) as usize;
-                let last_y = (center_y + padding).ceil().min(max_y as f32) as usize;
+                let first_y = floor_clamped(center_y - padding, max_y).max(min_y);
+                let last_y = ceil_clamped(center_y + padding, max_y).min(max_y);
 
                 for py in first_y..last_y {
                     let mut coverage = 0u16;
@@ -497,8 +497,8 @@ impl Framebuffer {
                     0.0
                 };
                 let center_x = x1 + projection * delta_x;
-                let first_x = (center_x - padding).floor().max(min_x as f32) as usize;
-                let last_x = (center_x + padding).ceil().min(max_x as f32) as usize;
+                let first_x = floor_clamped(center_x - padding, max_x).max(min_x);
+                let last_x = ceil_clamped(center_x + padding, max_x).min(max_x);
 
                 for px in first_x..last_x {
                     let mut coverage = 0u16;
@@ -672,6 +672,35 @@ impl Framebuffer {
             self.base.add(offset + 1).write_volatile(green);
             self.base.add(offset + 2).write_volatile(third);
             self.base.add(offset + 3).write_volatile(0);
+        }
+    }
+}
+
+/// Clamp a non-negative raster coordinate and truncate it toward negative
+/// infinity. All negative coordinates map to the framebuffer origin.
+fn floor_clamped(value: f32, upper: usize) -> usize {
+    if value <= 0.0 {
+        0
+    } else if value >= upper as f32 {
+        upper
+    } else {
+        value as usize
+    }
+}
+
+/// Clamp a raster coordinate and round it toward positive infinity without
+/// requiring floating-point libm support in the kernel.
+fn ceil_clamped(value: f32, upper: usize) -> usize {
+    if value <= 0.0 {
+        0
+    } else if value >= upper as f32 {
+        upper
+    } else {
+        let truncated = value as usize;
+        if (truncated as f32) < value {
+            truncated.saturating_add(1).min(upper)
+        } else {
+            truncated
         }
     }
 }

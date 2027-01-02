@@ -58,6 +58,14 @@ pub enum StorageError {
     DirectoryEntryNotFound,
     /// The entry is a directory or otherwise unsupported.
     UnsupportedDirectoryEntry,
+    /// A file with the requested 8.3 name already exists.
+    DuplicateFileName,
+    /// No free data clusters remain.
+    NoSpace,
+    /// The FAT32 root directory has no free entry.
+    DirectoryFull,
+    /// The supplied 11-byte 8.3 name is invalid.
+    InvalidShortFileName,
 }
 
 /// Geometry advertised by a block device.

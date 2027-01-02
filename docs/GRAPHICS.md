@@ -1,6 +1,6 @@
 # YVANO OS — GOP Grafik Katmanı
 
-## MVP 0.3.0 kapsamı
+## MVP 0.3.1 kapsamı
 
 Kernel, UEFI Graphics Output Protocol (GOP) üzerinden framebuffer adresini, çözünürlüğü ve scanline stride değerini Boot Services kapanmadan önce alır. `ExitBootServices` sonrasında grafik kodu UEFI protokollerini çağırmadan doğrudan framebuffer'a yazar.
 
@@ -12,10 +12,19 @@ Grafik modülü:
 - Coverage alpha blending ile kenar yumuşatma uygular.
 - Eksik gliflerde eski 5×7 bitmap fallback kullanabilir.
 
+## MVP 0.3.1 yeniden çizim davranışı
+
+- Görev çubuğu işaretçi hareketlerinde eski/yeni etkileşim kontrolünün alanı ile sınırlı dirty-region çizimi kullanır.
+- Terminal girişinde karakter değişikliği yalnızca komut giriş satırını; komut yürütme çıktı/giriş yüzeyini yeniler.
+- Dosya yeniden adlandırma moduna giriş/çıkış araç çubuğunu; yazım sırasındaki karakter değişikliği yalnızca ad alanını yeniler.
+- En üstteki opak pencere taşınırken eski/yeni pencere sınırları ile eski/yeni imleç alanı birleştirilerek tek clipped scene pass yapılır.
+
+Bu iyileştirmeler CPU ile doğrudan GOP framebuffer çizimini optimize eder. Ekran taramasıyla senkronize donanımsal sunum veya gerçek double buffering sağlamaz; bu nedenle fiziksel ekran flicker/tearing sorununun tüm cihazlarda giderildiği iddia edilmez.
+
 ## Sınırlar
 
 - Ekran çıktısı GOP framebuffer'a CPU yazımıdır; GPU hızlandırması veya compositor yoktur.
-- Değişken pencere gölgeleri/animasyonları ve ölçekleme katmanı yoktur.
+- Donanımsal compositor, çift tamponlama, vsync ve GPU hızlandırması yoktur.
 - Inter atlası tüm Unicode aralığını kapsamaz; yalnızca ekranda kullanılan ASCII ve Türkçe harfler rasterize edilir.
 - GOP'un desteklemediği Bitmask ve BltOnly modlarında çizim devre dışı kalır.
 - Fiziksel GPU uyumluluğu QEMU testinden çıkarılamaz.

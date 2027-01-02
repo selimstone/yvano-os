@@ -356,8 +356,11 @@ mod tests {
 
     #[test]
     fn rejects_a_volume_that_exceeds_the_device() {
+        let mut disk = sample_disk();
+        let boot_sector = *disk.blocks.get(&0).unwrap();
+        disk.put(10_000, boot_sector);
         assert!(matches!(
-            Fat32Volume::mount(sample_disk(), 10_000),
+            Fat32Volume::mount(disk, 10_000),
             Err(StorageError::OutOfRange)
         ));
     }

@@ -1,5 +1,7 @@
 # YVANO OS Güncelleme Sistemi — MVP 0.3.2
 
+> **Dal kapsamı (MVP 0.3.2):** Bu dal 0.1.0–0.3.1 masaüstü temeli üzerine platform-core ağ/depolama modüllerini, QEMU e1000 + DHCP/ARP/DNS yolunu, primary IDE ATA PIO ve sınırlı FAT32 root işlemlerini, A/B boot-control kaydını ve Windows host-side USB güncelleyicisini ekler. Kernel içinden/Settings üzerinden otomatik güncelleme, TLS/HTTPS doğrulaması, USB HID ve fiziksel depolama sürücüleri tamamlanmış değildir.
+
 ## Durum özeti
 
 MVP 0.3.2'de Windows host-side USB güncelleyici, release paket/manifest/payload doğrulaması, GitHub Actions attestation üretim workflow'u, MOK imzalama, yedekleme ve geri yükleme araçları vardır.

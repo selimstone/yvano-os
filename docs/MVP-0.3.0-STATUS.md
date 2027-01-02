@@ -1,5 +1,7 @@
 # YVANO OS MVP 0.3.0 — geliştirme durumu
 
+> **Dal kapsamı (MVP 0.3.2):** Bu dal 0.1.0–0.3.1 masaüstü temeli üzerine platform-core ağ/depolama modüllerini, QEMU e1000 + DHCP/ARP/DNS yolunu, primary IDE ATA PIO ve sınırlı FAT32 root işlemlerini, A/B boot-control kaydını ve Windows host-side USB güncelleyicisini ekler. Kernel içinden/Settings üzerinden otomatik güncelleme, TLS/HTTPS doğrulaması, USB HID ve fiziksel depolama sürücüleri tamamlanmış değildir.
+
 ## Bu dalda uygulananlar
 
 - Alt panel, referanstaki düzene göre üç bölüme ayrıldı: sol tarafta YVANO başlatıcısı ve arama alanı; merkezde Dosyalar, Ayarlar, Terminal ve uygulama ızgarası; sağda sistem tepsisi, saat/tarih ve bildirim düğmesi.

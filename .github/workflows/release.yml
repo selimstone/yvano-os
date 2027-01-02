@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Stable release tag to publish, for example v0.3.6"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -25,20 +31,261 @@ jobs:
           fetch-depth: 0
 
       - name: Verify release tag and source version
+        id: metadata
         shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          if ($tag -notmatch '^v(?<version>\d+\.\d+\.\d+)$') { throw "Only stable vMAJOR.MINOR.PATCH tags are allowed." }
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") { $tag = $env:INPUT_TAG }
+          if ($tag -notmatch '^v(?<version>\d+\.\d+\.\d+)
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-uefi
+
+      - name: Build UEFI boot media
+        shell: pwsh
+        run: |
+          .\scripts\build.ps1
+          if ($LASTEXITCODE -ne 0) { throw "UEFI release build failed." }
+
+      - name: Create update package, boot-media ZIP and manifest
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          $version = $env:VERSION
+          $features = @(
+            "File Manager snapshots can persist across boots on a separately prepared FAT32 volume labeled YVANO DATA (legacy primary IDE LBA28 only).",
+            "A bounded AccountRecord platform-core primitive supports passwordless/password records and bounded avatar bytes; it is not yet connected to the first-run login UI or persistent account flow.",
+            "The Hardware Core validates ACPI RSDP/RSDT/XSDT/MCFG/MADT metadata and enumerates PCI functions through MCFG ECAM when available, with a legacy mechanism #1 fallback; it retains unknown devices and only selects exact allowlisted driver candidates."
+          )
+          $fixes = @(
+            "Password verification compares the derived PBKDF2-HMAC-SHA256 digest against the stored verifier without hashing the derived digest a second time.",
+            "File Manager snapshot restore validates serialized entries and parent-directory relationships before applying state."
+          )
+          $securityNotes = @(
+            "Password salts must be supplied by a platform entropy source; account creation, login and profile-photo selection are not yet integrated into the desktop UI.",
+            "The UEFI boot-media ZIP contains unsigned EFI images and is intended for testing with Secure Boot disabled; it is not a signed Secure Boot installer.",
+            "The update ZIP and boot-media ZIP plus manifest receive GitHub artifact attestations."
+          )
+          .\scripts\New-UpdatePackage.ps1 -Version $version -OutputDirectory "dist" -MinimumSupportedVersion "0.3.0" -Features $features -Fixes $fixes -SecurityNotes $securityNotes
+          .\scripts\Test-UpdatePackage.ps1 -Version $version -PackageDirectory "dist"
+
+          $bootMediaName = "yvano-os-v$version-uefi-boot-media.zip"
+          $bootMediaPath = Join-Path "dist" $bootMediaName
+          Compress-Archive -Path "build\esp\*" -DestinationPath $bootMediaPath -CompressionLevel Optimal
+          if (-not (Test-Path -LiteralPath $bootMediaPath -PathType Leaf)) { throw "UEFI boot-media ZIP was not created." }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $bootMediaPath))
+          try {
+            $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace("\", "/") })
+            $requiredEntries = @(
+              "EFI/BOOT/BOOTX64.EFI",
+              "EFI/BOOT/YVANO.EFI",
+              "EFI/BOOT/YVANO.VERSION",
+              "EFI/YVANO/A/YVANO.EFI"
+            )
+            foreach ($entry in $requiredEntries) {
+              if ($entries -notcontains $entry) { throw "Boot-media ZIP is missing $entry" }
+            }
+            $versionEntry = $archive.GetEntry("EFI/BOOT/YVANO.VERSION")
+            $reader = [IO.StreamReader]::new($versionEntry.Open())
+            try { $embeddedVersion = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
+            if ($embeddedVersion -ne $version) { throw "Boot-media version marker mismatch." }
+          }
+          finally {
+            $archive.Dispose()
+          }
+          Write-Host "UEFI boot-media ZIP validation: PASS ($bootMediaName)"
+
+      - name: Prepare release notes from CHANGELOG
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          $version = $env:VERSION
+          $changelog = Get-Content -LiteralPath "CHANGELOG.md" -Raw -Encoding UTF8
+          $pattern = "(?ms)^## \[$([regex]::Escape($version))\][^\r\n]*\r?\n.*?(?=^## \[|\z)"
+          $section = [regex]::Match($changelog, $pattern)
+          if (-not $section.Success) { throw "CHANGELOG.md has no section for version $version." }
+          New-Item -ItemType Directory -Path "dist" -Force | Out-Null
+          [IO.File]::WriteAllText("dist\release-notes.md", $section.Value.Trim() + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+
+      - name: Generate signed build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/manifest.json
+
+      - name: Publish GitHub Release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.metadata.outputs.version }}
+          TAG: ${{ steps.metadata.outputs.tag }}
+          RELEASE_TARGET_SHA: ${{ steps.metadata.outputs.sha }}
+        run: |
+          $version = $env:VERSION
+          $tag = $env:TAG
+          $assets = @(
+            (Join-Path "dist" "yvano-os-v$version-uefi-update.zip"),
+            (Join-Path "dist" "manifest.json"),
+            (Join-Path "dist" "yvano-os-v$version-uefi-boot-media.zip")
+          )
+          foreach ($asset in $assets) {
+            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Release asset is missing: $asset" }
+          }
+          $notes = Join-Path "dist" "release-notes.md"
+          if (-not (Test-Path -LiteralPath $notes -PathType Leaf)) { throw "Release notes are missing." }
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            & gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --title "YVANO OS $tag" --target $env:RELEASE_TARGET_SHA --notes-file $notes
+          }
+          else {
+            & gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --title "YVANO OS $tag" --verify-tag --notes-file $notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release creation failed." }
+
+          $releaseJson = & gh release view $tag --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,url,assets
+          if ($LASTEXITCODE -ne 0) { throw "Could not verify the published release." }
+          $release = $releaseJson | ConvertFrom-Json
+          if ($release.isDraft -or $release.isPrerelease -or $release.tagName -ne $tag) {
+            throw "Release metadata verification failed."
+          }
+          $assetNames = @($release.assets | ForEach-Object { $_.name })
+          foreach ($expected in @(
+            "yvano-os-v$version-uefi-update.zip",
+            "manifest.json",
+            "yvano-os-v$version-uefi-boot-media.zip"
+          )) {
+            if ($assetNames -notcontains $expected) { throw "Published release is missing asset $expected." }
+          }
+          Write-Host "Published and verified $($release.url)"
+) { throw "Only stable vMAJOR.MINOR.PATCH tags are allowed." }
           $version = $Matches.version
+
           git fetch origin main --no-tags
           if ($LASTEXITCODE -ne 0) { throw "Could not fetch main." }
           git merge-base --is-ancestor $env:GITHUB_SHA origin/main
-          if ($LASTEXITCODE -ne 0) { throw "Release tag must point to a commit reachable from main." }
+          if ($LASTEXITCODE -ne 0) { throw "Release source must point to a commit reachable from main." }
+
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            git ls-remote --exit-code --tags origin "refs/tags/$tag" 1>$null 2>$null
+            if ($LASTEXITCODE -eq 0) { throw "Release tag $tag already exists; refusing to replace it." }
+            $global:LASTEXITCODE = 0
+          }
+
           $cargo = Get-Content -LiteralPath "Cargo.toml" -Raw
           $section = [regex]::Match($cargo, '(?ms)^\[workspace\.package\]\s*(?<body>.*?)(?=^\[|\z)')
           if (-not $section.Success) { throw "Cargo workspace package section is missing." }
-          $match = [regex]::Match($section.Groups["body"].Value, '(?m)^\s*version\s*=\s*"([^"]+)"\s*$')
-          if (-not $match.Success -or $match.Groups[1].Value -ne $version) { throw "Tag version does not match Cargo.toml." }
+          $match = [regex]::Match($section.Groups["body"].Value, '(?m)^\s*version\s*=\s*"([^"]+)"\s*
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-uefi
+
+      - name: Build UEFI boot media
+        shell: pwsh
+        run: |
+          .\scripts\build.ps1
+          if ($LASTEXITCODE -ne 0) { throw "UEFI release build failed." }
+
+      - name: Create update package, boot-media ZIP and manifest
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $features = @(
+            "File Manager snapshots can persist across boots on a separately prepared FAT32 volume labeled YVANO DATA (legacy primary IDE LBA28 only).",
+            "A bounded AccountRecord platform-core primitive supports passwordless/password records and bounded avatar bytes; it is not yet connected to the first-run login UI or persistent account flow.",
+            "The Hardware Core validates ACPI RSDP/RSDT/XSDT/MCFG/MADT metadata and enumerates PCI functions through MCFG ECAM when available, with a legacy mechanism #1 fallback; it retains unknown devices and only selects exact allowlisted driver candidates."
+          )
+          $fixes = @(
+            "Password verification compares the derived PBKDF2-HMAC-SHA256 digest against the stored verifier without hashing the derived digest a second time.",
+            "File Manager snapshot restore validates serialized entries and parent-directory relationships before applying state."
+          )
+          $securityNotes = @(
+            "Password salts must be supplied by a platform entropy source; account creation, login and profile-photo selection are not yet integrated into the desktop UI.",
+            "The UEFI boot-media ZIP contains unsigned EFI images and is intended for testing with Secure Boot disabled; it is not a signed Secure Boot installer.",
+            "The update ZIP and boot-media ZIP plus manifest receive GitHub artifact attestations."
+          )
+          .\scripts\New-UpdatePackage.ps1 -Version $version -OutputDirectory "dist" -MinimumSupportedVersion "0.3.0" -Features $features -Fixes $fixes -SecurityNotes $securityNotes
+          if ($LASTEXITCODE -ne 0) { throw "Update package creation failed." }
+          .\scripts\Test-UpdatePackage.ps1 -Version $version -PackageDirectory "dist"
+          if ($LASTEXITCODE -ne 0) { throw "Update package validation failed." }
+
+          $bootMediaName = "yvano-os-v$version-uefi-boot-media.zip"
+          $bootMediaPath = Join-Path "dist" $bootMediaName
+          Compress-Archive -Path "build\esp\*" -DestinationPath $bootMediaPath -CompressionLevel Optimal
+          if (-not (Test-Path -LiteralPath $bootMediaPath -PathType Leaf)) { throw "UEFI boot-media ZIP was not created." }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $bootMediaPath))
+          try {
+            $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace("\", "/") })
+            $requiredEntries = @(
+              "EFI/BOOT/BOOTX64.EFI",
+              "EFI/BOOT/YVANO.EFI",
+              "EFI/BOOT/YVANO.VERSION",
+              "EFI/YVANO/A/YVANO.EFI"
+            )
+            foreach ($entry in $requiredEntries) {
+              if ($entries -notcontains $entry) { throw "Boot-media ZIP is missing $entry" }
+            }
+            $versionEntry = $archive.GetEntry("EFI/BOOT/YVANO.VERSION")
+            $reader = [IO.StreamReader]::new($versionEntry.Open())
+            try { $embeddedVersion = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
+            if ($embeddedVersion -ne $version) { throw "Boot-media version marker mismatch." }
+          }
+          finally {
+            $archive.Dispose()
+          }
+          Write-Host "UEFI boot-media ZIP validation: PASS ($bootMediaName)"
+
+      - name: Prepare release notes from CHANGELOG
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $changelog = Get-Content -LiteralPath "CHANGELOG.md" -Raw -Encoding UTF8
+          $pattern = "(?ms)^## \[$([regex]::Escape($version))\][^\r\n]*\r?\n.*?(?=^## \[|\z)"
+          $section = [regex]::Match($changelog, $pattern)
+          if (-not $section.Success) { throw "CHANGELOG.md has no section for version $version." }
+          New-Item -ItemType Directory -Path "dist" -Force | Out-Null
+          [IO.File]::WriteAllText("dist\release-notes.md", $section.Value.Trim() + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+
+      - name: Generate signed build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/manifest.json
+
+      - name: Publish GitHub Release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $assets = @(
+            (Join-Path "dist" "yvano-os-v$version-uefi-update.zip"),
+            (Join-Path "dist" "manifest.json"),
+            (Join-Path "dist" "yvano-os-v$version-uefi-boot-media.zip")
+          )
+          foreach ($asset in $assets) {
+            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Release asset is missing: $asset" }
+          }
+          $notes = Join-Path "dist" "release-notes.md"
+          if (-not (Test-Path -LiteralPath $notes -PathType Leaf)) { throw "Release notes are missing." }
+          & gh release create $env:GITHUB_REF_NAME @assets --repo $env:GITHUB_REPOSITORY --title "YVANO OS $env:GITHUB_REF_NAME" --notes-file $notes
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release creation failed." }
+)
+          if (-not $match.Success -or $match.Groups[1].Value -ne $version) { throw "Release tag version does not match Cargo.toml." }
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "sha=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
           Write-Host "Release source and version check: PASS ($tag)"
 
       - name: Install Rust toolchain

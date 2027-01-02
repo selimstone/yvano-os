@@ -304,9 +304,17 @@ impl Desktop {
                 },
             );
 
-            let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
-            if before.cursor.1 >= taskbar_y || after.cursor.1 >= taskbar_y {
-                taskbar_changed = true;
+            // Redraw only the old/new hover controls. Moving across an empty
+            // part of the taskbar must not repaint the entire bottom panel.
+            let old_hover = self.taskbar_hover_bounds(before.cursor.0, before.cursor.1);
+            let new_hover = self.taskbar_hover_bounds(after.cursor.0, after.cursor.1);
+            if old_hover != new_hover {
+                if let Some(bounds) = old_hover {
+                    Self::push_damage(&mut damage, bounds);
+                }
+                if let Some(bounds) = new_hover {
+                    Self::push_damage(&mut damage, bounds);
+                }
             }
 
             // Hover feedback is limited to the actual interactive surface:
@@ -446,10 +454,32 @@ impl Desktop {
             || before.file_name_editing != after.file_name_editing
             || before.file_name_len != after.file_name_len;
 
-        if (terminal_changed || file_manager_changed)
+        if terminal_changed
             && let Some(index) = self.active_window
             && self.windows[index].open
             && !self.windows[index].minimized
+            && self.windows[index].app == App::Terminal
+        {
+            let window = self.windows[index];
+            // Ordinary typing changes only the input row. Executing a command
+            // also changes the output row, so repaint only the console surface.
+            let console_changed = before.terminal_commands != after.terminal_commands;
+            Self::push_damage(
+                &mut damage,
+                DamageRect {
+                    x: window.x.saturating_add(18),
+                    y: window.y.saturating_add(if console_changed { 86 } else { 120 }),
+                    width: window.width.saturating_sub(36),
+                    height: if console_changed { 66 } else { 34 },
+                },
+            );
+        }
+
+        if file_manager_changed
+            && let Some(index) = self.active_window
+            && self.windows[index].open
+            && !self.windows[index].minimized
+            && self.windows[index].app == App::Files
         {
             let window = self.windows[index];
             Self::push_damage(
@@ -819,11 +849,17 @@ impl Desktop {
         framebuffer.clear_clip();
     }
 
-    fn start_menu_bounds(&self) -> (usize, usize, usize, usize) {
+    fn start_menu_geometry(&self) -> (usize, usize, usize, usize) {
         let width = 320usize.min(self.width.saturating_sub(24));
         let height = 300usize;
-        let x = self.width.saturating_sub(width) / 2;
+        // Align the launcher with the Start button instead of centering it.
+        let x = 58usize.min(self.width.saturating_sub(width));
         let y = self.height.saturating_sub(TASKBAR_HEIGHT + height + 12);
+        (x, y, width, height)
+    }
+
+    fn start_menu_bounds(&self) -> (usize, usize, usize, usize) {
+        let (x, y, width, height) = self.start_menu_geometry();
         (x, y, width.saturating_add(7), height.saturating_add(8))
     }
 
@@ -921,6 +957,72 @@ impl Desktop {
 
     fn taskbar_app_x(&self, slot: usize) -> usize {
         self.width / 2 - 136 + slot * 72
+    }
+
+    fn taskbar_hover_bounds(&self, x: usize, y: usize) -> Option<DamageRect> {
+        let bar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
+        let control_y = bar_y + 11;
+        if y < bar_y {
+            return None;
+        }
+
+        if (58..110).contains(&x) && (control_y..control_y + 52).contains(&y) {
+            return Some(DamageRect { x: 58, y: control_y, width: 52, height: 52 });
+        }
+
+        let search_x = 130;
+        let search_width = 320usize.min(self.width.saturating_sub(340));
+        if (search_x..search_x.saturating_add(search_width)).contains(&x)
+            && (control_y..control_y + 52).contains(&y)
+        {
+            return Some(DamageRect {
+                x: search_x,
+                y: control_y,
+                width: search_width,
+                height: 52,
+            });
+        }
+
+        for slot in 0..3 {
+            let app_x = self.taskbar_app_x(slot);
+            if (app_x.saturating_sub(5)..app_x.saturating_add(57)).contains(&x)
+                && (control_y.saturating_sub(4)..control_y.saturating_add(56)).contains(&y)
+            {
+                return Some(DamageRect {
+                    x: app_x.saturating_sub(4),
+                    y: control_y.saturating_sub(3),
+                    width: 58,
+                    height: 58,
+                });
+            }
+        }
+
+        let grid_x = self.width / 2 + 80;
+        if (grid_x.saturating_sub(4)..grid_x.saturating_add(56)).contains(&x)
+            && (control_y.saturating_sub(3)..control_y.saturating_add(56)).contains(&y)
+        {
+            return Some(DamageRect {
+                x: grid_x.saturating_sub(4),
+                y: control_y.saturating_sub(3),
+                width: 58,
+                height: 58,
+            });
+        }
+
+        let bell_x = self.width.saturating_sub(46);
+        let bell_y = control_y + 9;
+        if (bell_x.saturating_sub(5)..bell_x.saturating_add(33)).contains(&x)
+            && (bell_y.saturating_sub(5)..bell_y.saturating_add(33)).contains(&y)
+        {
+            return Some(DamageRect {
+                x: bell_x.saturating_sub(5),
+                y: bell_y.saturating_sub(5),
+                width: 38,
+                height: 38,
+            });
+        }
+
+        None
     }
 
     fn draw_taskbar(&self, framebuffer: &mut Framebuffer) {
@@ -1246,12 +1348,7 @@ impl Desktop {
     }
 
     fn draw_start_menu(&self, framebuffer: &mut Framebuffer) {
-        let menu_width = 320usize.min(self.width.saturating_sub(24));
-        let menu_height = 300usize;
-        let menu_x = self.width.saturating_sub(menu_width) / 2;
-        let menu_y = self
-            .height
-            .saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
+        let (menu_x, menu_y, menu_width, menu_height) = self.start_menu_geometry();
         framebuffer.fill_rect(menu_x + 6, menu_y + 7, menu_width, menu_height, 0x070a10);
         framebuffer.fill_rect(menu_x, menu_y, menu_width, menu_height, 0x202a38);
         framebuffer.fill_rect(menu_x, menu_y, menu_width, 2, 0x6687bd);
@@ -1910,12 +2007,7 @@ impl Desktop {
         }
 
         if self.menu_open {
-            let menu_width = 320usize.min(self.width.saturating_sub(24));
-            let menu_height = 300usize;
-            let menu_x = self.width.saturating_sub(menu_width) / 2;
-            let menu_y = self
-                .height
-                .saturating_sub(TASKBAR_HEIGHT + menu_height + 12);
+            let (menu_x, menu_y, menu_width, _menu_height) = self.start_menu_geometry();
             if (menu_x..menu_x + menu_width).contains(&x) {
                 let app = if (menu_y + 70..menu_y + 118).contains(&y) {
                     Some(App::Files)

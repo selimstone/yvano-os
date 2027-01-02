@@ -222,6 +222,14 @@ def press_key(qmp: QmpClient, key: str) -> None:
     time.sleep(0.16)
 
 
+def press_key_fast(qmp: QmpClient, key: str) -> None:
+    """Send a short key press with minimal delay to stress text-entry redraws."""
+    event = {"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": key}}}
+    release = {"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": key}}}
+    qmp.input_events([event, release])
+    time.sleep(0.012)
+
+
 def main() -> int:
     if len(sys.argv) != 4:
         raise SystemExit("usage: test-qemu-input.py QMP_SOCKET SERIAL_LOG SCREENSHOT_DIR")
@@ -284,6 +292,23 @@ def main() -> int:
         wait_for_log(log_path, "Desktop Start menu click: PASS")
         qmp.screendump(screenshot_dir / "04-start-menu.png")
         press_key(qmp, "esc")
+
+        # Sweep every hoverable taskbar group. This drives repeated entry,
+        # movement within a target, and exit transitions in the guest.
+        hover_targets = [
+            (84, dock_y),
+            (260, dock_y),
+            (width // 2 - 100, dock_y),
+            (width // 2 - 28, dock_y),
+            (width // 2 + 44, dock_y),
+            (width // 2 + 104, dock_y),
+            (width - 30, dock_y),
+            (width // 2 + 104, dock_y),
+            (84, dock_y),
+        ]
+        for target_x, target_y in hover_targets:
+            move_to(target_x, target_y)
+        qmp.screendump(screenshot_dir / "12-taskbar-hover.png")
 
         # Open File Manager and exercise the RAM filesystem.
         files_x = width // 2 - 110
@@ -361,7 +386,7 @@ def main() -> int:
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop Start menu click: PASS", 2)
         menu_y = height - (74 + 300 + 12)
-        move_to(width // 2, menu_y + 142)
+        move_to(58 + 140, menu_y + 142)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 2)
         qmp.screendump(screenshot_dir / "02-system-information.png")
@@ -377,7 +402,7 @@ def main() -> int:
         wait_for_log_count(log_path, "Desktop Start menu click: PASS", 3)
 
         menu_y = height - (74 + 300 + 12)
-        move_to(width // 2, menu_y + 236)
+        move_to(58 + 140, menu_y + 236)
         left_click(qmp)
         wait_for_log_count(log_path, "Desktop window open action: PASS", 4)
 
@@ -434,11 +459,12 @@ def main() -> int:
         move_to(field_x, field_y)
         left_click(qmp)
         for key in ("h", "e", "l", "p"):
-            press_key(qmp, key)
+            press_key_fast(qmp, key)
         wait_for_log(log_path, "Terminal keyboard text input: PASS")
         press_key(qmp, "ret")
         wait_for_log(log_path, "Terminal command execution: PASS")
         qmp.screendump(screenshot_dir / "05-terminal-command.png")
+        print("QEMU fast terminal typing scenario: PASS")
 
         # Resize from the bottom-right grip using a real emulated mouse drag.
         resize_start = (moved_x + window_width - 10, moved_y + window_height - 10)
@@ -493,6 +519,7 @@ def main() -> int:
         wait_for_log_count(log_path, "Desktop window close action: PASS", 2)
 
         wait_for_log(log_path, "Interaction dirty-region redraw: PASS")
+        print("QEMU taskbar hover transition sweep: PASS")
         print(f"QEMU PS/2 desktop input integration: PASS ({width}x{height})")
         return 0
     finally:

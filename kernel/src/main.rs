@@ -260,8 +260,10 @@ fn main() -> Status {
             }
             if left_click_seen
                 && (notification_x.saturating_sub(5)..notification_x.saturating_add(34))
-                    .contains(&before.cursor.0)
-                && before.cursor_on_taskbar
+                    .contains(&after.cursor.0)
+                && (notification_y.saturating_sub(5)..notification_y.saturating_add(33))
+                    .contains(&after.cursor.1)
+                && after.cursor_on_taskbar
                 && !notification_click_reported
             {
                 serial_write(b"PS/2 notification click event: PASS\r\n");

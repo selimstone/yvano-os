@@ -9,6 +9,7 @@ use crate::input::InputEvent;
 use crate::notifications::NotificationCenter;
 use crate::ramfs::{EntryKind, RamFs};
 use crate::theme;
+use yvano_platform_core::power::PowerAction;
 
 const TASKBAR_HEIGHT: usize = 68;
 const MAX_WINDOWS: usize = 4;
@@ -105,6 +106,8 @@ struct DamageRect {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct DesktopSnapshot {
     pub(super) start_menu_open: bool,
+    pub(super) power_confirmation: Option<PowerAction>,
+    pub(super) power_failure: Option<PowerAction>,
     search_active: bool,
     search_buffer: [u8; 64],
     search_len: usize,
@@ -112,8 +115,14 @@ pub(super) struct DesktopSnapshot {
     pub(super) context_menu_open: bool,
     context_menu_position: (usize, usize),
     context_menu_kind: u8,
+    context_hover: Option<usize>,
     pub(super) active_window: Option<usize>,
     pub(super) cursor_on_taskbar: bool,
+    taskbar_hover: Option<u8>,
+    menu_hover: Option<u8>,
+    power_button_pressed: bool,
+    window_control_hover: Option<(usize, u8)>,
+    window_control_pressed: bool,
     cursor_kind: CursorKind,
     windows: [WindowSnapshot; MAX_WINDOWS],
     pub(super) open_windows: usize,
@@ -130,17 +139,20 @@ pub(super) struct DesktopSnapshot {
     notification_unread: usize,
     pub(super) file_operations: u64,
     pub(super) current_directory: usize,
+    file_hover: Option<(usize, usize)>,
     selected_entry: Option<usize>,
     file_preview: Option<usize>,
     file_name_editing: bool,
     file_name_len: usize,
-    clock: Option<crate::rtc::RtcTime>,
+    clock: Option<(u8, u8, u8, u8, u16)>,
     pub(super) turkish_input_chars: u64,
 }
 
 impl DesktopSnapshot {
     pub(super) fn interaction_changed(self, other: Self) -> bool {
         self.start_menu_open != other.start_menu_open
+            || self.power_confirmation != other.power_confirmation
+            || self.power_failure != other.power_failure
             || self.search_active != other.search_active
             || self.search_buffer != other.search_buffer
             || self.search_len != other.search_len
@@ -148,6 +160,7 @@ impl DesktopSnapshot {
             || self.context_menu_open != other.context_menu_open
             || self.context_menu_position != other.context_menu_position
             || self.context_menu_kind != other.context_menu_kind
+            || self.context_hover != other.context_hover
             || self.active_window != other.active_window
             || self.windows != other.windows
             || self.terminal_len != other.terminal_len
@@ -158,10 +171,13 @@ impl DesktopSnapshot {
             || self.notification_unread != other.notification_unread
             || self.file_operations != other.file_operations
             || self.current_directory != other.current_directory
+            || self.file_hover != other.file_hover
             || self.selected_entry != other.selected_entry
             || self.file_preview != other.file_preview
             || self.file_name_editing != other.file_name_editing
             || self.file_name_len != other.file_name_len
+            || self.power_button_pressed != other.power_button_pressed
+            || self.window_control_pressed != other.window_control_pressed
             || self.clock != other.clock
     }
 }
@@ -173,6 +189,9 @@ pub(super) struct Desktop {
     cursor_y: usize,
     buttons: u8,
     menu_open: bool,
+    power_confirmation: Option<PowerAction>,
+    power_failure: Option<PowerAction>,
+    power_request: Option<PowerAction>,
     search_active: bool,
     search_buffer: [u8; 64],
     search_len: usize,
@@ -221,6 +240,9 @@ impl Desktop {
             cursor_y: height / 2,
             buttons: 0,
             menu_open: false,
+            power_confirmation: None,
+            power_failure: None,
+            power_request: None,
             search_active: false,
             search_buffer: [0; 64],
             search_len: 0,
@@ -274,6 +296,19 @@ impl Desktop {
 
         self.clock = time;
         true
+    }
+
+    pub(super) fn clock_second(&self) -> Option<u8> {
+        self.clock.map(|time| time.second)
+    }
+
+    pub(super) fn take_power_request(&mut self) -> Option<PowerAction> {
+        self.power_request.take()
+    }
+
+    pub(super) fn report_power_failure(&mut self, action: PowerAction) {
+        self.power_confirmation = None;
+        self.power_failure = Some(action);
     }
 
     pub(super) fn draw(&self, framebuffer: &mut Framebuffer) {
@@ -342,44 +377,30 @@ impl Desktop {
                 },
             );
 
-            let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
-            if before.cursor.1 >= taskbar_y || after.cursor.1 >= taskbar_y {
+            if before.taskbar_hover != after.taskbar_hover {
                 taskbar_changed = true;
             }
 
-            // Hover feedback is limited to the actual interactive surface:
-            // the taskbar, a window title bar, or the open launcher.
-            for window in self
-                .windows
-                .iter()
-                .filter(|window| window.open && !window.minimized)
-            {
-                let in_old_header = before.cursor.0 >= window.x
-                    && before.cursor.0 < window.x.saturating_add(window.width)
-                    && before.cursor.1 >= window.y
-                    && before.cursor.1 < window.y.saturating_add(WINDOW_HEADER);
-                let in_new_header = after.cursor.0 >= window.x
-                    && after.cursor.0 < window.x.saturating_add(window.width)
-                    && after.cursor.1 >= window.y
-                    && after.cursor.1 < window.y.saturating_add(WINDOW_HEADER);
-                if in_old_header || in_new_header {
+            if before.window_control_hover != after.window_control_hover {
+                for (index, _) in [before.window_control_hover, after.window_control_hover]
+                    .into_iter()
+                    .flatten()
+                {
+                    let window = if before.windows[index].visible() {
+                        before.windows[index]
+                    } else {
+                        after.windows[index]
+                    };
                     Self::push_damage(
                         &mut damage,
                         Self::window_damage(WindowSnapshot {
-                            app: window.app,
-                            x: window.x,
-                            y: window.y,
-                            width: window.width,
                             height: WINDOW_HEADER,
-                            z: window.z,
-                            open: true,
-                            minimized: false,
-                            maximized: window.maximized,
+                            ..window
                         }),
                     );
                 }
             }
-            if self.menu_open {
+            if before.menu_hover != after.menu_hover && self.menu_open {
                 let (x, y, width, height) = self.start_menu_bounds();
                 Self::push_damage(
                     &mut damage,
@@ -391,9 +412,32 @@ impl Desktop {
                     },
                 );
             }
+            if before.context_hover != after.context_hover && self.context_menu_open {
+                Self::push_damage(
+                    &mut damage,
+                    self.context_menu_bounds(
+                        (self.context_menu_x, self.context_menu_y),
+                        self.context_menu_kind,
+                    ),
+                );
+            }
+            if before.file_hover != after.file_hover {
+                for (snapshot, hover) in [(before, before.file_hover), (after, after.file_hover)] {
+                    if let Some((index, row)) = hover {
+                        Self::push_damage(
+                            &mut damage,
+                            Self::file_hover_damage(snapshot.windows[index], row),
+                        );
+                    }
+                }
+            }
         }
 
-        if before.start_menu_open != after.start_menu_open {
+        if before.start_menu_open != after.start_menu_open
+            || before.power_confirmation != after.power_confirmation
+            || before.power_failure != after.power_failure
+            || before.power_button_pressed != after.power_button_pressed
+        {
             let (x, y, width, height) = self.start_menu_bounds();
             Self::push_damage(
                 &mut damage,
@@ -403,6 +447,22 @@ impl Desktop {
                     width,
                     height,
                 },
+            );
+        }
+        if before.window_control_pressed != after.window_control_pressed
+            && let Some((index, _)) = after.window_control_hover.or(before.window_control_hover)
+        {
+            let window = if after.windows[index].visible() {
+                after.windows[index]
+            } else {
+                before.windows[index]
+            };
+            Self::push_damage(
+                &mut damage,
+                Self::window_damage(WindowSnapshot {
+                    height: WINDOW_HEADER,
+                    ..window
+                }),
             );
         }
         if search_changed && self.menu_open {
@@ -879,10 +939,21 @@ impl Desktop {
 
     fn start_menu_bounds(&self) -> (usize, usize, usize, usize) {
         let width = 440usize.min(self.width.saturating_sub(24));
-        let height = 352usize.min(self.height.saturating_sub(TASKBAR_HEIGHT + 24));
+        let height = 392usize.min(self.height.saturating_sub(TASKBAR_HEIGHT + 24));
         let x = self.width.saturating_sub(width) / 2;
         let y = self.height.saturating_sub(TASKBAR_HEIGHT + height + 12);
         (x, y, width, height)
+    }
+
+    fn start_menu_power_button_bounds(&self, ordinal: usize) -> (usize, usize, usize, usize) {
+        let (menu_x, menu_y, menu_width, menu_height) = self.start_menu_bounds();
+        let button_width = menu_width.saturating_sub(48) / 2;
+        (
+            menu_x + 16 + ordinal * (button_width + 8),
+            menu_y + menu_height.saturating_sub(48),
+            button_width,
+            32,
+        )
     }
 
     fn context_menu_bounds(&self, position: (usize, usize), kind: u8) -> DamageRect {
@@ -1705,17 +1776,143 @@ impl Desktop {
         }
         framebuffer.fill_rect(
             menu_x + 16,
-            menu_y + menu_height - 43,
+            menu_y + menu_height - 62,
             menu_width - 32,
             1,
             theme::BORDER,
         );
+        match (self.power_confirmation, self.power_failure) {
+            (Some(action), _) => {
+                framebuffer.draw_text(
+                    menu_x + 20,
+                    menu_y + menu_height - 88,
+                    match action {
+                        PowerAction::Shutdown => "Bilgisayarı kapatmak istiyor musunuz?",
+                        PowerAction::Restart => "Bilgisayarı yeniden başlatmak istiyor musunuz?",
+                    },
+                    theme::TEXT_SECONDARY,
+                    1,
+                );
+                self.draw_power_button(framebuffer, 0, "Vazgeç", None);
+                self.draw_power_button(
+                    framebuffer,
+                    1,
+                    match action {
+                        PowerAction::Shutdown => "Kapat",
+                        PowerAction::Restart => "Yeniden Başlat",
+                    },
+                    Some(action),
+                );
+            }
+            (None, Some(action)) => {
+                framebuffer.draw_text(
+                    menu_x + 20,
+                    menu_y + menu_height - 88,
+                    "UEFI reset isteği tamamlanamadı",
+                    theme::DANGER,
+                    1,
+                );
+                self.draw_power_button(framebuffer, 0, "Tamam", None);
+                self.draw_power_button(
+                    framebuffer,
+                    1,
+                    match action {
+                        PowerAction::Shutdown => "Tekrar Kapat",
+                        PowerAction::Restart => "Tekrar Başlat",
+                    },
+                    Some(action),
+                );
+            }
+            (None, None) => {
+                self.draw_power_button(framebuffer, 0, "Kapat", Some(PowerAction::Shutdown));
+                self.draw_power_button(
+                    framebuffer,
+                    1,
+                    "Yeniden Başlat",
+                    Some(PowerAction::Restart),
+                );
+            }
+        }
+    }
+
+    fn draw_power_button(
+        &self,
+        framebuffer: &mut Framebuffer,
+        ordinal: usize,
+        label: &str,
+        action: Option<PowerAction>,
+    ) {
+        let (x, y, width, height) = self.start_menu_power_button_bounds(ordinal);
+        let hovered =
+            (x..x + width).contains(&self.cursor_x) && (y..y + height).contains(&self.cursor_y);
+        framebuffer.fill_rounded_rect(
+            x,
+            y,
+            width,
+            height,
+            8,
+            if hovered && self.buttons & 1 != 0 {
+                theme::SURFACE_ACTIVE
+            } else if hovered {
+                theme::SURFACE_HOVER
+            } else {
+                theme::SURFACE_RAISED
+            },
+        );
+        match action {
+            Some(PowerAction::Shutdown) => {
+                self.draw_power_icon(framebuffer, x + 10, y + 9, theme::DANGER);
+            }
+            Some(PowerAction::Restart) => {
+                self.draw_restart_icon(framebuffer, x + 9, y + 8, theme::ACCENT);
+            }
+            None => {
+                framebuffer.fill_rect(x + 10, y + 10, 12, 2, theme::TEXT_SECONDARY);
+                framebuffer.fill_rect(x + 10, y + 10, 2, 12, theme::TEXT_SECONDARY);
+                framebuffer.fill_rect(x + 20, y + 10, 2, 12, theme::TEXT_SECONDARY);
+                framebuffer.fill_rect(x + 10, y + 20, 12, 2, theme::TEXT_SECONDARY);
+            }
+        }
         framebuffer.draw_text(
-            menu_x + 20,
-            menu_y + menu_height - 31,
-            "RAM OTURUMU  /  YVANO OS",
-            theme::TEXT_SECONDARY,
+            x + 31,
+            y + 11,
+            label,
+            if action == Some(PowerAction::Shutdown) {
+                theme::DANGER
+            } else {
+                theme::TEXT_PRIMARY
+            },
             1,
+        );
+    }
+
+    fn draw_power_icon(&self, framebuffer: &mut Framebuffer, x: usize, y: usize, color: u32) {
+        framebuffer.fill_rect(x + 7, y, 2, 8, color);
+        framebuffer.fill_rect(x + 3, y + 3, 2, 2, color);
+        framebuffer.fill_rect(x + 11, y + 3, 2, 2, color);
+        framebuffer.fill_rect(x + 2, y + 5, 2, 4, color);
+        framebuffer.fill_rect(x + 12, y + 5, 2, 4, color);
+        framebuffer.fill_rect(x + 4, y + 9, 2, 2, color);
+        framebuffer.fill_rect(x + 10, y + 9, 2, 2, color);
+        framebuffer.fill_rect(x + 6, y + 11, 4, 2, color);
+    }
+
+    fn draw_restart_icon(&self, framebuffer: &mut Framebuffer, x: usize, y: usize, color: u32) {
+        framebuffer.fill_rect(x + 5, y, 6, 2, color);
+        framebuffer.fill_rect(x + 3, y + 2, 2, 2, color);
+        framebuffer.fill_rect(x + 2, y + 4, 2, 6, color);
+        framebuffer.fill_rect(x + 4, y + 10, 2, 2, color);
+        framebuffer.fill_rect(x + 6, y + 12, 6, 2, color);
+        framebuffer.fill_rect(x + 12, y + 10, 2, 2, color);
+        framebuffer.fill_rect(x + 13, y + 8, 2, 2, color);
+        framebuffer.fill_polygon(
+            &[
+                ((x + 14) as isize, (y + 3) as isize),
+                ((x + 19) as isize, (y + 6) as isize),
+                ((x + 14) as isize, (y + 9) as isize),
+            ],
+            color,
+            u8::MAX,
         );
     }
 
@@ -2182,8 +2379,9 @@ impl Desktop {
 
         if self.menu_open {
             let (menu_x, menu_y, menu_width, _) = self.start_menu_bounds();
-            if (menu_x + 14..menu_x + menu_width - 14).contains(&self.cursor_x)
-                && (menu_y + 126..menu_y + 276).contains(&self.cursor_y)
+            if self.menu_hover_target().is_some()
+                || ((menu_x + 16..menu_x + menu_width - 16).contains(&self.cursor_x)
+                    && (menu_y + 61..menu_y + 95).contains(&self.cursor_y))
             {
                 return true;
             }
@@ -2237,6 +2435,175 @@ impl Desktop {
                 })
     }
 
+    fn taskbar_hover_target(&self) -> Option<u8> {
+        let (dock_x, dock_y, _, dock_height, icon_size, _) = self.dock_metrics();
+        let icon_y = dock_y + (dock_height - icon_size) / 2;
+        let start_x = dock_x + 10;
+        if (start_x..start_x + icon_size).contains(&self.cursor_x)
+            && (icon_y..icon_y + icon_size).contains(&self.cursor_y)
+        {
+            return Some(0);
+        }
+        for slot in 0..4 {
+            let x = self.taskbar_app_x(slot);
+            if (x..x + icon_size).contains(&self.cursor_x)
+                && (icon_y..icon_y + icon_size).contains(&self.cursor_y)
+            {
+                return Some(slot as u8 + 1);
+            }
+        }
+        let (x, y, width, height) = self.notification_button_bounds();
+        ((x..x + width).contains(&self.cursor_x) && (y..y + height).contains(&self.cursor_y))
+            .then_some(5)
+    }
+
+    fn menu_hover_target(&self) -> Option<u8> {
+        if !self.menu_open {
+            return None;
+        }
+        for ordinal in 0..4 {
+            let (x, y, width, height) = self.start_menu_card_bounds(ordinal);
+            if (x..x + width).contains(&self.cursor_x)
+                && (y..y + height).contains(&self.cursor_y)
+                && self.search_result_at(ordinal).is_some()
+            {
+                return Some(ordinal as u8);
+            }
+        }
+        for ordinal in 0..2 {
+            let (x, y, width, height) = self.start_menu_power_button_bounds(ordinal);
+            if (x..x + width).contains(&self.cursor_x) && (y..y + height).contains(&self.cursor_y) {
+                return Some(
+                    match (self.power_confirmation, self.power_failure, ordinal) {
+                        (Some(_), _, 0) => 6,
+                        (Some(_), _, _) => 7,
+                        (_, Some(_), 0) => 8,
+                        (_, Some(_), _) => 9,
+                        _ if ordinal == 0 => 4,
+                        _ => 5,
+                    },
+                );
+            }
+        }
+        None
+    }
+
+    fn context_hover_target(&self) -> Option<usize> {
+        if !self.context_menu_open {
+            return None;
+        }
+        let x = self.context_menu_x;
+        let y = self.context_menu_y;
+        let item_count = if self.context_menu_kind == 2 || self.context_menu_kind == 3 {
+            4
+        } else {
+            3
+        };
+        (0..item_count).find(|row| {
+            let row_y = y + 34 + row * 28;
+            (x + 6..x + 198).contains(&self.cursor_x)
+                && (row_y..row_y + 26).contains(&self.cursor_y)
+        })
+    }
+
+    fn file_hover_target(&self) -> Option<(usize, usize)> {
+        if self.file_name_editing || self.file_preview.is_some() {
+            return None;
+        }
+        let (index, window) = self
+            .windows
+            .iter()
+            .enumerate()
+            .filter(|(_, window)| {
+                window.open
+                    && !window.minimized
+                    && self.cursor_x >= window.x
+                    && self.cursor_x < window.x + window.width
+                    && self.cursor_y >= window.y
+                    && self.cursor_y < window.y + window.height
+            })
+            .max_by_key(|(_, window)| window.z)?;
+        if window.app != App::Files {
+            return None;
+        }
+        let local_x = self.cursor_x.saturating_sub(window.x);
+        let local_y = self.cursor_y.saturating_sub(window.y);
+        if (24..144).contains(&local_x) && (126..234).contains(&local_y) {
+            let row = local_y.saturating_sub(126) / 36;
+            let selected = match row {
+                0 => self.current_directory == 0,
+                1 => {
+                    self.current_directory
+                        == self.root_directory_named("Belgeler").unwrap_or(usize::MAX)
+                }
+                2 => {
+                    self.current_directory
+                        == self.root_directory_named("Projeler").unwrap_or(usize::MAX)
+                }
+                _ => false,
+            };
+            return (!selected).then_some((index, row));
+        }
+        if local_x >= 158 && local_x < window.width.saturating_sub(18) && local_y >= 130 {
+            let row = local_y.saturating_sub(130) / 30;
+            if row < self.ramfs.child_count(self.current_directory).min(12)
+                && let Some(entry) = self.ramfs.child_at(self.current_directory, row)
+                && self.selected_entry != Some(entry)
+            {
+                return Some((index, row + 3));
+            }
+        }
+        None
+    }
+
+    fn file_hover_damage(window: WindowSnapshot, region: usize) -> DamageRect {
+        if region < 3 {
+            DamageRect {
+                x: window.x + 24,
+                y: window.y + 126 + region * 36,
+                width: 120,
+                height: 30,
+            }
+        } else {
+            DamageRect {
+                x: window.x + 158,
+                y: window.y + 130 + (region - 3) * 30,
+                width: window.width.saturating_sub(176),
+                height: 28,
+            }
+        }
+    }
+
+    fn window_control_hover_target(&self) -> Option<(usize, u8)> {
+        let (index, window) = self
+            .windows
+            .iter()
+            .enumerate()
+            .filter(|(_, window)| {
+                window.open
+                    && !window.minimized
+                    && self.cursor_x >= window.x
+                    && self.cursor_x < window.x + window.width
+                    && self.cursor_y >= window.y
+                    && self.cursor_y < window.y + window.height
+            })
+            .max_by_key(|(_, window)| window.z)?;
+        if self.cursor_y >= window.y + WINDOW_HEADER {
+            return None;
+        }
+        let local_x = self.cursor_x.saturating_sub(window.x);
+        let button = if (18..36).contains(&local_x) {
+            0
+        } else if (42..60).contains(&local_x) {
+            1
+        } else if (66..84).contains(&local_x) {
+            2
+        } else {
+            return None;
+        };
+        Some((index, button))
+    }
+
     fn cursor_over_text_field(&self) -> bool {
         if self.search_active && self.menu_open {
             let (menu_x, menu_y, menu_width, _) = self.start_menu_bounds();
@@ -2283,9 +2650,13 @@ impl Desktop {
             .iter()
             .filter(|window| window.open && !window.minimized)
             .max_by_key(|window| window.z);
+        let menu_hover = self.menu_hover_target();
+        let window_control_hover = self.window_control_hover_target();
 
         DesktopSnapshot {
             start_menu_open: self.menu_open,
+            power_confirmation: self.power_confirmation,
+            power_failure: self.power_failure,
             search_active: self.search_active,
             search_buffer: self.search_buffer,
             search_len: self.search_len,
@@ -2293,8 +2664,15 @@ impl Desktop {
             context_menu_open: self.context_menu_open,
             context_menu_position: (self.context_menu_x, self.context_menu_y),
             context_menu_kind: self.context_menu_kind,
+            context_hover: self.context_hover_target(),
             active_window: self.active_window,
             cursor_on_taskbar: self.cursor_y >= self.height.saturating_sub(TASKBAR_HEIGHT),
+            taskbar_hover: self.taskbar_hover_target(),
+            menu_hover,
+            power_button_pressed: self.buttons & 1 != 0
+                && menu_hover.is_some_and(|target| target >= 4),
+            window_control_hover,
+            window_control_pressed: self.buttons & 1 != 0 && window_control_hover.is_some(),
             windows: core::array::from_fn(|index| {
                 let window = self.windows[index];
                 WindowSnapshot {
@@ -2324,11 +2702,15 @@ impl Desktop {
             notification_unread: self.notifications.unread_count(),
             file_operations: self.file_operations,
             current_directory: self.current_directory,
+            file_hover: self.file_hover_target(),
             selected_entry: self.selected_entry,
             file_preview: self.file_preview,
             file_name_editing: self.file_name_editing,
             file_name_len: self.file_name_len,
-            clock: self.clock,
+            // Only visible clock fields participate in redraw comparisons.
+            clock: self
+                .clock
+                .map(|time| (time.hour, time.minute, time.day, time.month, time.year)),
             turkish_input_chars: self.turkish_input_chars,
         }
     }
@@ -2407,6 +2789,8 @@ impl Desktop {
                 }
                 if !extended && scancode == 0x01 {
                     self.menu_open = false;
+                    self.power_confirmation = None;
+                    self.power_failure = None;
                     self.search_active = false;
                     self.search_buffer.fill(0);
                     self.search_len = 0;
@@ -2759,6 +3143,8 @@ impl Desktop {
                 && (icon_y..icon_y + icon_size).contains(&y)
             {
                 self.menu_open = !self.menu_open;
+                self.power_confirmation = None;
+                self.power_failure = None;
                 self.search_active = false;
                 return;
             }
@@ -2791,6 +3177,27 @@ impl Desktop {
                     self.search_active = true;
                     return;
                 }
+                for ordinal in 0..2 {
+                    let (button_x, button_y, button_width, button_height) =
+                        self.start_menu_power_button_bounds(ordinal);
+                    if !(button_x..button_x + button_width).contains(&x)
+                        || !(button_y..button_y + button_height).contains(&y)
+                    {
+                        continue;
+                    }
+                    match (self.power_confirmation, self.power_failure, ordinal) {
+                        (Some(_), _, 0) => self.power_confirmation = None,
+                        (Some(action), _, _) => {
+                            self.power_request = Some(action);
+                            self.power_confirmation = None;
+                        }
+                        (None, Some(_), 0) => self.power_failure = None,
+                        (None, Some(action), _) => self.power_request = Some(action),
+                        (None, None, 0) => self.power_confirmation = Some(PowerAction::Shutdown),
+                        (None, None, _) => self.power_confirmation = Some(PowerAction::Restart),
+                    }
+                    return;
+                }
                 for ordinal in 0..4 {
                     let (card_x, card_y, card_width, card_height) =
                         self.start_menu_card_bounds(ordinal);
@@ -2806,10 +3213,14 @@ impl Desktop {
                     }
                 }
                 self.menu_open = false;
+                self.power_confirmation = None;
+                self.power_failure = None;
                 self.search_active = false;
                 return;
             }
             self.menu_open = false;
+            self.power_confirmation = None;
+            self.power_failure = None;
             self.search_active = false;
         }
 

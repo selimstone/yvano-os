@@ -8,6 +8,8 @@
 
 `mvp/0.3.4`, özgün YVANO OS 3.1 grafit/mavi masaüstü görünümünü, kompakt merkez dock'u, özel başlat menüsünü, sol trafik ışığı pencere düğmelerini ve Jepri Creations W11 Cursor Light Free imleç varlıklarını kullanır. Terminal, desteklenen yerleşik komutlarla geçici RAMFS üzerinde çalışır; dosyalar yeniden başlatmada korunmaz ve genel süreç çalıştırma yoktur. Settings salt okunur durum görünümüdür. Pencere yöneticisi, File Manager CRUD, bildirim merkezi, RTC ve PS/2 girdi yolu korunur.
 
+Başlat menüsündeki **Kapat** ve **Yeniden Başlat** onay sonrası UEFI `ResetSystem` çağrısını sırasıyla `SHUTDOWN` ve `COLD` türleriyle ister. UEFI, Boot Services sonrasında bu işlemi desteklemiyorsa masaüstü başarısız isteği bildirir; QEMU kontrolü gerçek donanımın güç davranışını kanıtlamaz. RTC saniye değişimleri artık görünmeyen ekran değişikliği sayılmaz; dock yalnızca gerçek hover hedefi değişince yeniden çizilir.
+
 İmleç kaynağı/izinleri `kernel/assets/cursors/w11-light/ATTRIBUTION.txt` içinde belgelenmiştir. Türkçe QEMU test ve Windows rehberi için [`docs/INSTALL-WINDOWS.md`](docs/INSTALL-WINDOWS.md) dosyasına bakın.
 
 Bu sürüm UEFI üzerinden QEMU veya USB medyadan başlatılan bir işletim sistemi prototipidir; dahili diske kalıcı kurulum aracı değildir. Ayarlar ekranı salt okunurdur, ağ/ses/pil sürücüsü yoktur ve bu göstergeler gösterilmez. Fiziksel cihaz testi ayrıca yapılmalıdır.

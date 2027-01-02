@@ -6,6 +6,7 @@ Depo kökünden:
 
 ```sh
 cargo fmt --all -- --check
+cargo test --locked -p yvano-platform-core
 cargo clippy --locked --workspace --target x86_64-unknown-uefi -- -D warnings
 cargo check --locked --workspace --target x86_64-unknown-uefi
 cargo build --locked --release --workspace --target x86_64-unknown-uefi
@@ -45,7 +46,7 @@ QMP üzerinden emüle PS/2 fare/klavye olayları gönderilen etkileşim testi ş
 
 Ekran görüntüleri GitHub Actions artifact'ı olarak yüklenir. Bunlar QEMU konuk framebuffer'ından alınan gerçek ekran görüntüleridir; maket değildir.
 
-## Pencere yeniden çizim ve performans regresyon testleri
+## Pencere yeniden çizim ve framebuffer kararlılık regresyon testleri
 
 QEMU QMP etkileşim testi, masaüstünün dirty-region çizim yolunu da doğrular:
 
@@ -54,8 +55,11 @@ QEMU QMP etkileşim testi, masaüstünün dirty-region çizim yolunu da doğrula
 - Görev çubuğundan açık pencereler arasında geçiş; aynı öndeki pencerenin sekmesine tekrar basıldığında no-op davranışı.
 - Pencere küçültme, görev çubuğundan geri getirme, kapatma ve birden fazla pencere açıkken bu işlemler.
 - QEMU seri tanılamasında dirty-region çizim ve sürükleme hızlı yolunun işaretleri.
+- Durağan cursor/masaüstü, dock hover, tekrarlı dock giriş-çıkışı, açık Start menüsü, File Manager ve pencere sürükleme bırakma sonrasında aralıklı gerçek framebuffer yakalamaları.
+- Eş framebuffer çiftlerinin RGB pikselleri karşılaştırılır; görünür RTC metin alanı saat değişebildiğinden karşılaştırmadan çıkarılır. Farklı başka pikseller test hatasıdır.
+- Start menüsü power kontrollerinin görünmesi, her iki onay ekranının açılması/iptali, ardından 1280×720'de UEFI `SHUTDOWN` ve 1024×768'de `COLD` ResetSystem talebinin seri kayıt marker'ları.
 
-Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU açılış testleri ise 512 MB ve 1024 MB yapılandırmalarını doğrular. Bu sanal testler gerçek monitörde tarama kaynaklı tearing/flicker ölçümü veya fiziksel dizüstü donanımı doğrulaması değildir.
+Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU açılış testleri ise 512 MB ve 1024 MB yapılandırmalarını doğrular. UEFI ResetSystem Boot Services sonrasında geri dönerse kernel bu durumu hata olarak loglar ve Start menüsünde gösterir. QEMU seri marker'ı isteğin UEFI API'sine ulaştığını doğrular; gerçek hardware shutdown/restart, monitörde tarama kaynaklı tearing/flicker ölçümü veya fiziksel dizüstü donanımı doğrulaması değildir.
 
 ## Sürüm sınırları
 

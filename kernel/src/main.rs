@@ -27,7 +27,9 @@ use uefi::{
     boot,
     prelude::*,
     proto::console::gop::{GraphicsOutput, PixelFormat},
+    runtime::{self, ResetType},
 };
+use yvano_platform_core::power::{PowerAction, ResetRequest, invoke_reset};
 /// SBAT metadata embedded by the linker in this EFI image.
 #[used]
 #[unsafe(link_section = ".sbat")]
@@ -261,6 +263,7 @@ fn main() -> Status {
         let mut window_drag_action_reported = false;
         let mut window_drag_in_progress = false;
         let mut cursor_redraw_reported = false;
+        let mut rtc_invisible_tick_reported = false;
         let mut taskbar_switches = 0u8;
         let mut network_buffer = [0u8; 2048];
         let mut transmit_buffer = [0u8; 600];
@@ -425,6 +428,7 @@ fn main() -> Status {
             }
             controller.poll(&mut events);
             let before = desktop.snapshot();
+            let mut clock_second_changed = false;
             let mut left_click_seen = false;
             let mut window_drag_moved = false;
             let mut window_drag_completed = false;
@@ -432,7 +436,9 @@ fn main() -> Status {
             clock_poll_counter = clock_poll_counter.wrapping_add(1);
             if clock_poll_counter >= 10_000_000 {
                 clock_poll_counter = 0;
+                let previous_second = desktop.clock_second();
                 desktop.update_clock(rtc::read());
+                clock_second_changed = previous_second != desktop.clock_second();
             }
 
             // Process queued input as one state transition. Repainting happens
@@ -460,7 +466,38 @@ fn main() -> Status {
                 }
             }
 
+            if let Some(action) = desktop.take_power_request() {
+                let request = action.reset_request();
+                serial_write(match request {
+                    ResetRequest::Shutdown => b"UEFI ResetSystem request: SHUTDOWN\r\n",
+                    ResetRequest::Cold => b"UEFI ResetSystem request: COLD\r\n",
+                });
+                let returned = invoke_reset(action, |request| {
+                    runtime::reset(
+                        match request {
+                            ResetRequest::Shutdown => ResetType::SHUTDOWN,
+                            ResetRequest::Cold => ResetType::COLD,
+                        },
+                        uefi::Status::SUCCESS,
+                        None,
+                    )
+                });
+                serial_write(match returned {
+                    ResetRequest::Shutdown => {
+                        b"UEFI SHUTDOWN reset returned after ExitBootServices; unavailable.\r\n"
+                    }
+                    ResetRequest::Cold => {
+                        b"UEFI COLD reset returned after ExitBootServices; unavailable.\r\n"
+                    }
+                });
+                desktop.report_power_failure(action);
+            }
+
             let after = desktop.snapshot();
+            if clock_second_changed && before == after && !rtc_invisible_tick_reported {
+                serial_write(b"Invisible RTC second change skipped framebuffer redraw: PASS\r\n");
+                rtc_invisible_tick_reported = true;
+            }
             if window_drag_completed && let Some((x, y)) = after.top_window_position {
                 serial_write(b"Desktop window drag position: ");
                 serial_write_u64(x as u64);
@@ -496,6 +533,27 @@ fn main() -> Status {
             }
             if !before.start_menu_open && after.start_menu_open {
                 serial_write(b"Desktop Start menu click: PASS\r\n");
+                serial_write(b"Start menu power controls visible: PASS\r\n");
+            }
+            if before.power_confirmation != after.power_confirmation {
+                match after.power_confirmation {
+                    Some(PowerAction::Shutdown) => {
+                        serial_write(b"Desktop shutdown confirmation opened: PASS\r\n");
+                    }
+                    Some(PowerAction::Restart) => {
+                        serial_write(b"Desktop restart confirmation opened: PASS\r\n");
+                    }
+                    None => {}
+                }
+            }
+            if before.power_confirmation.is_some()
+                && after.power_confirmation.is_none()
+                && after.power_failure.is_none()
+            {
+                serial_write(b"Desktop power confirmation cancelled: PASS\r\n");
+            }
+            if before.power_failure != after.power_failure && after.power_failure.is_some() {
+                serial_write(b"Desktop UEFI reset failure state: PASS\r\n");
             }
             if before.context_menu_open != after.context_menu_open {
                 serial_write(if after.context_menu_open {

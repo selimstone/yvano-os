@@ -111,6 +111,8 @@ QEMU penceresinde masaüstü açıldıktan sonra:
 6. Pencere başlığının solundaki kırmızı kapat, sarı küçült ve yeşil büyüt/geri yükle düğmelerini deneyin. Pencereleri sürükleyin ve sağ alt tutamaçtan boyutlandırın.
 7. Başlat menüsündeki aramayı deneyin. Sonuç bulunmayan sorgu boş durum göstermeli, bulunan uygulama Enter ile açılmalıdır.
 8. Fare imlecinin normal, tıklanabilir, metin ve yeniden boyutlandırma yüzeylerinde orijinal W11 Cursor Light Free şekillerine geçtiğini gözleyin. Jepri Creations atfı ve dağıtım izinleri `kernel/assets/cursors/w11-light/ATTRIBUTION.txt` içindedir.
+9. Başlat menüsünde **Kapat** ve **Yeniden Başlat** düğmelerinin onay ekranlarını açıp **Vazgeç** ile kapatın. Onayı verirseniz UEFI `ResetSystem` sırasıyla `SHUTDOWN` veya `COLD` ister; firmware davranışı gerçek cihaza bağlıdır ve dosyalar RAM'de olduğu için kaybolur.
+10. Cursor'u masaüstünde ve dock üzerinde en az birkaç saniye hareketsiz bırakın, dock'a girip çıkın ve ekranın sabit kaldığını kontrol edin. QEMU testleri bu aralıklar için gerçek framebuffer screenshot karşılaştırmaları yapar.
 
 Başarılı açılışta koyu grafit/mavi 3.1 duvar kâğıdı ve masaüstü görünür; Sistem Bilgisi penceresinde `YVANO OS 0.3.4`, seri tanılamada `MVP Version 0.3.4` ve `Interactive framebuffer desktop initialized.` görünür. Otomatik QEMU QMP regresyon testi GitHub Actions'ta 1280×720 ve 1024×768 çözünürlüklerde çalışır; Windows'taki bu manuel kontrol listesi CI testinin yerine geçtiği iddiasında değildir.
 
@@ -132,6 +134,8 @@ cargo build --locked --release --workspace --target x86_64-unknown-uefi
 Bu MVP dahili SSD/HDD'ye kalıcı işletim sistemi olarak kurulamaz; blok aygıtı ve FAT dosya sistemi sürücüsü yoktur. RAMFS geçicidir ve kapatma/yeniden başlatmada dosyalar kaybolur. Masaüstü yalnızca PS/2 girdi yolunu destekler; USB HID ve I²C HID sürücüsü yoktur. Fiziksel dizüstü klavyesi/touchpad'i veya belirli bir bilgisayarda USB'den açılış doğrulanmış değildir.
 
 QEMU'daki sanal USB açılışı gerçek USB cihaz testi değildir. Gerçek bilgisayarda ileride yapılacak deneysel açılış için UEFI uyumluluğu, imzalı medya ve uygun Secure Boot/MOK akışı ayrıca doğrulanmalıdır; yalnızca ayrılmış test USB'si kullanılmalı, Windows diski/EFI bölümü ve firmware anahtarları değiştirilmemelidir. `docs/INSTALLATION.md` ile `docs/SECURE-BOOT.md` mevcut imzalı medya prosedürünü ve risk sınırlarını açıklar. Fiziksel USB hazırlığı bu rehberin parçası değildir ve otomatik yapılmaz.
+
+UEFI spesifikasyonu `ResetSystem` çağrısının `ExitBootServices` sonrasında çalışmasını garanti etmez. Çağrı geri dönerse YVANO OS bunu başarısız istek olarak bildirir; QEMU'daki başarılı talep marker'ı gerçek bilgisayarın kapanma veya soğuk yeniden başlama testinin yerine geçmez.
 
 Kalıcı kurulumdan önce en azından blok aygıtı keşfi, bölümleme okuma, kalıcı dosya sistemi, güvenli disk yazımı, USB HID ve fiziksel donanım doğrulaması geliştirilmelidir.
 

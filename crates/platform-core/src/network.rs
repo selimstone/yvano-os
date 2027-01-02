@@ -183,6 +183,63 @@ pub fn parse_tcp(segment: &[u8]) -> Result<TcpSegment<'_>, PacketError> {
     })
 }
 
+
+/// Build an Ethernet II / IPv4 / UDP frame with valid IPv4 and UDP checksums.
+pub fn build_udp_ipv4_frame(
+    source_mac: [u8; 6],
+    destination_mac: [u8; 6],
+    source_ip: [u8; 4],
+    destination_ip: [u8; 4],
+    source_port: u16,
+    destination_port: u16,
+    payload: &[u8],
+    output: &mut [u8],
+) -> Result<usize, PacketError> {
+    let udp_length = 8usize
+        .checked_add(payload.len())
+        .ok_or(PacketError::InvalidUdpLength)?;
+    let ip_length = 20usize
+        .checked_add(udp_length)
+        .ok_or(PacketError::InvalidIpv4TotalLength)?;
+    let frame_length = 14usize
+        .checked_add(ip_length)
+        .ok_or(PacketError::InvalidIpv4TotalLength)?;
+    if udp_length > u16::MAX as usize
+        || ip_length > u16::MAX as usize
+        || frame_length > output.len()
+    {
+        return Err(PacketError::Truncated);
+    }
+
+    output[..frame_length].fill(0);
+    output[..6].copy_from_slice(&destination_mac);
+    output[6..12].copy_from_slice(&source_mac);
+    output[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+
+    let ip = &mut output[14..14 + ip_length];
+    ip[0] = 0x45;
+    ip[2..4].copy_from_slice(&(ip_length as u16).to_be_bytes());
+    ip[6..8].copy_from_slice(&0x4000u16.to_be_bytes());
+    ip[8] = 64;
+    ip[9] = 17;
+    ip[12..16].copy_from_slice(&source_ip);
+    ip[16..20].copy_from_slice(&destination_ip);
+    let ip_checksum = internet_checksum(&ip[..20]);
+    ip[10..12].copy_from_slice(&ip_checksum.to_be_bytes());
+
+    let udp = &mut ip[20..];
+    udp[..2].copy_from_slice(&source_port.to_be_bytes());
+    udp[2..4].copy_from_slice(&destination_port.to_be_bytes());
+    udp[4..6].copy_from_slice(&(udp_length as u16).to_be_bytes());
+    udp[8..].copy_from_slice(payload);
+    let mut checksum = udp_checksum(source_ip, destination_ip, udp);
+    if checksum == 0 {
+        checksum = 0xffff;
+    }
+    udp[6..8].copy_from_slice(&checksum.to_be_bytes());
+    Ok(frame_length)
+}
+
 /// Internet checksum (RFC 1071).
 pub fn internet_checksum(bytes: &[u8]) -> u16 {
     let mut sum = 0u32;
@@ -243,6 +300,28 @@ mod tests {
         let ipv4 = parse_ipv4(ethernet.payload).unwrap();
         assert_eq!(ipv4.source, [192, 0, 2, 1]);
         assert_eq!(ipv4.protocol, 17);
+    }
+
+    #[test]
+    fn builds_udp_frame_with_valid_checksums() {
+        let mut frame = [0u8; 128];
+        let length = build_udp_ipv4_frame(
+            [2, 0, 0, 0, 0, 1],
+            [2, 0, 0, 0, 0, 2],
+            [10, 0, 2, 15],
+            [10, 0, 2, 3],
+            53000,
+            53,
+            b"dns-query",
+            &mut frame,
+        )
+        .unwrap();
+        let ethernet = parse_ethernet(&frame[..length]).unwrap();
+        let ipv4 = parse_ipv4(ethernet.payload).unwrap();
+        let udp = parse_udp(ipv4.payload, ipv4.source, ipv4.destination).unwrap();
+        assert_eq!(udp.source_port, 53000);
+        assert_eq!(udp.destination_port, 53);
+        assert_eq!(udp.payload, b"dns-query");
     }
 
     #[test]

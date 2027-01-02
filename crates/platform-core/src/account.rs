@@ -170,6 +170,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn password_derivation_matches_pbkdf2_hmac_sha256_vector() {
+        let digest = password_digest(&[0x5a; 16], b"long-test-password");
+        assert_eq!(
+            sha256::hex_lower(&digest),
+            *b"40b7e947c82eecc34ab1309e24875c462c23dbdce5f4afa8744e9e587e8c29f5"
+        );
+    }
+
+    #[test]
     fn password_account_round_trips_and_verifies() {
         let account = AccountRecord::with_password("selim", b"long-test-password", [0x5a; 16]).unwrap();
         let mut bytes = [0; HEADER_SIZE + 16];

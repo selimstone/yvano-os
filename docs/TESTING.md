@@ -45,7 +45,7 @@ Framebuffer testleri clip sınırlarının dışına yazılmadığını, QEMU a�
 
 ## Sürüm sınırları
 
-- Dosya Yöneticisi şu anda 32 giriş, isim başına 32 UTF-8 baytı ve dosya başına 256 bayt içerik ile sınırlı geçici RAMFS kullanır. Yeniden başlatmada veriler kaybolur; FAT32 veya kalıcı disk desteği yoktur.
+- Masaüstü Dosya Yöneticisi 32 giriş, isim başına 32 UTF-8 baytı ve dosya başına 256 bayt içerik ile sınırlı geçici RAMFS kullanır; masaüstü dosyaları yeniden başlatmada kaybolur. Ayrı olarak platform-core içinde FAT32 512-byte sector ve root 8.3 file read/create host testleri vardır; bu, kalıcı File Manager entegrasyonu veya reboot persistence testi değildir. QEMU ATA PIO testi yalnızca ayrı 64 MB IDE diskinden sector 0 okur.
 - Wi-Fi, ses ve pil simgeleri görsel göstergelerdir; aygıt sürücüsü veya gerçek donanım durumu değildir.
 - Girdi yolu PS/2 polling'dir. USB HID, I2C HID ve fiziksel dizüstü klavyesi/touchpad doğrulaması yoktur.
 - RTC CMOS üzerinden okunur. Ağ saat eşitlemesi, saat dilimi arayüzü ve scheduler yoktur.

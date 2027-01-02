@@ -291,8 +291,8 @@ fn main() -> Status {
                 serial_write(b"Desktop Start menu click: PASS\r\n");
             }
             if left_click_seen
-                && before.cursor_on_taskbar
-                && (130..450).contains(&before.cursor.0)
+                && after.cursor_on_taskbar
+                && (130..450).contains(&after.cursor.0)
                 && before.start_menu_open == after.start_menu_open
                 && !search_click_reported
             {
@@ -300,8 +300,8 @@ fn main() -> Status {
                 search_click_reported = true;
             }
             if left_click_seen
-                && before.cursor_on_taskbar
-                && (width / 2 + 80..width / 2 + 132).contains(&before.cursor.0)
+                && after.cursor_on_taskbar
+                && (width / 2 + 80..width / 2 + 132).contains(&after.cursor.0)
                 && before.start_menu_open == after.start_menu_open
                 && !empty_slot_click_reported
             {

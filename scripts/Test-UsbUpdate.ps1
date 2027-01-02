@@ -18,8 +18,11 @@ if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw "Test fix
 $testRoot = Join-Path $env:TEMP ("yvano-usb-integration-" + [Guid]::NewGuid().ToString("N"))
 $usbRoot = Join-Path $testRoot "usb"
 $efiDirectory = Join-Path $usbRoot "EFI\BOOT"
+$slotADirectory = Join-Path $usbRoot "EFI\YVANO\A"
+$slotAKernelPath = Join-Path $slotADirectory "YVANO.EFI"
 $ghDirectory = Join-Path $testRoot "fake-gh"
 New-Item -ItemType Directory -Path $efiDirectory -Force | Out-Null
+New-Item -ItemType Directory -Path $slotADirectory -Force | Out-Null
 New-Item -ItemType Directory -Path $ghDirectory -Force | Out-Null
 
 $driveLetter = "Y"
@@ -35,8 +38,10 @@ $driveMapped = $true
 
 $oldBootloader = [byte[]](1..127)
 $oldKernel = [byte[]](128..255)
+$oldSlotKernel = [byte[]](1..128)
 [IO.File]::WriteAllBytes((Join-Path $efiDirectory "BOOTX64.EFI"), $oldBootloader)
 [IO.File]::WriteAllBytes((Join-Path $efiDirectory "YVANO.EFI"), $oldKernel)
+[IO.File]::WriteAllBytes($slotAKernelPath, $oldSlotKernel)
 [IO.File]::WriteAllText((Join-Path $efiDirectory "YVANO.VERSION"), ("0.3.0" + [Environment]::NewLine), [Text.Encoding]::ASCII)
 
 function Get-Partition {
@@ -163,7 +168,8 @@ try {
     $versionAfterFailure = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
     if ($versionAfterFailure -ne "0.3.0") { throw "Automatic rollback left a wrong version marker: $versionAfterFailure" }
     if ([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $efiDirectory "BOOTX64.EFI"))) -ne [Convert]::ToBase64String($oldBootloader) -or
-        [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $efiDirectory "YVANO.EFI"))) -ne [Convert]::ToBase64String($oldKernel)) {
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $efiDirectory "YVANO.EFI"))) -ne [Convert]::ToBase64String($oldKernel) -or
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes($slotAKernelPath)) -ne [Convert]::ToBase64String($oldSlotKernel)) {
         throw "Automatic rollback did not restore the original EFI files after an injected partial write."
     }
 
@@ -177,9 +183,12 @@ try {
 
     $updatedBootloaderHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "BOOTX64.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
     $updatedKernelHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "YVANO.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
+    $updatedSlotKernelHash = (Get-FileHash -LiteralPath $slotAKernelPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $expectedBootloaderHash = [string](@($manifest.payload | Where-Object { $_.path -eq "payload/yvano-bootloader.efi" })[0].sha256)
     $expectedKernelHash = [string](@($manifest.payload | Where-Object { $_.path -eq "payload/yvano-kernel.efi" })[0].sha256)
-    if ($updatedBootloaderHash -ne $expectedBootloaderHash -or $updatedKernelHash -ne $expectedKernelHash) {
+    if ($updatedBootloaderHash -ne $expectedBootloaderHash -or
+        $updatedKernelHash -ne $expectedKernelHash -or
+        $updatedSlotKernelHash -ne $expectedKernelHash) {
         throw "USB update payload hashes do not match the manifest."
     }
 
@@ -214,7 +223,8 @@ try {
         throw "A rejected corrupted backup changed the current version marker."
     }
     if ((Get-FileHash -LiteralPath (Join-Path $efiDirectory "BOOTX64.EFI") -Algorithm SHA256).Hash.ToLowerInvariant() -ne $updatedBootloaderHash -or
-        (Get-FileHash -LiteralPath (Join-Path $efiDirectory "YVANO.EFI") -Algorithm SHA256).Hash.ToLowerInvariant() -ne $updatedKernelHash) {
+        (Get-FileHash -LiteralPath (Join-Path $efiDirectory "YVANO.EFI") -Algorithm SHA256).Hash.ToLowerInvariant() -ne $updatedKernelHash -or
+        (Get-FileHash -LiteralPath $slotAKernelPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $updatedSlotKernelHash) {
         throw "A rejected corrupted backup changed the current EFI payload."
     }
 
@@ -232,7 +242,11 @@ try {
     finally { $sha256.Dispose() }
     $restoredBootHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "BOOTX64.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
     $restoredKernelHash = (Get-FileHash -LiteralPath (Join-Path $efiDirectory "YVANO.EFI") -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($restoredBootHash -ne $oldBootHash -or $restoredKernelHash -ne $oldKernelHash) {
+    $oldSlotKernelHash = (Get-FileHash -LiteralPath $slotAKernelPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $expectedOldSlotHash = [BitConverter]::ToString($sha256.ComputeHash($oldSlotKernel)).Replace("-", "").ToLowerInvariant()
+    if ($restoredBootHash -ne $oldBootHash -or
+        $restoredKernelHash -ne $oldKernelHash -or
+        $oldSlotKernelHash -ne $expectedOldSlotHash) {
         throw "USB recovery did not restore the original EFI payload bytes."
     }
 
@@ -247,6 +261,9 @@ try {
     & $restoreTool -DriveLetter $driveLetter -BackupDirectory "$($driveLetter):\YVANO-UPDATE-BACKUPS\$($safetyDirectory.Name)"
     $forwardVersion = (Get-Content -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Raw -Encoding ASCII).Trim()
     if ($forwardVersion -ne "0.3.2") { throw "Pre-restore safety snapshot did not restore the new version: $forwardVersion" }
+    if ((Get-FileHash -LiteralPath $slotAKernelPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $updatedSlotKernelHash) {
+        throw "Pre-restore safety snapshot did not restore the updated A/B Slot A kernel."
+    }
 
     # First-release media may have no YVANO.VERSION marker. The updater must
     # accept an explicitly supplied current version and recovery must remove
@@ -254,6 +271,7 @@ try {
     Remove-Item -LiteralPath (Join-Path $usbRoot "YVANO-UPDATE-BACKUPS") -Recurse -Force
     [IO.File]::WriteAllBytes((Join-Path $efiDirectory "BOOTX64.EFI"), $oldBootloader)
     [IO.File]::WriteAllBytes((Join-Path $efiDirectory "YVANO.EFI"), $oldKernel)
+    Remove-Item -LiteralPath (Join-Path $usbRoot "EFI\YVANO") -Recurse -Force
     Remove-Item -LiteralPath (Join-Path $efiDirectory "YVANO.VERSION") -Force
 
     & $updater -DriveLetter $driveLetter -CurrentVersion "0.3.0" -TargetVersion "0.3.2"
@@ -278,7 +296,7 @@ try {
         throw "Legacy USB recovery did not restore the original EFI payload bytes."
     }
 
-    Write-Host "USB updater + injected partial-write rollback + tamper rejection + reversible recovery + legacy-media recovery integration test: PASS" -ForegroundColor Green
+    Write-Host "USB updater + A/B slot sync + partial-write rollback + tamper rejection + reversible recovery + legacy-media recovery integration test: PASS" -ForegroundColor Green
 }
 finally {
     $env:Path = $oldPath

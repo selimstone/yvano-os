@@ -154,9 +154,9 @@ fn main() -> Status {
         serial_write(b"Interactive framebuffer desktop initialized.\r\n");
 
         serial_write(if boot_control::confirm_healthy_boot() {
-            b"A/B boot health confirmation: PASS\\r\\n"
+            b"A/B boot health confirmation: PASS\r\n"
         } else {
-            b"A/B boot control variable unavailable or invalid.\\r\\n"
+            b"A/B boot control variable unavailable or invalid.\r\n"
         });
 
         let mut clock_poll_counter = 0u32;

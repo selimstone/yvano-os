@@ -139,6 +139,7 @@ fn main() -> Status {
         let mut window_drag_action_reported = false;
         let mut cursor_redraw_reported = false;
         let mut taskbar_switches = 0u8;
+        let mut file_name_typing_reported = false;
 
         loop {
             controller.poll(&mut events);
@@ -211,6 +212,14 @@ fn main() -> Status {
             }
             if after.file_operations > before.file_operations {
                 serial_write(b"File Manager filesystem mutation: PASS\r\n");
+            }
+            if before.file_name_editing
+                && after.file_name_editing
+                && before.file_name_len != after.file_name_len
+                && !file_name_typing_reported
+            {
+                serial_write(b"File Manager filename field input: PASS\r\n");
+                file_name_typing_reported = true;
             }
             if !before.start_menu_open && after.start_menu_open {
                 serial_write(b"Desktop Start menu click: PASS\r\n");

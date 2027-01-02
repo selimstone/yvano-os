@@ -93,6 +93,22 @@ fn main() -> Status {
     if network_device.is_none() && pci_inventory.network_controller_count() == 0 {
         serial_write(b"No PCI network controller detected.\r\n");
     }
+
+    let mut dhcp_client = None;
+    if let Some(interface) = network_device.as_mut() {
+        let mac = interface.mac_address();
+        let nonce = (frame_allocator.available_frames() as u32)
+            ^ (frame_allocator.total_frames() as u32).rotate_left(11);
+        let mut client = yvano_platform_core::dhcp::DhcpClient::new(mac, nonce);
+        let mut transmit_buffer = [0u8; 600];
+        match client.build_discover(&mut transmit_buffer) {
+            Ok(length) if interface.send(&transmit_buffer[..length]) => {
+                serial_write(b"DHCP Discover transmitted: PASS\r\n");
+                dhcp_client = Some(client);
+            }
+            _ => serial_write(b"DHCP Discover transmit failed.\r\n"),
+        }
+    }
     serial_write(if inter_ready {
         b"Inter font atlas: READY\r\n"
     } else {
@@ -188,7 +204,9 @@ fn main() -> Status {
         let mut cursor_redraw_reported = false;
         let mut taskbar_switches = 0u8;
         let mut network_buffer = [0u8; 2048];
+        let mut transmit_buffer = [0u8; 600];
         let mut network_frame_reported = false;
+        let mut dhcp_lease_reported = false;
 
         loop {
             if let Some(interface) = network_device.as_mut() {
@@ -198,6 +216,32 @@ fn main() -> Status {
                     {
                         serial_write(b"e1000 Ethernet RX frame: PASS\r\n");
                         network_frame_reported = true;
+                    }
+                    if let Some(client) = dhcp_client.as_mut() {
+                        match client.receive(&network_buffer[..length]) {
+                            Ok(Some(_)) if client.state() == yvano_platform_core::dhcp::DhcpState::Offered => {
+                                match client.build_request(&mut transmit_buffer) {
+                                    Ok(request_len) if interface.send(&transmit_buffer[..request_len]) => {
+                                        serial_write(b"DHCP Request transmitted: PASS\r\n");
+                                    }
+                                    _ => serial_write(b"DHCP Request transmit failed.\r\n"),
+                                }
+                            }
+                            Ok(Some(lease)) if client.state() == yvano_platform_core::dhcp::DhcpState::Bound => {
+                                if !dhcp_lease_reported {
+                                    serial_write(b"DHCP lease acquired: ");
+                                    serial_write_ipv4(lease.address);
+                                    serial_write(b"\r\n");
+                                    serial_write(b"DHCP gateway: ");
+                                    serial_write_ipv4(lease.router);
+                                    serial_write(b"\r\nDHCP DNS: ");
+                                    serial_write_ipv4(lease.dns_server);
+                                    serial_write(b"\r\n");
+                                    dhcp_lease_reported = true;
+                                }
+                            }
+                            _ => {}
+                        }
                     }
                 }
             }

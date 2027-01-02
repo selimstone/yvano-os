@@ -338,6 +338,7 @@ fn skip_value(input: &[u8], cursor: &mut usize, depth: usize) -> Result<(), Mani
                 return Ok(());
             }
             loop {
+                skip_ws(input, cursor);
                 let _ = json_string(input, cursor)?;
                 skip_ws(input, cursor);
                 expect(input, cursor, b':')?;

@@ -213,6 +213,7 @@ fn main() -> Status {
         let mut dhcp_lease_reported = false;
         let mut dhcp_lease = None;
         let mut dns_server_mac = None;
+        let mut dns_arp_sent = false;
         let mut dns_query_sent = false;
         let mut dns_result_reported = false;
         const DNS_TRANSACTION_ID: u16 = 0x5941;
@@ -277,6 +278,20 @@ fn main() -> Status {
                     }
 
                     if let (Some(lease), None) = (dhcp_lease, dns_server_mac) {
+                        if !dns_arp_sent {
+                            let mut arp_frame = [0u8; 64];
+                            if let Ok(arp_len) = yvano_platform_core::arp::build_request(
+                                interface.mac_address(),
+                                lease.address,
+                                lease.dns_server,
+                                &mut arp_frame,
+                            ) {
+                                if interface.send(&arp_frame[..arp_len]) {
+                                    dns_arp_sent = true;
+                                    serial_write(b"DNS server ARP request: PASS\r\n");
+                                }
+                            }
+                        }
                         if let Ok(reply) = yvano_platform_core::arp::parse_reply(
                             &network_buffer[..length],
                             interface.mac_address(),

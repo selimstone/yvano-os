@@ -1,10 +1,10 @@
 #![no_std]
 
-#[cfg(test)]
-extern crate std;
-
 //! Hardware-independent core primitives shared by the kernel and host tests.
 //! Device drivers provide physical I/O; this crate validates and interprets bytes.
+
+#[cfg(test)]
+extern crate std;
 
 pub mod fat32;
 pub mod manifest;

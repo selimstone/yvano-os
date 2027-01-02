@@ -94,3 +94,17 @@ M8'in tamamlanan maddeleri Windows host üzerinden paketleme ve USB medyası gü
 - [ ] Release client, authenticated download and kernel Settings integration
 
 M9 supplies hardware-independent algorithms only. It does not make storage or networking available on a physical machine until matching drivers and service integration are implemented.
+
+## M10 — PCI discovery and update verification primitives (MVP 0.3.2)
+
+- [x] Allocation-free SHA-256 and lowercase digest encoding with FIPS known-answer tests
+- [x] Manifest parser validates repository/channel/version/compatibility, exact HTTPS asset URL, package metadata and all three payload hashes
+- [x] Manifest helpers compare actual package and payload byte lengths and SHA-256 digests
+- [x] Read-only PCI Configuration Mechanism #1 enumeration and class-code inventory
+- [x] QEMU CI attaches an emulated e1000 NIC and checks kernel discovery output
+- [ ] Physical NIC drivers, DHCP/DNS, TCP connections and TLS
+- [ ] PCI BAR/MMIO mapping and DMA-safe memory allocation
+- [ ] USB/SATA/NVMe block-device drivers and persistent FAT32 read/write
+- [ ] Bootloader/Settings update transaction connected to real network and persistent storage
+
+The implemented SHA-256 proves byte equality against a trusted expected digest; it does not authenticate the publisher by itself. GitHub artifact attestation verification remains a separate required step in the release client.

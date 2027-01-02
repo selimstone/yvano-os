@@ -28,8 +28,10 @@ jobs:
       - name: Build UEFI binaries
         shell: pwsh
         run: |
-          cargo build --locked --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
+          cargo build --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
           if ($LASTEXITCODE -ne 0) { throw "UEFI build failed." }
+          cargo check --locked --workspace --target x86_64-unknown-uefi
+          if ($LASTEXITCODE -ne 0) { throw "Cargo.lock is not synchronized after dependency resolution." }
 
       - name: Parse PowerShell update scripts
         shell: pwsh
@@ -53,6 +55,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Update package creation failed." }
           .\scripts\Test-UpdatePackage.ps1 -Version 0.3.2 -PackageDirectory "build\update-test"
           if ($LASTEXITCODE -ne 0) { throw "Update package validation failed." }
+
+      - name: Upload resolved Cargo.lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: yvano-resolved-cargo-lock
+          path: Cargo.lock
+          if-no-files-found: error
 
       - name: Upload test package artifacts
         if: always()

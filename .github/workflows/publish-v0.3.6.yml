@@ -68,7 +68,7 @@ jobs:
       - name: Create and validate update and boot-media packages
         shell: pwsh
         env:
-          VERSION: \${{ steps.source.outputs.version }}
+          VERSION: ${{ steps.source.outputs.version }}
         run: |
           $ErrorActionPreference = "Stop"
           $version = $env:VERSION
@@ -124,7 +124,7 @@ jobs:
       - name: Prepare release notes from CHANGELOG
         shell: pwsh
         env:
-          VERSION: \${{ steps.source.outputs.version }}
+          VERSION: ${{ steps.source.outputs.version }}
         run: |
           $version = $env:VERSION
           $changelog = Get-Content -LiteralPath "CHANGELOG.md" -Raw -Encoding UTF8
@@ -144,9 +144,9 @@ jobs:
       - name: Publish GitHub Release
         shell: pwsh
         env:
-          GH_TOKEN: \${{ github.token }}
-          VERSION: \${{ steps.source.outputs.version }}
-          RELEASE_TARGET_SHA: \${{ steps.source.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+          RELEASE_TARGET_SHA: ${{ steps.source.outputs.sha }}
         run: |
           $version = $env:VERSION
           $tag = "v$version"

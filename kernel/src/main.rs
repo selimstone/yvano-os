@@ -953,13 +953,19 @@ fn serial_write_persistence_error(error: PersistenceError) {
         PersistenceError::Storage(StorageError::InvalidFat32Cluster) => b"invalid-fat32-cluster",
         PersistenceError::Storage(StorageError::OutputBufferTooSmall) => b"output-buffer-too-small",
         PersistenceError::Storage(StorageError::Fat32ChainEndedEarly) => b"fat32-chain-ended-early",
-        PersistenceError::Storage(StorageError::DirectoryEntryNotFound) => b"directory-entry-not-found",
+        PersistenceError::Storage(StorageError::DirectoryEntryNotFound) => {
+            b"directory-entry-not-found"
+        }
         PersistenceError::Storage(StorageError::DuplicateFileName) => b"duplicate-file-name",
         PersistenceError::Storage(StorageError::NoSpace) => b"no-space",
         PersistenceError::Storage(StorageError::DirectoryFull) => b"directory-full",
         PersistenceError::Storage(StorageError::InvalidShortFileName) => b"invalid-short-file-name",
-        PersistenceError::Storage(StorageError::UnsupportedFat32Geometry) => b"unsupported-fat32-geometry",
-        PersistenceError::Storage(StorageError::InvalidFat32BootSector) => b"invalid-fat32-boot-sector",
+        PersistenceError::Storage(StorageError::UnsupportedFat32Geometry) => {
+            b"unsupported-fat32-geometry"
+        }
+        PersistenceError::Storage(StorageError::InvalidFat32BootSector) => {
+            b"invalid-fat32-boot-sector"
+        }
         PersistenceError::Storage(_) => b"storage-other",
         PersistenceError::WrongVolumeLabel => b"wrong-volume-label",
         PersistenceError::ScratchBufferTooSmall => b"scratch-buffer-too-small",

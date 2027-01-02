@@ -28,10 +28,8 @@ jobs:
       - name: Build UEFI binaries
         shell: pwsh
         run: |
-          cargo build --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
+          cargo build --locked --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
           if ($LASTEXITCODE -ne 0) { throw "UEFI build failed." }
-          cargo check --locked --workspace --target x86_64-unknown-uefi
-          if ($LASTEXITCODE -ne 0) { throw "Cargo.lock is not synchronized after dependency resolution." }
 
       - name: Parse PowerShell update scripts
         shell: pwsh

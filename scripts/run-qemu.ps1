@@ -30,6 +30,8 @@ $QemuArgs = @(
     "-device", "qemu-xhci,id=xhci",
     "-drive", "if=none,id=usbstick,format=raw,file=fat:rw:build/esp",
     "-device", "usb-storage,bus=xhci.0,drive=usbstick,bootindex=1",
+    "-netdev", "user,id=net0",
+    "-device", "e1000,netdev=net0",
     "-serial", "stdio",
     "-no-reboot"
 )

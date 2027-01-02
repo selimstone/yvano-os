@@ -926,34 +926,111 @@ impl Desktop {
     }
 
     fn draw_app_icon(&self, framebuffer: &mut Framebuffer, x: usize, y: usize, app: App) {
-        // App artwork sits on a restrained graphite tile instead of the old
-        // saturated square backgrounds. The colorful glyph remains the focus.
-        framebuffer.fill_rounded_rect(x + 2, y + 2, 48, 48, 11, 0x172438);
-        framebuffer.fill_rounded_rect(x + 3, y + 3, 46, 46, 10, 0x1c2d44);
+        // Consistent graphite glass tile; each foreground glyph is composed
+        // from anti-aliased rounded surfaces and vector strokes.
+        framebuffer.fill_rounded_rect(x + 2, y + 2, 48, 48, 12, 0x101a29);
+        framebuffer.fill_rounded_rect(x + 3, y + 3, 46, 46, 11, 0x1b2b40);
         match app {
             App::Files => {
-                framebuffer.fill_rounded_rect(x + 9, y + 17, 34, 25, 5, 0x2f75c9);
-                framebuffer.fill_rounded_rect(x + 10, y + 12, 19, 10, 4, 0x69adf6);
-                framebuffer.fill_rounded_rect(x + 11, y + 20, 31, 18, 4, 0x4a93e8);
-                framebuffer.fill_rounded_rect(x + 14, y + 23, 25, 10, 2, 0x83c1ff);
+                framebuffer.fill_rounded_rect(x + 9, y + 17, 34, 25, 5, 0x367fce);
+                framebuffer.fill_rounded_rect(x + 10, y + 12, 19, 10, 4, 0x8bc1fa);
+                framebuffer.fill_rounded_rect(x + 11, y + 20, 31, 18, 4, 0x4b99e8);
+                framebuffer.fill_rounded_rect(x + 14, y + 23, 25, 10, 3, 0x9bcaff);
+                framebuffer.draw_line(
+                    (x + 14) as f32,
+                    (y + 35) as f32,
+                    (x + 38) as f32,
+                    (y + 35) as f32,
+                    1.1,
+                    0xd4e8ff,
+                );
             }
             App::SystemInfo => {
-                framebuffer.fill_rounded_rect(x + 9, y + 8, 34, 36, 7, 0xc5d4e8);
-                framebuffer.fill_rounded_rect(x + 12, y + 11, 28, 27, 5, 0x3c78b9);
-                framebuffer.fill_rounded_rect(x + 16, y + 16, 20, 15, 3, 0x9cc5e9);
-                framebuffer.fill_rect(x + 21, y + 33, 10, 2, 0x253b57);
+                // A slim monitor silhouette with a highlighted glass surface.
+                framebuffer.fill_rounded_rect(x + 8, y + 8, 36, 29, 7, 0xc6d8ee);
+                framebuffer.fill_rounded_rect(x + 11, y + 11, 30, 23, 5, 0x2f639d);
+                framebuffer.fill_rounded_rect(x + 14, y + 14, 24, 16, 3, 0x8fc4f2);
+                framebuffer.draw_line(
+                    (x + 26) as f32,
+                    (y + 37) as f32,
+                    (x + 26) as f32,
+                    (y + 42) as f32,
+                    2.4,
+                    0xc6d8ee,
+                );
+                framebuffer.draw_line(
+                    (x + 19) as f32,
+                    (y + 43) as f32,
+                    (x + 33) as f32,
+                    (y + 43) as f32,
+                    2.4,
+                    0xc6d8ee,
+                );
+                framebuffer.draw_line(
+                    (x + 15) as f32,
+                    (y + 17) as f32,
+                    (x + 30) as f32,
+                    (y + 17) as f32,
+                    1.0,
+                    0xd8ebff,
+                );
             }
             App::Settings => {
-                framebuffer.fill_rounded_rect(x + 21, y + 7, 10, 38, 4, 0xc6d3e5);
-                framebuffer.fill_rounded_rect(x + 7, y + 21, 38, 10, 4, 0xc6d3e5);
-                framebuffer.fill_rounded_rect(x + 13, y + 13, 26, 26, 9, 0xc6d3e5);
-                framebuffer.fill_rounded_rect(x + 18, y + 18, 16, 16, 7, 0x27384e);
-                framebuffer.fill_rounded_rect(x + 23, y + 23, 6, 6, 3, 0xc6d3e5);
+                // Eight softly capped teeth around a circular gear hub.
+                let center_x = x as f32 + 26.0;
+                let center_y = y as f32 + 26.0;
+                let gear = 0xc7d6e8;
+                let teeth = [
+                    (26.0, 8.0, 26.0, 14.0),
+                    (38.0, 14.0, 34.0, 18.0),
+                    (44.0, 26.0, 38.0, 26.0),
+                    (38.0, 38.0, 34.0, 34.0),
+                    (26.0, 44.0, 26.0, 38.0),
+                    (14.0, 38.0, 18.0, 34.0),
+                    (8.0, 26.0, 14.0, 26.0),
+                    (14.0, 14.0, 18.0, 18.0),
+                ];
+                for (start_x, start_y, end_x, end_y) in teeth {
+                    framebuffer.draw_line(
+                        x as f32 + start_x,
+                        y as f32 + start_y,
+                        x as f32 + end_x,
+                        y as f32 + end_y,
+                        4.8,
+                        gear,
+                    );
+                }
+                framebuffer.fill_circle(center_x, center_y, 11.0, gear);
+                framebuffer.fill_circle(center_x, center_y, 6.0, 0x20334b);
+                framebuffer.fill_circle(center_x, center_y, 2.6, 0xe5eef9);
             }
             App::Terminal => {
-                framebuffer.fill_rounded_rect(x + 7, y + 8, 38, 36, 8, 0x9fb2cd);
-                framebuffer.fill_rounded_rect(x + 10, y + 11, 32, 30, 6, 0x111c2c);
-                framebuffer.draw_text(x + 15, y + 18, ">_", 0xf0f5fc, 2);
+                framebuffer.fill_rounded_rect(x + 7, y + 8, 38, 36, 9, 0x9fb7d3);
+                framebuffer.fill_rounded_rect(x + 10, y + 11, 32, 30, 7, 0x101c2c);
+                framebuffer.draw_line(
+                    (x + 17) as f32,
+                    (y + 20) as f32,
+                    (x + 23) as f32,
+                    (y + 26) as f32,
+                    2.6,
+                    0xf0f5fc,
+                );
+                framebuffer.draw_line(
+                    (x + 23) as f32,
+                    (y + 26) as f32,
+                    (x + 17) as f32,
+                    (y + 32) as f32,
+                    2.6,
+                    0xf0f5fc,
+                );
+                framebuffer.draw_line(
+                    (x + 27) as f32,
+                    (y + 32) as f32,
+                    (x + 35) as f32,
+                    (y + 32) as f32,
+                    2.2,
+                    0x86b6f3,
+                );
             }
         }
     }

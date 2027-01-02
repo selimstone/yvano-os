@@ -64,7 +64,7 @@ impl RamFs {
         };
         let _ = fs.create_directory(0, "Belgeler");
         let _ = fs.create_directory(0, "Projeler");
-        let _ = fs.create_directory(0, "CopKutusu");
+        let _ = fs.create_directory(0, "copkutusu");
         let _ = fs.create_file(
             0,
             "README.txt",
@@ -82,7 +82,7 @@ impl RamFs {
             .filter(|(index, entry)| {
                 entry.used
                     && usize::from(entry.parent) == parent
-                    && !(parent == 0 && self.name(*index) == Some("CopKutusu"))
+                    && !(parent == 0 && self.name(*index) == Some("copkutusu"))
             })
             .count()
     }
@@ -92,7 +92,7 @@ impl RamFs {
         for (index, entry) in self.entries.iter().enumerate().skip(1) {
             if entry.used
                 && usize::from(entry.parent) == parent
-                && !(parent == 0 && self.name(index) == Some("CopKutusu"))
+                && !(parent == 0 && self.name(index) == Some("copkutusu"))
             {
                 if seen == ordinal {
                     return Some(index);
@@ -320,7 +320,7 @@ impl RamFs {
         if index == 0 || index >= MAX_ENTRIES || !self.entries[index].used {
             return false;
         }
-        if self.entries[index].parent == 0 && self.name(index) == Some("CopKutusu") {
+        if self.entries[index].parent == 0 && self.name(index) == Some("copkutusu") {
             return false;
         }
         for child in 1..MAX_ENTRIES {

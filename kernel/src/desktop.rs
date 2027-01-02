@@ -1784,7 +1784,7 @@ impl Desktop {
                 (
                     "C",
                     "Çöp Kutusu",
-                    self.root_directory_named("CopKutusu").unwrap_or(usize::MAX),
+                    self.root_directory_named("copkutusu").unwrap_or(usize::MAX),
                 ),
             ];
             for (row, (icon, label, entry)) in places.iter().enumerate() {
@@ -1886,7 +1886,7 @@ impl Desktop {
                 let is_directory = self.ramfs.kind(entry) == Some(EntryKind::Directory);
                 let name = self.ramfs.name(entry).unwrap_or("");
                 let icon = if is_directory {
-                    if name == "CopKutusu" {
+                    if name == "copkutusu" {
                         ICON_TRASH
                     } else {
                         ICON_FOLDER
@@ -3413,7 +3413,7 @@ impl Desktop {
                                 }
                                 1 => {
                                     if self.entry_is_in_trash(entry)
-                                        && let Some(trash) = self.root_directory_named("CopKutusu")
+                                        && let Some(trash) = self.root_directory_named("copkutusu")
                                         && self.ramfs.restore_from_trash(entry, trash)
                                     {
                                         self.selected_entry = Some(entry);
@@ -3435,7 +3435,7 @@ impl Desktop {
                                     let changed = if self.entry_is_in_trash(entry) {
                                         self.ramfs.delete(entry)
                                     } else if let Some(trash) =
-                                        self.root_directory_named("CopKutusu")
+                                        self.root_directory_named("copkutusu")
                                     {
                                         self.ramfs.move_to_trash(entry, trash)
                                     } else {
@@ -3777,7 +3777,7 @@ impl Desktop {
                 0 => 0,
                 1 => self.root_directory_named("Belgeler").unwrap_or(0),
                 2 => self.root_directory_named("Projeler").unwrap_or(0),
-                3 => self.root_directory_named("CopKutusu").unwrap_or(0),
+                3 => self.root_directory_named("copkutusu").unwrap_or(0),
                 _ => self.current_directory,
             };
             self.file_preview = None;
@@ -3810,7 +3810,7 @@ impl Desktop {
     }
 
     fn entry_is_in_trash(&self, entry: usize) -> bool {
-        self.root_directory_named("CopKutusu")
+        self.root_directory_named("copkutusu")
             .is_some_and(|trash| self.ramfs.parent(entry) == Some(trash))
     }
 
@@ -4124,7 +4124,7 @@ impl Desktop {
                 "rm" => {
                     if let Some(path) = words.next()
                         && let Some(index) = self.resolve_terminal_path(path)
-                        && let Some(trash) = self.root_directory_named("CopKutusu")
+                        && let Some(trash) = self.root_directory_named("copkutusu")
                         && self.ramfs.move_to_trash(index, trash)
                     {
                         mutated_filesystem = true;
@@ -4138,7 +4138,7 @@ impl Desktop {
                     }
                 }
                 "trash" => {
-                    if let Some(trash) = self.root_directory_named("CopKutusu") {
+                    if let Some(trash) = self.root_directory_named("copkutusu") {
                         let count = self.ramfs.child_count(trash);
                         if count == 0 {
                             append_terminal_line(&mut output, &mut output_len, "Trash is empty.");
@@ -4155,7 +4155,7 @@ impl Desktop {
                 "restore" => {
                     if let Some(path) = words.next()
                         && let Some(index) = self.resolve_terminal_path(path)
-                        && let Some(trash) = self.root_directory_named("CopKutusu")
+                        && let Some(trash) = self.root_directory_named("copkutusu")
                         && self.ramfs.restore_from_trash(index, trash)
                     {
                         mutated_filesystem = true;
@@ -4169,7 +4169,7 @@ impl Desktop {
                     }
                 }
                 "empty-trash" => {
-                    if let Some(trash) = self.root_directory_named("CopKutusu") {
+                    if let Some(trash) = self.root_directory_named("copkutusu") {
                         let removed = self.ramfs.empty_trash(trash);
                         mutated_filesystem = removed > 0;
                         append_terminal_line(&mut output, &mut output_len, "Trash emptied.");

@@ -7,7 +7,7 @@
 ## Uygulanan değişiklikler
 
 - RAMFS kapasitesi 48 girdiye çıkarıldı.
-- Dahili `CopKutusu` klasörü dosya yöneticisinde Çöp Kutusu olarak gösterilir.
+- Dahili `copkutusu` klasörü dosya yöneticisinde Çöp Kutusu olarak gösterilir.
 - Dosya/klasörler geri alınabilir biçimde Çöp Kutusu'na taşınır; özgün üst klasör RAM'de korunur.
 - Geri yükleme, özgün klasörün hâlâ var olmasını ve ad çakışması olmamasını doğrular.
 - Çöp Kutusu'ndaki öğeler tek tek kalıcı silinebilir veya `empty-trash` komutuyla boşaltılabilir.

@@ -803,7 +803,7 @@ def main() -> int:
             "cd ..",
             "rm testdir",
             "trash",
-            "restore CopKutusu/testdir",
+            "restore copkutusu/testdir",
             "empty-trash",
         ]
         for command in terminal_commands[:5]:

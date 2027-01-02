@@ -1124,75 +1124,103 @@ impl Desktop {
             && self.cursor_x < launcher_x + 52
             && self.cursor_y >= control_y
             && self.cursor_y < control_y + 52;
-        // YVANO's launcher is a polished, circular insignia rather than a
-        // pixel-built tile. Concentric surfaces provide depth; the monogram is
-        // drawn from coverage-sampled vector strokes with rounded terminals.
+        // YVANO's launcher uses a compact shield-and-monogram mark. The
+        // layered rounded-square surface is designed as a native app icon;
+        // the emblem itself is drawn with the supersampled vector primitives.
         let launcher_active = self.menu_open;
         let launcher_emphasis = launcher_hover || launcher_active;
-        framebuffer.fill_rounded_rect(launcher_x + 1, control_y + 2, 52, 52, 26, 0x060b13);
+        framebuffer.fill_rounded_rect(
+            launcher_x.saturating_sub(1),
+            control_y + 1,
+            54,
+            54,
+            17,
+            0x050a12,
+        );
         framebuffer.fill_rounded_rect(
             launcher_x,
             control_y,
             52,
             52,
-            26,
-            if launcher_emphasis {
-                0x648fc6
-            } else {
-                0x344f73
-            },
+            16,
+            if launcher_emphasis { 0x729ac8 } else { 0x344d6b },
         );
         framebuffer.fill_rounded_rect(
-            launcher_x + 2,
-            control_y + 2,
-            48,
-            48,
-            24,
-            if launcher_active { 0x203f65 } else { 0x13243a },
+            launcher_x + 1,
+            control_y + 1,
+            50,
+            50,
+            15,
+            if launcher_active { 0x182b43 } else { 0x111d2d },
         );
         framebuffer.fill_rounded_rect(
-            launcher_x + 6,
+            launcher_x + 3,
+            control_y + 3,
+            46,
+            46,
+            13,
+            if launcher_emphasis { 0x203e60 } else { 0x192f49 },
+        );
+        framebuffer.fill_rounded_rect(
+            launcher_x + 8,
             control_y + 6,
-            40,
-            40,
-            20,
-            if launcher_emphasis {
-                0x294f7c
-            } else {
-                0x1b3555
-            },
+            36,
+            2,
+            1,
+            if launcher_emphasis { 0x567da8 } else { 0x314d6c },
         );
+
+        // Fine shield outline: a distinctive silhouette around the Y mark.
+        let shield = [
+            ((launcher_x + 14) as f32, (control_y + 16) as f32),
+            ((launcher_x + 26) as f32, (control_y + 10) as f32),
+            ((launcher_x + 38) as f32, (control_y + 16) as f32),
+            ((launcher_x + 36) as f32, (control_y + 32) as f32),
+            ((launcher_x + 26) as f32, (control_y + 42) as f32),
+            ((launcher_x + 16) as f32, (control_y + 32) as f32),
+            ((launcher_x + 14) as f32, (control_y + 16) as f32),
+        ];
+        for edge in shield.windows(2) {
+            framebuffer.draw_line(
+                edge[0].0,
+                edge[0].1,
+                edge[1].0,
+                edge[1].1,
+                1.25,
+                if launcher_emphasis { 0x8db7e7 } else { 0x59789d },
+            );
+        }
+
+        // A custom Y monogram with softly joined strokes and a brighter stem.
         framebuffer.draw_line(
-            (launcher_x + 14) as f32,
-            (control_y + 14) as f32,
+            (launcher_x + 17) as f32,
+            (control_y + 17) as f32,
             (launcher_x + 26) as f32,
             (control_y + 27) as f32,
-            5.0,
-            0x83b7fa,
+            4.6,
+            0xc6e0ff,
         );
         framebuffer.draw_line(
-            (launcher_x + 38) as f32,
-            (control_y + 14) as f32,
+            (launcher_x + 35) as f32,
+            (control_y + 17) as f32,
             (launcher_x + 26) as f32,
             (control_y + 27) as f32,
-            5.0,
-            0xb6d6ff,
+            4.6,
+            0x9fc9f8,
         );
         framebuffer.draw_line(
             (launcher_x + 26) as f32,
-            (control_y + 26) as f32,
+            (control_y + 27) as f32,
             (launcher_x + 26) as f32,
-            (control_y + 40) as f32,
-            5.0,
-            0xf2f7ff,
+            (control_y + 39) as f32,
+            4.8,
+            0xf1f6ff,
         );
-        framebuffer.draw_line(
-            (launcher_x + 16) as f32,
-            (control_y + 14) as f32,
+        framebuffer.fill_circle(
             (launcher_x + 26) as f32,
-            (control_y + 25) as f32,
-            1.1,
-            0xd5e8ff,
+            (control_y + 27) as f32,
+            2.0,
+            0xf8fbff,
         );
 
         let search_x = 130;

@@ -1999,7 +1999,9 @@ impl Desktop {
         }
         let taskbar_y = self.height.saturating_sub(TASKBAR_HEIGHT);
         if y >= taskbar_y {
-            if x < 470 {
+            let search_width = 320usize.min((self.width / 2).saturating_sub(274));
+            let search_end = 130usize.saturating_add(search_width);
+            if (58..110).contains(&x) || (130..search_end).contains(&x) {
                 self.menu_open = !self.menu_open;
                 return;
             }

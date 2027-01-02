@@ -200,7 +200,8 @@ impl<D: BlockDevice> Fat32Volume<D> {
                 let mut sector = [0u8; DEFAULT_SECTOR_SIZE];
                 self.read_sector(relative_lba, &mut sector)?;
 
-                for entry in sector.chunks_exact(32) {
+                let (directory_entries, _) = sector.as_chunks::<32>();
+                for entry in directory_entries {
                     if entry[0] == 0x00 {
                         return Err(StorageError::DirectoryEntryNotFound);
                     }

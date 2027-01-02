@@ -40,7 +40,7 @@ YVANO.VERSION bulunan medyada mevcut sürüm otomatik tespit edilir:
 
 Sonra aynı komutu -WhatIf olmadan yeniden çalıştırın. Betik ayrıca gerçek işlemden önce tam onay metni ister. TargetVersion parametresi belirli bir kararlı GitHub Release seçmek içindir.
 
-Güvenli Secure Boot medyası güncellemesi için o USB'yi ilk hazırlayan Windows hesabındaki yerel MOK sertifikasının özel anahtarının mevcut ve geçerli olması gerekir. Yalnızca USB'deki açık sertifika yeterli değildir.
+Güvenli Secure Boot medyası güncellemesi için o USB'yi ilk hazırlayan Windows hesabındaki yerel MOK sertifikasının özel anahtarı mevcut ve geçerli olmalıdır. Yalnızca USB'deki açık sertifika yeterli değildir. Windows host updater firmware'in MOK enrollment listesini doğrulayamaz; hedef makinede public MOK daha önce enroll edilmiş olmalı veya bir sonraki açılışta MokManager üzerinden enroll edilmelidir.
 
 ## 0.3.2 kapsamı dışındaki gelecek işler
 

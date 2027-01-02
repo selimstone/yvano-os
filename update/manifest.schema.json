@@ -53,7 +53,7 @@
         "provenance": { "const": "github-artifact-attestation" },
         "attestation_required": { "const": true },
         "attestation_workflow": { "const": ".github/workflows/release.yml" },
-        "secure_boot_signing": { "const": "local-enrolled-mok-required" }
+        "secure_boot_signing": { "const": "target-usb-mok-private-key-required" }
       }
     }
   }

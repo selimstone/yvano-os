@@ -22,7 +22,7 @@ Mevcut güven zinciri:
 - Yerel MOK ile imzalı YVANO bootloader: EFI/BOOT/grubx64.efi
 - Yerel MOK ile imzalı YVANO kernel: EFI/BOOT/YVANO.EFI
 
-USB updater shim, MokManager ve public MOK sertifikasına dokunmaz. MOK özel anahtarı USB'ye veya Git repository'sine koyulmaz; ilgili Windows kullanıcısının certificate store'unda bulunmalıdır. İki yeni YVANO EFI dosyası bu anahtarla yeniden imzalanır. Sertifika eşleşmez veya imza okunamazsa yazma işlemi başlamaz.
+USB updater shim, MokManager ve public MOK sertifikasına dokunmaz. MOK özel anahtarı USB'ye veya Git repository'sine koyulmaz; ilgili Windows kullanıcısının certificate store'unda bulunmalıdır. İki yeni YVANO EFI dosyası bu anahtarla yeniden imzalanır. Sertifika eşleşmez veya imza okunamazsa yazma işlemi başlamaz. Windows host aracı firmware içindeki MOK enrollment listesini güvenilir biçimde sorgulamaz; hedef bilgisayarda bu MOK daha önce enroll edilmiş olmalıdır. Enroll edilmediyse ilk sonraki açılışta shim/MokManager üzerinden public YVANO-MOK.cer anahtarı enroll edilmelidir.
 
 ## USB koruma kontrolleri
 

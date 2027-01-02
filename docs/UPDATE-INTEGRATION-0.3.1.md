@@ -18,7 +18,7 @@
 | scripts/prepare-secure-boot.ps1 | Secure Boot artifact adı artık geneldir; MOK subject ve sürüm marker dinamik okunur. |
 | .github/workflows/ci.yml | Secure Boot template artifact adı genelleştirildi. |
 | README.md, BUILD.md, CHANGELOG.md | 0.3.2 güncelleme açıklamaları eklendi; 3.1 özellik metinleriyle birleştirme gerekebilir. |
-| docs/INSTALLATION.md ve docs/SECURE-BOOT.md | USB güncelleme yönergeleri eklenecek/güncellenecek. |
+| docs/INSTALLATION.md ve docs/SECURE-BOOT.md | USB güncelleme yönergeleri 0.3.2 kapsamında güncellendi. |
 
 ## Entegrasyon sırası
 

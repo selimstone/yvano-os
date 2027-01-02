@@ -98,7 +98,7 @@ try {
             provenance           = "github-artifact-attestation"
             attestation_required = $true
             attestation_workflow = ".github/workflows/release.yml"
-            secure_boot_signing  = "local-enrolled-mok-required"
+            secure_boot_signing  = "target-usb-mok-private-key-required"
         }
     }
 

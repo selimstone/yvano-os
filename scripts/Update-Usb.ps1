@@ -141,7 +141,8 @@ try {
         $manifest.version -ne $releaseVersion -or $manifest.architecture -ne "x86_64" -or
         $manifest.firmware -ne "UEFI" -or $manifest.channel -ne "stable" -or
         $manifest.security.attestation_required -ne $true -or
-        $manifest.security.attestation_workflow -ne $SignerWorkflow) {
+        $manifest.security.attestation_workflow -ne $SignerWorkflow -or
+        $manifest.security.secure_boot_signing -ne "target-usb-mok-private-key-required") {
         throw "Manifest ürün, sürüm, platform veya güvenlik politikasıyla eşleşmiyor."
     }
     $minimumVersion = [string]$manifest.minimum_supported_version

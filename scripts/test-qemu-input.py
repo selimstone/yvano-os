@@ -258,10 +258,12 @@ def assert_same_visual_frame(
     _, _, first_pixels = first
     _, _, second_pixels = second
     stride = width * 3
+    # The taskbar clock is refreshed independently from the desktop and can
+    # cross the screenshot interval. Ignore only the clock-side taskbar strip.
     clock_left = max(0, width - 190)
-    clock_right = max(clock_left, width - 60)
-    clock_top = max(0, height - 56)
-    clock_bottom = max(clock_top, height - 8)
+    clock_right = width
+    clock_top = max(0, height - 68)
+    clock_bottom = height
     for y in range(height):
         start = y * stride
         if clock_top <= y < clock_bottom:

@@ -592,6 +592,7 @@ mod tests {
                 bus: 0,
                 device: 7,
                 function: 0,
+                segment_group: 0,
                 vendor_id: 0x1af4,
                 device_id: 0x1001,
                 class_code: 0x01,

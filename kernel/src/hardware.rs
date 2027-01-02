@@ -4,11 +4,10 @@
 //! table is available. Only validated MCFG and MADT metadata is retained.
 
 use crate::pci;
-use core::ptr;
 use uefi::table::cfg::ConfigTableEntry;
 use yvano_platform_core::{
-    acpi::{self, AcpiError, McfgInfo, MadtInfo, RsdpInfo, RootTable, SdtHeader, MAX_ACPI_TABLE_SIZE, SDT_HEADER_SIZE},
-    hardware::{HardwareInventory, PciDiscoveryTransportPlaceholder},
+    acpi::{self, AcpiError, McfgInfo, MadtInfo, MAX_ACPI_TABLE_SIZE, SDT_HEADER_SIZE},
+    hardware::HardwareInventory,
 };
 
 /// Firmware tables retained for early PCI and platform discovery.

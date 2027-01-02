@@ -685,90 +685,29 @@ impl Desktop {
 
         let old_bounds = Self::window_damage(old_window);
         let new_bounds = Self::window_damage(new_window);
+        let left = old_bounds.x.min(new_bounds.x).min(before.cursor.0).min(after.cursor.0);
+        let top = old_bounds.y.min(new_bounds.y).min(before.cursor.1).min(after.cursor.1);
+        let right = old_bounds
+            .x
+            .saturating_add(old_bounds.width)
+            .max(new_bounds.x.saturating_add(new_bounds.width))
+            .max(before.cursor.0.saturating_add(CURSOR_WIDTH))
+            .max(after.cursor.0.saturating_add(CURSOR_WIDTH));
+        let bottom = old_bounds
+            .y
+            .saturating_add(old_bounds.height)
+            .max(new_bounds.y.saturating_add(new_bounds.height))
+            .max(before.cursor.1.saturating_add(CURSOR_HEIGHT))
+            .max(after.cursor.1.saturating_add(CURSOR_HEIGHT));
 
-        // Paint the destination before restoring the exposed old area. This
-        // prevents the GOP framebuffer from briefly exposing a cleared region.
-        framebuffer.set_clip(
-            new_bounds.x,
-            new_bounds.y,
-            new_bounds.width,
-            new_bounds.height,
-        );
-        self.draw_window(framebuffer, &self.windows[index]);
-        self.redraw_window_shadow_gaps(framebuffer, new_window);
-
-        for exposed in Self::subtract_damage(old_bounds, new_bounds)
-            .into_iter()
-            .flatten()
-        {
-            framebuffer.set_clip(exposed.x, exposed.y, exposed.width, exposed.height);
-            self.draw_scene(framebuffer, false);
-        }
-
-        if before.cursor != after.cursor {
-            framebuffer.set_clip(
-                before.cursor.0,
-                before.cursor.1,
-                CURSOR_WIDTH,
-                CURSOR_HEIGHT,
-            );
-            self.draw_scene(framebuffer, false);
-        }
-
+        // Recompose the complete old/new window union and both cursor footprints
+        // in one clipped scene pass. This avoids a sequence of partially visible
+        // intermediate surfaces during fast direct-framebuffer dragging.
+        framebuffer.set_clip(left, top, right.saturating_sub(left), bottom.saturating_sub(top));
+        self.draw_scene(framebuffer, false);
         framebuffer.clear_clip();
         self.draw_cursor(framebuffer);
         true
-    }
-
-    fn subtract_damage(rect: DamageRect, cut: DamageRect) -> [Option<DamageRect>; 4] {
-        let rect_right = rect.x.saturating_add(rect.width);
-        let rect_bottom = rect.y.saturating_add(rect.height);
-        let cut_right = cut.x.saturating_add(cut.width);
-        let cut_bottom = cut.y.saturating_add(cut.height);
-
-        let left = rect.x.max(cut.x);
-        let top = rect.y.max(cut.y);
-        let right = rect_right.min(cut_right);
-        let bottom = rect_bottom.min(cut_bottom);
-
-        if left >= right || top >= bottom {
-            return [Some(rect), None, None, None];
-        }
-
-        let mut pieces = [None; 4];
-        if rect.y < top {
-            pieces[0] = Some(DamageRect {
-                x: rect.x,
-                y: rect.y,
-                width: rect.width,
-                height: top - rect.y,
-            });
-        }
-        if bottom < rect_bottom {
-            pieces[1] = Some(DamageRect {
-                x: rect.x,
-                y: bottom,
-                width: rect.width,
-                height: rect_bottom - bottom,
-            });
-        }
-        if rect.x < left {
-            pieces[2] = Some(DamageRect {
-                x: rect.x,
-                y: top,
-                width: left - rect.x,
-                height: bottom - top,
-            });
-        }
-        if right < rect_right {
-            pieces[3] = Some(DamageRect {
-                x: right,
-                y: top,
-                width: rect_right - right,
-                height: bottom - top,
-            });
-        }
-        pieces
     }
 
     fn push_damage(damage: &mut [Option<DamageRect>; 24], mut rect: DamageRect) {

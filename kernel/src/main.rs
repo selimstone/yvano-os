@@ -257,7 +257,7 @@ fn main() -> Status {
                     && used_window_move_fast_path
                     && !window_move_fast_path_reported
                 {
-                    serial_write(b"Window drag exposed-region redraw: PASS\r\n");
+                    serial_write(b"Window drag combined-region redraw: PASS\r\n");
                     window_move_fast_path_reported = true;
                 }
                 if interaction_changed && !interaction_redraw_reported {

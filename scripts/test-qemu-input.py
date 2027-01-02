@@ -451,7 +451,7 @@ def main() -> int:
         moved_x += 30
         moved_y += 10
         qmp.screendump(screenshot_dir / "11-window-drag-fast.png")
-        wait_for_log(log_path, "Window drag exposed-region redraw: PASS")
+        wait_for_log(log_path, "Window drag combined-region redraw: PASS")
 
         # Focus Terminal's text field and send real emulated key transitions.
         field_x = moved_x + 60

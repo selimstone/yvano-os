@@ -4,8 +4,8 @@
 //! directory short (8.3) filenames. It does not mutate filesystem metadata.
 
 use crate::storage::{
-    decode_fat32_cluster, fat32_cluster_lba, parse_fat32_bpb, read_exact, BlockDevice,
-    Fat32ClusterLink, Fat32Geometry, StorageError, DEFAULT_SECTOR_SIZE,
+    BlockDevice, DEFAULT_SECTOR_SIZE, Fat32ClusterLink, Fat32Geometry, StorageError,
+    decode_fat32_cluster, fat32_cluster_lba, parse_fat32_bpb, read_exact,
 };
 
 /// A mounted FAT32 volume backed by a block-device implementation.

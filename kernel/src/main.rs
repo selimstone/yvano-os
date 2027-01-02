@@ -247,7 +247,7 @@ fn main() -> Status {
         loop {
             if let Some(interface) = network_device.as_mut() {
                 if let Some(length) = interface.receive(&mut network_buffer) {
-                    if crate::platform_core::network::parse_ethernet(&network_buffer[..length])
+                    if yvano_platform_core::network::parse_ethernet(&network_buffer[..length])
                         .is_ok()
                         && !network_frame_reported
                     {

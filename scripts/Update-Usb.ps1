@@ -127,7 +127,10 @@ try {
     $release = (Invoke-Gh -Arguments $releaseArgs) | ConvertFrom-Json
     if ($release.isDraft -or $release.isPrerelease) { throw "Taslak veya ön sürüm kabul edilmiyor." }
     $tag = [string]$release.tagName
-    if ($tag -match '^v(?<version>\d+\.\d+\.\d+)
+    if ($tag -match '^v(?<version>\d+\.\d+\.\d+)$') {
+        $releaseVersion = $Matches.version
+    }
+    else { throw "Release etiketi kararlı vMAJOR.MINOR.PATCH biçiminde değil." }
     if ($TargetVersion -and $TargetVersion -ne $releaseVersion) { throw "İstenen sürüm ile Release sürümü eşleşmiyor." }
     if ([version]$releaseVersion -le [version]$CurrentVersion) { throw "USB zaten bu sürümde veya daha yeni; downgrade/tekrar yükleme engellendi." }
 

@@ -1,7 +1,7 @@
 //! UEFI-variable persistence for the A/B boot-control record.
 
 use uefi::runtime::{self, VariableAttributes, VariableVendor};
-use uefi::{CStr16, guid};
+use uefi::{CStr16, cstr16, guid};
 
 use yvano_platform_core::update::{BootControlRecord, Version};
 

@@ -14,7 +14,9 @@ $Vars = Join-Path $Root "build\OVMF_VARS.fd"
 foreach ($Path in @($Qemu, $Code, $VarsSource, (Join-Path $Esp "EFI\BOOT\BOOTX64.EFI"), (Join-Path $Esp "EFI\BOOT\YVANO.EFI"))) {
     if (!(Test-Path $Path)) { throw "Required file not found: $Path. Run .\scripts\build.ps1 first." }
 }
-Copy-Item $VarsSource $Vars -Force
+if (!(Test-Path $Vars)) {
+    Copy-Item $VarsSource $Vars
+}
 $TestDisk = Join-Path $Root "build\test-disk.img"
 $DiskStream = [IO.File]::Create($TestDisk)
 try {

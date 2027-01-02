@@ -19,6 +19,7 @@ mod pci;
 mod ramfs;
 mod rtc;
 mod theme;
+mod wallpaper;
 
 use desktop::Desktop;
 use graphics::{Framebuffer, PixelOrder};
@@ -227,7 +228,21 @@ fn main() -> Status {
 
     if let Some(ref mut fb) = framebuffer {
         let (width, height) = fb.dimensions();
-        let mut desktop = Desktop::new(width, height);
+        let selected_wallpaper = match wallpaper::load() {
+            Ok(Some(selected)) => {
+                serial_write(b"Wallpaper loaded from UEFI NVRAM: PASS\r\n");
+                selected
+            }
+            Ok(None) => {
+                serial_write(b"Wallpaper NVRAM unset; using graphite-blue default.\r\n");
+                wallpaper::Wallpaper::GraphiteBlue
+            }
+            Err(_) => {
+                serial_write(b"Wallpaper UEFI NVRAM read failed; using graphite-blue default.\r\n");
+                wallpaper::Wallpaper::GraphiteBlue
+            }
+        };
+        let mut desktop = Desktop::new(width, height, selected_wallpaper);
         let mut events = EventQueue::new();
         let initial_time = rtc::read();
         desktop.update_clock(initial_time);
@@ -463,6 +478,19 @@ fn main() -> Status {
                 }
             }
 
+            if let Some(selected) = desktop.take_wallpaper_save_request() {
+                match wallpaper::save(selected) {
+                    Ok(()) => {
+                        desktop.report_wallpaper_save(true);
+                        serial_write(b"Wallpaper saved to UEFI NVRAM: PASS\r\n");
+                    }
+                    Err(_) => {
+                        desktop.report_wallpaper_save(false);
+                        serial_write(b"Wallpaper UEFI NVRAM save failed.\r\n");
+                    }
+                }
+            }
+
             if let Some(action) = desktop.take_power_request() {
                 let request = action.reset_request();
                 serial_write(match request {
@@ -477,7 +505,13 @@ fn main() -> Status {
                         },
                         uefi::Status::SUCCESS,
                         None,
-                    )
+                    );
+                    if request == ResetRequest::Cold {
+                        serial_write(
+                            b"UEFI ResetSystem returned; attempting x86 chipset reset.\r\n",
+                        );
+                        request_x86_cold_reset();
+                    }
                 });
                 serial_write(match returned {
                     ResetRequest::Shutdown => {
@@ -643,7 +677,7 @@ fn main() -> Status {
                     interaction_redraw_reported = true;
                 }
                 if redraw_report.cursor_only_fast_path && !cursor_redraw_reported {
-                    serial_write(b"Cursor save-under fast path: PASS\r\n");
+                    serial_write(b"Cursor damage-region fast path: PASS\r\n");
                     cursor_redraw_reported = true;
                 }
                 if after.start_menu_open
@@ -664,6 +698,41 @@ fn main() -> Status {
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack));
         }
+    }
+}
+
+fn request_x86_cold_reset() {
+    // Intel-compatible chipsets (including QEMU's PC machine) expose reset
+    // control at CF9; the 8042 pulse is a final legacy fallback.
+    unsafe {
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") 0x0cf9u16,
+            in("al") 0x02u8,
+            options(nomem, nostack, preserves_flags)
+        );
+    }
+    for _ in 0..10_000 {
+        core::hint::spin_loop();
+    }
+    unsafe {
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") 0x0cf9u16,
+            in("al") 0x06u8,
+            options(nomem, nostack, preserves_flags)
+        );
+    }
+    for _ in 0..10_000 {
+        core::hint::spin_loop();
+    }
+    unsafe {
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") 0x64u16,
+            in("al") 0xfeu8,
+            options(nomem, nostack, preserves_flags)
+        );
     }
 }
 

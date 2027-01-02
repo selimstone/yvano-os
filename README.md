@@ -46,7 +46,7 @@ Proje; ayrı bir UEFI bootloader ve kernel, GOP framebuffer üzerinde çalışan
 |---|---|
 | Önyükleme | x86-64 UEFI bootloader ve ayrı Rust kernel imajı |
 | Grafik | UEFI GOP framebuffer üzerinde CPU tabanlı çizim |
-| Masaüstü | Koyu grafit/mavi tema, çözünürlüğe duyarlı merkez dock ve Başlat menüsü |
+| Masaüstü | Katmanlı duvar kâğıtları, çözünürlüğe duyarlı merkez dock ve Başlat menüsü |
 | Girdi | i8042 / PS/2 polling ile klavye ve fare |
 | Pencere yönetimi | Odaklama, taşıma, boyutlandırma, küçültme, büyütme/geri yükleme ve kapatma |
 | Uygulamalar | Dosya Yöneticisi, Terminal, Sistem Bilgisi ve Ayarlar görünümü |
@@ -58,16 +58,16 @@ Proje; ayrı bir UEFI bootloader ve kernel, GOP framebuffer üzerinde çalışan
 
 ## Masaüstü deneyimi
 
-MVP 0.3.4, YVANO OS'un masaüstü görünümünü 3.1 tasarım çizgisiyle yeniler. Arayüz; koyu grafit zemin, mavi vurgular, katmanlı dağ silueti duvar kâğıdı ve ekran boyutuna göre yerleşen kompakt merkez dock etrafında şekillenir.
+MVP 0.3.5, 3.1 tasarım çizgisini korurken masaüstü çizimini küçük hasar bölgeleri üzerinden birleştirir. Arayüz; koyu tema, seçilebilir katmanlı dağ silueti duvar kâğıtları ve ekran boyutuna göre yerleşen kompakt merkez dock etrafında şekillenir.
 
 - **Dock ve Başlat menüsü:** Uygulamalar merkez dock üzerinden açılır. Başlat menüsünde uygulama kartları ve klavyeyle çalışan arama bulunur.
 - **Pencere kontrolleri:** Başlık çubuğundaki kırmızı, sarı ve yeşil kontroller sırasıyla kapatma, küçültme ve büyütme/geri yükleme işlemlerine bağlıdır.
-- **Fare imleci:** Ok, el, metin ve boyutlandırma imleçleri YVANO için Rust içinde sıfırdan tanımlanmış geometrik/piksel şekilleridir. Üçüncü taraf `.cur` veya `.ani` dosyası kullanılmaz. Opak, kontrastlı çizim ve save-under katmanı hareket sırasında imlecin kaybolmasını önler.
+- **Fare imleci:** Ok, el, metin ve boyutlandırma imleçleri YVANO için Rust içinde sıfırdan tanımlanmış geometrik/piksel şekilleridir. Üçüncü taraf `.cur` veya `.ani` dosyası kullanılmaz. İmlecin eski ve yeni piksel alanları damage manager ile arka plandan en üst katmana yeniden çizilir; imleç en son çizilir ve save-under piksel tamponu kullanılmaz.
 - **Dosya Yöneticisi:** Home, Belgeler ve Projeler alanlarında gezinme; dosya ve klasör oluşturma, önizleme, kopyalama, yeniden adlandırma ve silme işlemleri sunulur.
 - **Terminal:** help, clear, about, status, ls, pwd, cd, cat, mkdir, touch, write, cp, mv ve rm gibi yerleşik komutlar desteklenir. Komutlar sınırlı RAM dosya sistemi üzerinde çalışır; harici süreç başlatılmaz.
-- **Sistem Bilgisi ve Ayarlar:** Sistem Bilgisi mevcut platform durumunu gösterir. Ayarlar ekranı şu an bilgi amaçlıdır; donanım veya kalıcı sistem ayarı değiştiren servisler sunmaz.
+- **Sistem Bilgisi ve Ayarlar:** Sistem Bilgisi mevcut platform durumunu gösterir. Ayarlar ekranından dört yerleşik duvar kâğıdı seçilebilir; seçim UEFI NVRAM'de saklanır. Diğer donanım ayarları için servis henüz yoktur.
 - **Bildirim ve saat:** Bildirim paneli ve CMOS RTC üzerinden okunan saat/tarih masaüstüne entegredir.
-- **Güç menüsü:** Kapatma ve yeniden başlatma kontrolleri onay sonrası UEFI ResetSystem çağrısını ister. QEMU testleri isteğin UEFI katmanına ulaştığını doğrular; fiziksel cihazın firmware davranışını garanti etmez.
+- **Güç menüsü:** Yeniden başlatma önce UEFI ResetSystem'i, çağrı geri dönerse x86 uyumlu chipset reset'i ve 8042 reset darbesini dener. Kapatma UEFI ResetSystem isteğidir. Firmware ve chipset desteği gerçek donanıma bağlıdır; bu değişiklik için QEMU görsel/yeniden başlatma doğrulaması henüz yapılmamıştır.
 
 Masaüstünün ayrıntılı kapsamı için [Etkileşimli Masaüstü](docs/INTERACTIVE-DESKTOP.md), [Grafik ve İmleç Mimarisi](docs/GRAPHICS.md) ve [MVP 0.3.5 Durum Raporu](docs/MVP-0.3.5-STATUS.md) belgelerine bakın.
 
@@ -209,7 +209,7 @@ Bu altyapı **masaüstü içinden otomatik güncelleme değildir**. Kernel için
 | **0.3.1** | Dirty-region/backbuffer çizim iyileştirmeleri, masaüstü hover ve pencere redraw düzenlemeleri, UEFI güç menüsü. |
 | **0.3.2** | Platform-core ağ/depolama algoritmaları, QEMU e1000 ve ATA PIO temeli, A/B boot-control ve Windows host-side USB update araçları. |
 | **0.3.4** | 3.1 koyu masaüstü tasarımı, merkez dock, yenilenmiş Başlat menüsü ve pencere kontrolleri. |
-| **0.3.5** | YVANO'ya özel imleç çizimi, save-under pointer katmanı, fare hareketinde sahne çizimini atlayan yol ve Başlat menüsünde hedef-bazlı hover invalidation. |
+| **0.3.5** | YVANO'ya özel damage-aware imleç çizimi, UEFI NVRAM'de saklanan dört yerleşik duvar kâğıdı ve UEFI reset çağrısı geri döndüğünde x86 yeniden başlatma fallback'i. |
 
 Bu tablo sürüm dallarındaki gelişimi özetler; her sürümün kapsamı ve sınırlamaları ilgili durum/test belgelerinde ayrıntılıdır.
 
@@ -223,7 +223,7 @@ YVANO OS prototipinin bugün desteklemediği veya tamamlamadığı başlıca ala
 - **Ağ:** e1000 yolu QEMU Intel 82540EM emülasyonu için doğrulanmıştır. Fiziksel Wi-Fi/NIC sürücüleri, TLS/HTTPS ve genel amaçlı internet istemcisi yoktur.
 - **Grafik hızlandırma:** Masaüstü GOP framebuffer'a CPU ile çizer. GPU sürücüsü, donanımsal compositor, vsync/page flipping veya genel amaçlı GPU hızlandırması yoktur.
 - **Bellek ve işlem yönetimi:** Tam sanal bellek/page table yöneticisi, genel heap, scheduler ve kullanıcı alanı süreç modeli tamamlanmamıştır.
-- **Ayarlar ve kullanıcı oturumu:** Settings salt okunur durum görünümüdür. Kullanıcı hesabı, oturum açma/kilitleme ve kalıcı sistem ayarı altyapısı yoktur.
+- **Ayarlar ve kullanıcı oturumu:** Duvar kâğıdı seçimi dışındaki Settings seçenekleri ve donanım ayarları henüz uygulanmamıştır. Kullanıcı hesabı ve oturum açma/kilitleme altyapısı yoktur.
 - **Fiziksel cihaz doğrulaması:** QEMU/OVMF başarılı testleri gerçek donanım uyumluluğu yerine geçmez.
 
 ## Proje yapısı

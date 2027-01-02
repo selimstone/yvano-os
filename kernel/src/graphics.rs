@@ -81,7 +81,14 @@ impl Framebuffer {
     pub(super) fn clear_clip(&mut self) {
         self.clip = None;
     }
-
+    /// Returns the area that drawing operations are currently allowed to update.
+    /// Without an active clip, the entire framebuffer is visible.
+    pub(super) fn clip_bounds(&self) -> (usize, usize, usize, usize) {
+        match self.clip {
+            Some(clip) => (clip.left, clip.top, clip.right, clip.bottom),
+            None => (0, 0, self.width, self.height),
+        }
+    }
     pub(super) fn fill_rect(
         &mut self,
         x: usize,
@@ -396,18 +403,13 @@ impl Framebuffer {
         }
     }
 
-    /// Read one raw GOP pixel for the cursor save-under buffer.
-    pub(super) fn read_raw_pixel(&self, x: usize, y: usize) -> Option<u32> {
-        if x >= self.width || y >= self.height {
-            return None;
-        }
-        let index = y.checked_mul(self.stride)?.checked_add(x)?;
-        let byte_offset = index.checked_mul(4)?;
-        if byte_offset.saturating_add(4) > self.size {
-            return None;
-        }
-        // SAFETY: The constructor validates alignment/range; index is bounded.
-        Some(unsafe { self.base.cast::<u32>().add(index).read_volatile() })
+    pub(super) fn text_width(&self, text: &str, scale: usize) -> usize {
+        let size_index = usize::from(scale >= 2);
+        text.chars()
+            .filter_map(|character| {
+                font::glyph(character, size_index).map(|glyph| glyph.advance as usize)
+            })
+            .sum()
     }
 
     /// Write an RGB pixel directly to GOP memory, independent of the active
@@ -442,28 +444,6 @@ impl Framebuffer {
             self.base.add(offset + 2).write_volatile(third);
             self.base.add(offset + 3).write_volatile(0);
         }
-        true
-    }
-
-    /// Restore one raw GOP pixel, intentionally bypassing the clip rectangle.
-    pub(super) fn write_raw_pixel(&mut self, x: usize, y: usize, pixel: u32) -> bool {
-        if x >= self.width || y >= self.height {
-            return false;
-        }
-        let Some(index) = y
-            .checked_mul(self.stride)
-            .and_then(|row| row.checked_add(x))
-        else {
-            return false;
-        };
-        let Some(byte_offset) = index.checked_mul(4) else {
-            return false;
-        };
-        if byte_offset.saturating_add(4) > self.size {
-            return false;
-        }
-        // SAFETY: The constructor validates alignment/range; index is bounded.
-        unsafe { self.base.cast::<u32>().add(index).write_volatile(pixel) };
         true
     }
 

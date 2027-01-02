@@ -65,6 +65,7 @@ pub struct PayloadEntry<'a> {
 
 /// Verify both the exact archive length and its SHA-256 digest.
 impl ParsedManifest<'_> {
+    /// Check both exact archive length and its SHA-256 digest.
     pub fn verify_package_bytes(&self, bytes: &[u8]) -> bool {
         bytes.len() as u64 == self.package_size_bytes
             && crate::sha256::matches(bytes, &self.package_sha256)
@@ -582,7 +583,7 @@ mod tests {
             "file": "yvano-os-v0.3.2-uefi-update.zip",
             "download_url": "https://github.com/selimstone/yvano-os/releases/download/v0.3.2/yvano-os-v0.3.2-uefi-update.zip",
             "size_bytes": 1024,
-            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "sha256": "0ec77647b018967b6e56575535a78e12c48d35d27550a8a89e1d39a7bea89788"
         },
         "payload": [
             {
@@ -593,12 +594,12 @@ mod tests {
             {
                 "path": "payload/yvano-kernel.efi",
                 "size_bytes": 20,
-                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                "sha256": "829b19c8b46f4c950054a12f3e79076f4feb36b3317b172c0200431ca481f18d"
             },
             {
                 "path": "payload/YVANO.VERSION",
                 "size_bytes": 6,
-                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                "sha256": "33cc4a00a0f04735602819132da3e3fac4cdeb8ec7aee92551dc79ba8488e722"
             }
         ],
         "security": {
@@ -614,9 +615,9 @@ mod tests {
         let parsed = parse_manifest(VALID).unwrap();
         assert_eq!(parsed.version, Version::new(0, 3, 2));
         assert_eq!(parsed.package_size_bytes, 1024);
-        assert_eq!(parsed.package_sha256, [0xaa; 32]);
+        assert_eq!(parsed.package_sha256, crate::sha256::digest(&[0xaa; 1024]));
         assert_eq!(parsed.payload[1].size_bytes, 20);
-        assert_eq!(parsed.payload[1].sha256, [0xbb; 32]);
+        assert_eq!(parsed.payload[1].sha256, crate::sha256::digest(&[0xbb; 20]));
         assert!(!parsed.critical);
     }
 
@@ -639,7 +640,7 @@ mod tests {
             .position(|window| window == b"payload/YVANO.VERSION")
             .unwrap();
         let mut input = VALID.to_vec();
-        input[changed..changed + b"payload/YVANO.VERSION".len()].copy_from_slice(b"payload/BAD.VERSION");
+        input[changed..changed + b"payload/YVANO.VERSION".len()].copy_from_slice(b"payload/OTHER.VERSION");
         assert_eq!(parse_manifest(&input), Err(ManifestError::InvalidField));
     }
 

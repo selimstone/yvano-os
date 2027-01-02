@@ -230,8 +230,9 @@ try {
     $usbStageDirectory = Join-Path $EfiBootDirectory (".yvano-update-" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $backupDirectory -Force | Out-Null
     New-Item -ItemType Directory -Path $usbStageDirectory -Force | Out-Null
+    $backupEntries = @()
+    $writeStarted = $false
     try {
-        $backupEntries = @()
         foreach ($target in $targets) {
             $existsBeforeUpdate = Test-Path -LiteralPath $target.destination -PathType Leaf
             if ($existsBeforeUpdate -ne [bool]$target.existed) {
@@ -296,6 +297,7 @@ try {
 
         # All new bytes are staged and checked on the destination volume first.
         # The version marker is deliberately the last file in $targets.
+        $writeStarted = $true
         foreach ($target in $targets) {
             $stagedFile = Join-Path $usbStageDirectory $target.backup_name
             if (-not (Test-Path -LiteralPath $stagedFile -PathType Leaf)) {
@@ -321,22 +323,37 @@ try {
         Write-Warning "A/B atomik rollback ve güç kesintisine karşı bootloader seviyesinde kurtarma henüz yok. Yedek manuel kurtarma içindir."
     }
     catch {
-        Write-Warning "Güncelleme başarısız. Yedeklenen EFI dosyaları geri yükleniyor."
+        if (-not $writeStarted) {
+            throw "Güncelleme USB'ye yazma aşamasına ulaşmadan durduruldu; mevcut EFI dosyaları değiştirilmedi. Hata: $($_.Exception.Message)"
+        }
+
+        Write-Warning "Güncelleme başarısız. Önceden doğrulanan yedekler geri yükleniyor."
         $restoreErrors = @()
         foreach ($target in $targets) {
             $backupFile = Join-Path $backupDirectory $target.backup_name
+            $entry = @($backupEntries | Where-Object { $_.name -eq $target.backup_name }) | Select-Object -First 1
             try {
-                if (Test-Path -LiteralPath $backupFile -PathType Leaf) {
+                if ($null -eq $entry) { throw "Yedek metadata'sı bulunamadı: $($target.backup_name)" }
+                if ($entry.existed) {
+                    if (-not (Test-Path -LiteralPath $backupFile -PathType Leaf) -or
+                        (Get-Item -LiteralPath $backupFile).Length -ne [int64]$entry.size_bytes -or
+                        (Get-Sha256 -Path $backupFile) -ne [string]$entry.sha256) {
+                        throw "Yedek bütünlük kontrolü başarısız; dosya geri yazılmadı: $($target.backup_name)"
+                    }
                     Copy-Item -LiteralPath $backupFile -Destination $target.destination -Force
+                    if ((Get-Item -LiteralPath $target.destination).Length -ne [int64]$entry.size_bytes -or
+                        (Get-Sha256 -Path $target.destination) -ne [string]$entry.sha256) {
+                        throw "Geri yüklenen dosya doğrulanamadı: $($target.backup_name)"
+                    }
                 }
-                elseif (-not $target.existed -and (Test-Path -LiteralPath $target.destination)) {
+                elseif (Test-Path -LiteralPath $target.destination) {
                     Remove-Item -LiteralPath $target.destination -Force
                 }
             }
             catch { $restoreErrors += $_.Exception.Message }
         }
         if ($restoreErrors.Count -gt 0) { throw "Geri yükleme tamamlanamadı. Yedek: $backupDirectory. $($restoreErrors -join '; ')" }
-        throw "Güncelleme başarısız; önceki dosyalar geri yüklendi. Yedek: $backupDirectory. Hata: $($_.Exception.Message)"
+        throw "Güncelleme başarısız; önceki doğrulanmış dosyalar geri yüklendi. Yedek: $backupDirectory. Hata: $($_.Exception.Message)"
     }
     finally {
         if (Test-Path -LiteralPath $usbStageDirectory) { Remove-Item -LiteralPath $usbStageDirectory -Recurse -Force -ErrorAction SilentlyContinue }

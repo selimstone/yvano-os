@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   release:
-    name: Build, package and attest UEFI update
+    name: Build, package, attest and publish UEFI release
     runs-on: windows-latest
     steps:
       - name: Checkout tagged source
@@ -46,17 +46,72 @@ jobs:
         with:
           targets: x86_64-unknown-uefi
 
-      - name: Build UEFI bootloader and kernel
+      - name: Build UEFI boot media
         shell: pwsh
         run: |
-          cargo build --locked --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
+          .\scripts\build.ps1
           if ($LASTEXITCODE -ne 0) { throw "UEFI release build failed." }
 
-      - name: Create update package and manifest
+      - name: Create update package, boot-media ZIP and manifest
         shell: pwsh
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
-          .\scripts\New-UpdatePackage.ps1 -Version $version -OutputDirectory "dist"
+          $features = @(
+            "File Manager snapshots can persist across boots on a separately prepared FAT32 volume labeled YVANO DATA (legacy primary IDE LBA28 only).",
+            "A bounded AccountRecord platform-core primitive supports passwordless/password records and bounded avatar bytes; it is not yet connected to the first-run login UI or persistent account flow."
+          )
+          $fixes = @(
+            "Password verification compares the derived PBKDF2-HMAC-SHA256 digest against the stored verifier without hashing the derived digest a second time.",
+            "File Manager snapshot restore validates serialized entries and parent-directory relationships before applying state."
+          )
+          $securityNotes = @(
+            "Password salts must be supplied by a platform entropy source; account creation, login and profile-photo selection are not yet integrated into the desktop UI.",
+            "The UEFI boot-media ZIP contains unsigned EFI images and is intended for testing with Secure Boot disabled; it is not a signed Secure Boot installer.",
+            "The update ZIP and boot-media ZIP plus manifest receive GitHub artifact attestations."
+          )
+          .\scripts\New-UpdatePackage.ps1 -Version $version -OutputDirectory "dist" -MinimumSupportedVersion "0.3.0" -Features $features -Fixes $fixes -SecurityNotes $securityNotes
+          if ($LASTEXITCODE -ne 0) { throw "Update package creation failed." }
+          .\scripts\Test-UpdatePackage.ps1 -Version $version -PackageDirectory "dist"
+          if ($LASTEXITCODE -ne 0) { throw "Update package validation failed." }
+
+          $bootMediaName = "yvano-os-v$version-uefi-boot-media.zip"
+          $bootMediaPath = Join-Path "dist" $bootMediaName
+          Compress-Archive -Path "build\esp\*" -DestinationPath $bootMediaPath -CompressionLevel Optimal
+          if (-not (Test-Path -LiteralPath $bootMediaPath -PathType Leaf)) { throw "UEFI boot-media ZIP was not created." }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $bootMediaPath))
+          try {
+            $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace("\", "/") })
+            $requiredEntries = @(
+              "EFI/BOOT/BOOTX64.EFI",
+              "EFI/BOOT/YVANO.EFI",
+              "EFI/BOOT/YVANO.VERSION",
+              "EFI/YVANO/A/YVANO.EFI"
+            )
+            foreach ($entry in $requiredEntries) {
+              if ($entries -notcontains $entry) { throw "Boot-media ZIP is missing $entry" }
+            }
+            $versionEntry = $archive.GetEntry("EFI/BOOT/YVANO.VERSION")
+            $reader = [IO.StreamReader]::new($versionEntry.Open())
+            try { $embeddedVersion = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
+            if ($embeddedVersion -ne $version) { throw "Boot-media version marker mismatch." }
+          }
+          finally {
+            $archive.Dispose()
+          }
+          Write-Host "UEFI boot-media ZIP validation: PASS ($bootMediaName)"
+
+      - name: Prepare release notes from CHANGELOG
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $changelog = Get-Content -LiteralPath "CHANGELOG.md" -Raw -Encoding UTF8
+          $pattern = "(?ms)^## \[$([regex]::Escape($version))\][^\r\n]*\r?\n.*?(?=^## \[|\z)"
+          $section = [regex]::Match($changelog, $pattern)
+          if (-not $section.Success) { throw "CHANGELOG.md has no section for version $version." }
+          New-Item -ItemType Directory -Path "dist" -Force | Out-Null
+          [IO.File]::WriteAllText("dist\release-notes.md", $section.Value.Trim() + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
 
       - name: Generate signed build provenance
         uses: actions/attest@v4
@@ -70,7 +125,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $assets = @(Get-ChildItem -LiteralPath "dist" -File | ForEach-Object { $_.FullName })
-          if ($assets.Count -ne 2) { throw "Expected exactly the update ZIP and manifest assets." }
-          & gh release create $env:GITHUB_REF_NAME @assets --repo $env:GITHUB_REPOSITORY --title "YVANO OS $env:GITHUB_REF_NAME" --generate-notes
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $assets = @(
+            (Join-Path "dist" "yvano-os-v$version-uefi-update.zip"),
+            (Join-Path "dist" "manifest.json"),
+            (Join-Path "dist" "yvano-os-v$version-uefi-boot-media.zip")
+          )
+          foreach ($asset in $assets) {
+            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Release asset is missing: $asset" }
+          }
+          $notes = Join-Path "dist" "release-notes.md"
+          if (-not (Test-Path -LiteralPath $notes -PathType Leaf)) { throw "Release notes are missing." }
+          & gh release create $env:GITHUB_REF_NAME @assets --repo $env:GITHUB_REPOSITORY --title "YVANO OS $env:GITHUB_REF_NAME" --notes-file $notes
           if ($LASTEXITCODE -ne 0) { throw "GitHub Release creation failed." }

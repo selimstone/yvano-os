@@ -24,7 +24,7 @@ YVANO OS; bootloader, kernel, grafik katmanı, girdi yolu ve temel masaüstü de
 
 Bu README, projenin **MVP 0.3.6 geliştirme dalını** belgelemektedir.
 
-> **Proje durumu:** YVANO OS deneysel bir MVP prototipidir. Günlük kullanım için tamamlanmış bir işletim sistemi değildir; genel donanım uyumluluğu, kalıcı kullanıcı dosya sistemi, USB HID, modern depolama sürücüleri ve GPU hızlandırması henüz sağlanmamıştır. Bu dal, main dalına birleştirilmiş kararlı bir sürüm veya resmî GitHub Release olarak değerlendirilmemelidir.
+> **Proje durumu:** YVANO OS deneysel bir MVP prototipidir; günlük kullanım için tamamlanmış bir işletim sistemi değildir. Dosya Yöneticisi verileri, yalnızca ayrıca hazırlanmış FAT32 etiketi `YVANO DATA` olan ve desteklenen legacy primary IDE LBA28 aygıtında sınırlı bir snapshot deposuna yazılabilir. Bu, genel disk/volume desteği değildir. USB HID, AHCI/NVMe/USB depolama, gerçek Wi-Fi, pil telemetrisi ve GPU hızlandırması henüz yoktur. Hesap kaydı veri modeli platform-core içinde bulunsa da ilk açılış, oturum açma ve profil yükleme arayüzüne bağlı değildir. Bu dal, main'e birleştirilmiş veya resmî Release yayımlanmış kabul edilmemelidir.
 
 ---
 
@@ -45,7 +45,7 @@ Bu README, projenin **MVP 0.3.6 geliştirme dalını** belgelemektedir.
 
 ## MVP 0.3.6
 
-MVP 0.3.6'in odağı masaüstü etkileşimlerinin daha kararlı çizilmesi, YVANO'ya ait bir imleç seti, kullanıcı tarafından seçilebilen duvar kâğıtları ve UEFI güç işlemlerinin iyileştirilmesidir.
+MVP 0.3.6; masaüstü çizim ve etkileşimlerini, RAMFS dosya iş akışını, ayrılmış `YVANO DATA` hacmi için sınırlı kalıcı snapshot desteğini ve platform-core hesap kaydı temelini geliştirir.
 
 ### Bu dalda öne çıkan değişiklikler
 
@@ -61,18 +61,20 @@ MVP 0.3.6'in odağı masaüstü etkileşimlerinin daha kararlı çizilmesi, YVAN
 
 Bu değişiklikler, masaüstü çiziminin ve etkileşimlerin kapsamını genişletir; tek başına gerçek donanım uyumluluğu veya her firmware üzerinde güç işlemlerinin başarı garantisi anlamına gelmez.
 
-## MVP 0.3.6 — Dosya iş akışı güncellemesi
+## MVP 0.3.6 — Dosya iş akışı ve sınırlı kalıcılık
 
-MVP 0.3.6, 0.3.5 masaüstü tasarımını koruyarak RAMFS dosya iş akışını geliştirir:
+MVP 0.3.6, masaüstü dosya kullanımını genişletir ve belirli bir veri hacmi bulunduğunda dosya yöneticisi snapshot'larını yeniden başlatmalar arasında koruyabilir:
 
-- Dosya ve klasörler doğrudan silinmek yerine **Çöp Kutusu** alanına taşınabilir.
-- Çöp Kutusu'ndaki öğeler özgün klasörlerine geri yüklenebilir veya kalıcı olarak silinebilir.
-- Yerleşik TXT önizlemesi, en fazla 256 baytlık RAMFS içeriğini düzenleyip kaydedebilir; Enter yeni satır ekler.
-- Terminalde `write <dosya> <metin...>` birden fazla kelimeyi korur; `trash`, `restore` ve `empty-trash` komutları bulunur.
-- RAMFS kapasitesi 32'den 48 girdiye çıkarılmıştır. Dosyalar hâlâ geçici bellektedir ve yeniden başlatmada kaybolur.
-- Dosya Yöneticisi, TXT, klasör, Çöp Kutusu, Terminal, ağ, Wi-Fi ve pil durumları için 96×96 RGBA ikon varlıkları eklendi. Donanım ikonları yalnızca Sistem Bilgisi ekranında sürücü/sensör eksikliğini açıklamak için kullanılır; aktif bağlantı veya pil verisi iddia etmez.
+- Dosya ve klasörler doğrudan silinmek yerine **Çöp Kutusu** alanına taşınabilir; özgün klasörlerine geri alınabilir veya kalıcı silinebilir.
+- Yerleşik TXT editörü en fazla 256 baytlık RAMFS içeriğini çok satırlı düzenler ve kaydeder.
+- Terminalde `write <dosya> <metin...>`, `trash`, `restore` ve `empty-trash` komutları bulunur.
+- RAMFS kapasitesi 48 girdidir; adlar 32 UTF-8 bayt, dosya içeriği 256 bayt ile sınırlıdır.
+- Kernel, yalnızca FAT32 volume label değeri tam olarak `YVANO DATA` olan ayrılmış bir hacmi kabul eder. Desteklenen legacy primary IDE LBA28 PIO yolunda dosya sistemi snapshot'ları özel kalıcı kayıt deposuna yazılır ve açılışta doğrulanarak geri yüklenir. Hacim yoksa veya etiketi eşleşmiyorsa RAMFS oturumluk kalır; disk otomatik biçimlendirilmez.
+- Kalıcı kayıt deposu 16 slot ve iki bankalı 32 KiB dosyalar kullanır. Bu yapı önceki doğrulanmış kaydı korumayı hedefler; FAT32 güç kesintisine karşı tam atomik değildir.
+- Platform-core içinde sınırlandırılmış `AccountRecord` veri modeli vardır: parola olmadan veya PBKDF2-HMAC-SHA256 doğrulayıcısıyla kayıt ve 8 KiB'a kadar avatar verisi tutabilir. Tuz değeri dışarıdan entropy kaynağıyla verilmelidir. İlk açılış hesap ekranı, login/session akışı ve profil resmi seçimi henüz bu API'ye bağlı değildir.
+- Dosya Yöneticisi, TXT, klasör, Çöp Kutusu, Terminal ve donanım durumları için ikon varlıkları eklendi; Wi-Fi/pil ikonları gerçek donanım işlevi olduğunu göstermez.
 
-**Donanım kapsamı:** Bu sürüm Wi-Fi sürücüsü, ACPI/EC pil telemetrisi, CPU kullanım ölçümü, kullanıcı hesabı/parola servisi, bilgisayardan profil fotoğrafı seçmek için USB dosya erişimi veya kalıcı kullanıcı profili sağlamaz. QEMU e1000 Ethernet yolu Wi-Fi değildir. Sistem bunları kullanılabilir gibi göstermez.
+**Henüz tamamlanmayanlar:** Gerçek Wi-Fi sürücüsü, ACPI/EC pil-şarj telemetrisi, CPU kullanım yüzdesi, USB HID/USB depolama, AHCI/NVMe, genel amaçlı volume manager, ilk açılış/login UI'sı ve profil fotoğrafı yükleme akışı. QEMU e1000 yalnızca emüle Ethernet yoludur; Wi-Fi değildir. Fiziksel laptop testi yapılmamıştır.
 
 ## Öne çıkan özellikler
 
@@ -87,7 +89,7 @@ MVP 0.3.6, 0.3.5 masaüstü tasarımını koruyarak RAMFS dosya iş akışını 
 | İmleç | Önceki `.cur` imleç seti; arka tampon üzerinden titremesiz çizim |
 | Kişiselleştirme | Dört duvar kâğıdı seçeneği; seçim UEFI NVRAM'de saklanır |
 | Yerleşik uygulamalar | Dosya Yöneticisi, Terminal, Sistem Bilgisi ve Ayarlar |
-| Dosya sistemi | Sınırlı ve geçici RAMFS |
+| Dosya sistemi | 48 girdili RAMFS; uygun `YVANO DATA` hacminde opsiyonel kalıcı snapshot |
 | Tipografi | Inter ve DejaVu Sans Mono gliflerinin boot öncesinde rasterize edilmesi |
 | Platform altyapısı | PCI keşfi, QEMU e1000 ağ yolu, ATA PIO ve sınırlı FAT32 algoritmaları |
 | Önyükleme güvenliği | CI içinde shim, MOK ve imzalı EFI imajlarıyla izole Secure Boot senaryosu |
@@ -114,7 +116,8 @@ YVANO masaüstü, koyu grafit ve mavi tonlarına dayalı bir arayüz kullanır. 
 
 **Dosya Yöneticisi**
 - Home, Belgeler ve Projeler gibi RAMFS alanları arasında gezinir.
-- Sınırlı RAM dosya sistemi üzerinde dosya/klasör oluşturma, önizleme, kopyalama, yeniden adlandırma ve silme işlemleri sunar.
+- Dosya/klasör oluşturma, önizleme, kopyalama, yeniden adlandırma, Çöp Kutusu ve geri yükleme akışlarını sunar.
+- Uygun `YVANO DATA` veri hacmi bağlıysa RAMFS snapshot'ı yeniden başlatmalar arasında korunur; aksi durumda içerik geçicidir.
 
 **Terminal**
 - Yerleşik komutlar: help, clear, about, status, ls, pwd, cd, cat, mkdir, touch, write, cp, mv ve rm.

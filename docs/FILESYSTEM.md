@@ -23,9 +23,9 @@ Dosya Yöneticisi, çekirdek içinde sabit kapasiteli ve geçici bir RAM dosya s
 | Kalıcı ATA block-device | Sınırlı: legacy primary IDE LBA28 PIO |
 | GPT/MBR | Bounded header/entry/primary partition parser; genel volume manager henüz yok |
 | FAT32 | 512-byte sector, root 8.3 file read/create/overwrite ve root-directory cluster extension |
-| Yeniden başlatma sonrası kalıcı File Manager verisi | Henüz yok |
+| Yeniden başlatma sonrası kalıcı File Manager verisi | Var: yalnızca uygun `YVANO DATA` FAT32 hacminde; yoksa RAM-only |
 
-RAMFS sınırları: 48 toplam giriş, giriş başına en fazla 32 UTF-8 baytı dosya/klasör adı ve dosya başına 256 bayt içerik. Çöp Kutusu aynı giriş havuzunda bir klasör ve öğeler olarak yer kaplar. Silinen öğeler üst klasör kimliğini RAM'de saklar; ad çakışması varsa geri yükleme reddedilir. RAMFS verileri ve Çöp Kutusu durumu yeniden başlatmada kaybolur.
+RAMFS sınırları: 48 toplam giriş, giriş başına en fazla 32 UTF-8 baytı dosya/klasör adı ve dosya başına 256 bayt içerik. Çöp Kutusu aynı giriş havuzunda bir klasör ve öğeler olarak yer kaplar. Silinen öğeler üst klasör kimliğini RAM'de saklar; ad çakışması varsa geri yükleme reddedilir. Uygun `YVANO DATA` hacmi bağlanırsa RAMFS snapshot'ı kalıcı kayda yazılır ve açılışta geri yüklenir; hacim yoksa bu oturumluk RAMFS verileri yeniden başlatmada kaybolur.
 
 ## Kalıcı depolama temeli
 
@@ -54,4 +54,4 @@ Kalıcı kayıt katmanı, yalnızca FAT32 volume label alanı tam olarak `YVANO 
 
 Platform-core kalıcı kayıt deposu 16 yuva sunar. Her yuva iki adet 32 KiB 8.3 dosya kullanır; güncellemeler eski/aktif banka dönüşümlü yazılır. Her kayıt magic, artan nesil numarası ve CRC-32 içerir. Yazma tamamlandıktan sonra yeni banka tekrar okunup checksum ve nesil numarası doğrulanmadan başarı bildirilmez. Bu yapı önceki sağlam bankayı korumayı hedefler; FAT32 journal veya güç kesintisine karşı tam atomiklik garantisi değildir. Her kayıt yükü en fazla 32,744 bayttır.
 
-Şu an kernel açılışta yalnızca yuva 0'a tanılama amaçlı açılış sayacı yazar. Dosya Yöneticisi RAMFS'i, kullanıcı hesabı ve profil resmi henüz bu depoya bağlanmış değildir. Bu nedenle FAT32 kalıcı kayıt altyapısının bulunması masaüstü dosyalarının veya kullanıcı profilinin şimdiden kalıcı olduğu anlamına gelmez.
+Kernel yuva 0'da açılış sayacını, yuva 1'de File Manager RAMFS snapshot'ını saklar. Dosya oluşturma, düzenleme, yeniden adlandırma, kopyalama, taşıma ve silme işlemlerinden sonra snapshot kaydedilir; açılışta doğrulanarak geri yüklenir. `AccountRecord` platform-core veri modeli henüz bu kalıcı kayıt deposuna, ilk açılış/login akışına veya profil fotoğrafı seçimine bağlanmamıştır.

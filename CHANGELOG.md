@@ -1,19 +1,19 @@
 # Changelog
 
-## [0.3.6] — RAMFS dosya iş akışı ve metin düzenleme
+## [0.3.6] — masaüstü dosya iş akışı ve sınırlı kalıcılık
 
-- RAMFS kapasitesi 48 girdiye çıkarıldı; Home görünümünde dahili Çöp Kutusu klasörü normal kullanıcı öğeleri arasında listelenmez.
-- Dosya/klasör silme işlemi geri alınabilir Çöp Kutusu taşımasına dönüştürüldü. Özgün üst klasör korunur; geri yükleme ad çakışmasını kontrol eder; Çöp Kutusu kalıcı olarak boşaltılabilir.
-- Dosya Yöneticisi Çöp Kutusu gezinmesi ve bağlam menüsündeki geri yükle/kalıcı sil eylemleri eklendi.
-- TXT önizlemesi çok satırlı düzenleme ve kaydetme akışına dönüştürüldü (RAMFS sınırı: 256 bayt).
-- Terminal `write` komutu çok kelimeli metin kabul eder; `trash`, `restore` ve `empty-trash` komutları eklendi.
-- Dosya Yöneticisi, TXT, klasör, Çöp Kutusu, Terminal, ağ, Wi-Fi ve pil için özgün 96×96 RGBA ikon seti eklendi; desteklenmeyen donanım ikonları yalnızca açıkça kullanılamıyor durumunu gösterir.
-- QEMU QMP test akışı TXT düzenleme/kaydetme, Çöp Kutusu gezinme/geri yükleme ve yeni terminal komutlarını kapsayacak şekilde genişletildi.
-- Cargo workspace sürümü, EFI SBAT/seri tanılama işaretleri ve CI artifact isimleri 0.3.6 ile hizalandı.
+- RAMFS kapasitesi 48 girdiye çıkarıldı; dosya ve klasörler Çöp Kutusu'na taşınabilir, özgün konumlarına geri alınabilir veya kalıcı silinebilir.
+- TXT editörü en fazla 256 baytlık içerikte çok satırlı düzenleme/kaydetme sunar. Terminal `write`, `trash`, `restore` ve `empty-trash` komutlarını destekler.
+- Yalnızca FAT32 volume label değeri tam olarak `YVANO DATA` olan ayrılmış hacim, legacy primary IDE LBA28 PIO üzerinden kalıcı kayıt deposu olarak kabul edilir. Dosya Yöneticisi snapshot'ları slot 1'e yazılır ve açılışta doğrulanarak geri yüklenir; slot 0 açılış sayacını tutar.
+- Kalıcı kayıt deposu 16 slot, her slotta iki bankalı 32 KiB dosya, generation ve CRC-32 doğrulaması kullanır. FAT32 metadata işlemlerinin güç kesintisinde tamamen atomik olduğu iddia edilmez.
+- `AccountRecord` platform-core veri modeli; sınırlı kullanıcı adı, opsiyonel PBKDF2-HMAC-SHA256 parola doğrulayıcısı ve en fazla 8 KiB avatar içeriğini destekler. Tuz platform entropy kaynağından sağlanmalıdır; hesap oluşturma/login UI'sı, oturum yönetimi ve profil resmi seçimi henüz entegre değildir.
+- Password digest karşılaştırması sabit uzunlukta doğrulama yapacak şekilde düzeltildi; kayıt kodu için host testleri eklendi.
+- QEMU testleri masaüstü etkileşimi, iki çözünürlük, Secure Boot shim zinciri ve ayrı FAT32 veri diskinde kalıcılık senaryolarını kapsayacak şekilde genişletildi.
+- Update Tooling, ZIP/manifest/payload hash kontrollerini ve sanal FAT32 USB güncelleme/geri alma senaryosunu doğrular.
 
-**Uygulanmayan kapsam:** Gerçek Wi-Fi, pil/şarj telemetrisi, CPU kullanım yüzdesi, oturum/kullanıcı hesabı ve profil resmi yükleme; bu dalda ilgili Wi-Fi/ACPI/EC, scheduler/timer, kalıcı kimlik deposu ve USB dosya seçimi altyapısı olmadığı için tamamlanmış olarak sunulmaz. Fiziksel laptop donanım testi yapılmamıştır.
+**Sınırlar:** Gerçek Wi-Fi, pil/şarj telemetrisi, CPU kullanım yüzdesi, USB HID/USB depolama, AHCI/NVMe, genel disk yöneticisi, ilk açılış/login ekranı ve profil fotoğrafı yükleme yoktur. Kalıcı dosya snapshot'ı yalnızca açıkça ayrılmış `YVANO DATA` FAT32 hacminde ve desteklenen legacy IDE yolunda çalışır. Fiziksel laptop/USB testi yapılmamıştır.
 
-> **Kapsam:** Bu belge main dalındaki MVP 0.3.4 ile birlikte gelen geliştirme/işletim yönergeleri için güncel tutulur.
+> **Yayımlama:** GitHub Release oluşturma, yalnızca `vX.Y.Z` etiketi `main` üzerinde ve Cargo workspace sürümüyle aynı olduğunda çalışır. Release iş akışı UEFI update ZIP'i, manifest'i ve FAT32 USB'ye çıkarılabilen UEFI boot-media ZIP'ini üretir; ISO üretmez.
 
 ## [0.3.5] — imleç, dock ve çizim düzeltmeleri
 

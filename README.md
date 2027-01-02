@@ -36,9 +36,9 @@ Bu henüz tamamlanmış bir masaüstü işletim sistemi değildir. CPU IRQ'ları
 
 ## MVP 0.3.1 — masaüstü çizim ve güç yönetimi iyileştirmeleri
 
-`mvp/0.3.1`, görev çubuğunda hover kaynaklı dirty-region çizimini sınırlar; terminal yazımında yalnızca giriş satırını, dosya yeniden adlandırılırken yalnızca ad alanını yeniden çizer. Üstteki opak pencerenin sürüklenmesinde eski/yeni pencere ve imleç alanını tek clipped scene pass ile birleştirir. Başlat menüsü Başlat düğmesinin üstüne hizalanır ve geometrik Y simgesi kullanır. Başlat menüsü ile terminalden UEFI kapatma/yeniden başlatma istekleri desteklenir.
+`mvp/0.3.1`, görev çubuğunda hover kaynaklı dirty-region çizimini sınırlar; terminal yazımında yalnızca giriş satırını, dosya yeniden adlandırılırken yalnızca ad alanını yeniden çizer. Üstteki opak pencerenin sürüklenmesinde eski/yeni pencere ve imleç alanını tek clipped scene pass ile birleştirir. 1920×1200'e kadar RAM backbuffer üzerinde sahne birleştirme ve dirty-region GOP sunumu kullanır. Başlat menüsü Başlat düğmesinin üstüne hizalanır ve geometrik Y simgesi kullanır. Başlat menüsü ile terminalden UEFI kapatma/yeniden başlatma istekleri desteklenir.
 
-Wi-Fi simgesi bağlantı varmış izlenimi vermemesi için kullanılamaz durumunu gösterir. Gerçek Wi-Fi sürücüsü/ağ yığını, NTP ve saat dilimi, GPU compositor/vsync, tam DPI doğrulaması, USB HID, kalıcı disk/FAT32 ve fiziksel laptop doğrulaması henüz tamamlanmamıştır. Ayrıntılar [MVP 0.3.1 durum belgesinde](docs/MVP-0.3.1-STATUS.md) açıklanır.
+Wi-Fi simgesi bağlantı varmış izlenimi vermemesi için kullanılamaz durumunu gösterir. Gerçek Wi-Fi sürücüsü/ağ yığını, NTP ve saat dilimi, donanımsal GPU compositor/page flipping/vsync, tam DPI doğrulaması, USB HID, kalıcı disk/FAT32 ve fiziksel laptop doğrulaması henüz tamamlanmamıştır. Ayrıntılar [MVP 0.3.1 durum belgesinde](docs/MVP-0.3.1-STATUS.md) açıklanır.
 
 ## Güvenli geliştirme ve test
 

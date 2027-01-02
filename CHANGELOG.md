@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.1] — masaüstü çizim ve güvenli sanal test iyileştirmeleri (geliştirme aşaması)
+
+- Görev çubuğu hover geçişlerinde yalnızca değişen kontrol alanları dirty-region olarak yeniden çizilir.
+- Terminal karakter girişinde yalnızca giriş satırı, komut çalıştırıldığında ilgili konsol alanı yeniden çizilir.
+- Dosya Yöneticisi yeniden adlandırma sırasında yalnızca ad giriş alanı; moda geçişte yalnızca araç çubuğu yeniden çizilir.
+- Üstteki opak pencere sürüklenirken eski/yeni pencere ve imleç alanı tek clipped scene pass içinde birleştirilir.
+- Başlat menüsü Başlat düğmesinin üstüne hizalanır; özgün geometrik Y simgesi ve UEFI güç menüsü eklendi.
+- Terminalde `poweroff`, `sudo poweroff`, `shutdown`, `reboot`, `restart` komutları UEFI Runtime güç/yeniden başlatma isteklerine bağlandı.
+- Gerçek Wi-Fi desteği bulunmadığı için sistem tepsisi ağ durumu açıkça `YOK` olarak gösterilir.
+- QEMU/OVMF etkileşim testleri hızlı dosya adı girişi, terminal reboot, görev çubuğu hover ve ikinci 1024×768 ekran moduyla genişletildi.
+- Fiziksel USB/BIOS test yönergeleri kaldırılarak MVP 0.3.1 için QEMU/OVMF-only güvenlik sınırı getirildi.
+
+**Sınırlar:** GPU compositor, double buffering/vsync, gerçek Wi-Fi/ağ yığını, NTP/saat dilimi, tam DPI/Unicode doğrulaması, USB HID, kalıcı disk/FAT32 ve fiziksel donanım doğrulaması henüz tamamlanmamıştır. Bu sürüm yayın veya fiziksel kurulum için hazır kabul edilmemelidir.
+
 ## [0.3.0] — masaüstü ve uygulama dalı (henüz yayın değil)
 
 - Inter Variable TTF, `fontdue` ile Boot Services öncesinde rasterize edilip ASCII/Türkçe glyph atlasına alınır; framebuffer çiziminde coverage alpha blending kullanılır.

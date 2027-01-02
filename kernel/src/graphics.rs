@@ -412,6 +412,50 @@ impl Framebuffer {
         }
     }
 
+    /// Fill a circle using sixteen coverage samples per pixel.
+    ///
+    /// The sampling grid is limited to the circle's bounding box, and every
+    /// pixel still passes through the active framebuffer clip and alpha blend.
+    pub(super) fn fill_circle(
+        &mut self,
+        center_x: f32,
+        center_y: f32,
+        radius: f32,
+        color: u32,
+    ) {
+        if radius <= 0.0 || !radius.is_finite() {
+            return;
+        }
+
+        const SAMPLE_OFFSETS: [f32; 4] = [0.125, 0.375, 0.625, 0.875];
+        let padding = radius + 1.0;
+        let min_x = floor_clamped(center_x - padding, self.width);
+        let min_y = floor_clamped(center_y - padding, self.height);
+        let max_x = ceil_clamped(center_x + padding, self.width);
+        let max_y = ceil_clamped(center_y + padding, self.height);
+        let radius_squared = radius * radius;
+
+        for py in min_y..max_y {
+            for px in min_x..max_x {
+                let mut coverage = 0u16;
+                for sample_y in SAMPLE_OFFSETS {
+                    for sample_x in SAMPLE_OFFSETS {
+                        let dx = px as f32 + sample_x - center_x;
+                        let dy = py as f32 + sample_y - center_y;
+                        if dx * dx + dy * dy <= radius_squared {
+                            coverage += 1;
+                        }
+                    }
+                }
+
+                if coverage > 0 {
+                    let alpha = ((coverage * 255) / 16) as u8;
+                    self.draw_pixel_alpha(px, py, color, alpha);
+                }
+            }
+        }
+    }
+
     /// Draw an anti-aliased line segment with round caps.
     ///
     /// The renderer samples each covered pixel at sixteen sub-pixel positions

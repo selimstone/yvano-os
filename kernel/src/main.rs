@@ -31,7 +31,7 @@ use uefi::{
     proto::console::gop::{GraphicsOutput, PixelFormat},
     runtime::{self, ResetType},
 };
-use yvano_platform_core::persistence::{BANK_FILE_SIZE, PersistenceError, PersistentStore};
+use yvano_platform_core::persistence::{BANK_FILE_SIZE, MAX_RECORD_SIZE, PersistenceError, PersistentStore};
 use yvano_platform_core::power::{PowerAction, ResetRequest, invoke_reset};
 use yvano_platform_core::storage::BlockDevice;
 /// SBAT metadata embedded by the linker in this EFI image.
@@ -125,7 +125,7 @@ fn main() -> Status {
 
     // Try a superfloppy first, then FAT32 MBR primary partitions. Protective
     // GPT, AHCI and NVMe disks are deliberately not written by this driver.
-    let _persistent_store = if let Some(block_count) = ata_block_count {
+    let mut persistent_store = if let Some(block_count) = ata_block_count {
         let mut volume_starts = [0u64; 5];
         let mut volume_count = 1usize;
         if let Ok(mbr) = yvano_platform_core::storage::parse_mbr(&ata_sector_zero, block_count) {
@@ -329,6 +329,18 @@ fn main() -> Status {
             }
         };
         let mut desktop = Desktop::new(width, height, selected_wallpaper);
+        let mut persistent_fs_buffer = [0u8; MAX_RECORD_SIZE];
+        let mut persistent_scratch = [0u8; BANK_FILE_SIZE];
+        if let Some(store) = persistent_store.as_mut() {
+            match store.load_latest(1, &mut persistent_fs_buffer, &mut persistent_scratch) {
+                Ok(Some((_, length))) if desktop.restore_persistent_files(&persistent_fs_buffer[..length]) => {
+                    serial_write(b"YVANO File Manager state restored: PASS\\r\\n");
+                }
+                Ok(Some(_)) => serial_write(b"YVANO File Manager state rejected; defaults loaded.\\r\\n"),
+                Ok(None) => serial_write(b"YVANO File Manager has no saved state yet.\\r\\n"),
+                Err(_) => serial_write(b"YVANO File Manager state read failed.\\r\\n"),
+            }
+        }
         let mut events = EventQueue::new();
         let initial_time = rtc::read();
         desktop.update_clock(initial_time);
@@ -561,6 +573,20 @@ fn main() -> Status {
                     }
                     _ => {
                         let _ = desktop.handle_event(event);
+                    }
+                }
+            }
+
+            let input_snapshot = desktop.snapshot();
+            if input_snapshot.file_operations > before.file_operations {
+                if let Some(store) = persistent_store.as_mut() {
+                    if let Some(length) = desktop.export_persistent_files(&mut persistent_fs_buffer) {
+                        match store.save(1, &persistent_fs_buffer[..length], &mut persistent_scratch) {
+                            Ok(_) => serial_write(b"YVANO File Manager state saved: PASS\\r\\n"),
+                            Err(_) => serial_write(b"YVANO File Manager state save failed.\\r\\n"),
+                        }
+                    } else {
+                        serial_write(b"YVANO File Manager state exceeds storage capacity.\\r\\n");
                     }
                 }
             }

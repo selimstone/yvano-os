@@ -70,6 +70,8 @@ try {
     $shimPath = Join-Path $EfiBootDirectory "BOOTX64.EFI"
     $grubPath = Join-Path $EfiBootDirectory "grubx64.efi"
     $kernelPath = Join-Path $EfiBootDirectory "YVANO.EFI"
+    $slotAKernelPath = Join-Path $DriveRoot "EFI\YVANO\A\YVANO.EFI"
+    $hasSlotA = Test-Path -LiteralPath $slotAKernelPath -PathType Leaf
     $mokManagerPath = Join-Path $EfiBootDirectory "mmx64.efi"
     $mokCertificatePath = Join-Path $EfiBootDirectory "YVANO-MOK.cer"
     $versionPath = Join-Path $EfiBootDirectory "YVANO.VERSION"
@@ -222,6 +224,16 @@ try {
         [ordered]@{ source = (Join-Path $extractDirectory "payload\yvano-kernel.efi"); destination = $kernelPath; backup_name = "YVANO.EFI"; existed = $true },
         [ordered]@{ source = (Join-Path $extractDirectory "payload\YVANO.VERSION"); destination = $versionPath; backup_name = "YVANO.VERSION"; existed = (Test-Path -LiteralPath $versionPath -PathType Leaf) }
     )
+    if ($hasSlotA) {
+        # Keep the bootloader-selected confirmed slot in sync with the payload
+        # also written to EFI\BOOT for legacy/recovery compatibility.
+        $targets += [ordered]@{
+            source = (Join-Path $extractDirectory "payload\yvano-kernel.efi")
+            destination = $slotAKernelPath
+            backup_name = "YVANO-A.EFI"
+            existed = $true
+        }
+    }
     # The ZIP is downloaded to the Windows host, not to the USB. Estimate
     # actual USB writes from the uncompressed payload and existing backups.
     $estimatedWriteBytes = [int64](8MB)
@@ -230,6 +242,7 @@ try {
             "BOOTX64.EFI" { "payload/yvano-bootloader.efi"; break }
             "grubx64.efi" { "payload/yvano-bootloader.efi"; break }
             "YVANO.EFI" { "payload/yvano-kernel.efi"; break }
+            "YVANO-A.EFI" { "payload/yvano-kernel.efi"; break }
             "YVANO.VERSION" { "payload/YVANO.VERSION"; break }
         }
         $payloadEntry = @($manifest.payload | Where-Object { $_.path -eq $payloadName }) | Select-Object -First 1
@@ -322,7 +335,7 @@ try {
         $checkedBackupManifest = Get-Content -LiteralPath $backupManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($checkedBackupManifest.schema_version -ne 1 -or
             $checkedBackupManifest.repository -ne $Repository -or
-            @($checkedBackupManifest.files).Count -ne 3) {
+            @($checkedBackupManifest.files).Count -ne $targets.Count) {
             throw "Geri dönüş manifesti doğrulanamadı."
         }
 
@@ -340,12 +353,18 @@ try {
         if ($secureBootMedia) {
             Assert-AuthenticodeSigner -Path $bootloaderDestination -Thumbprint $signingCertificate.Thumbprint
             Assert-AuthenticodeSigner -Path $kernelPath -Thumbprint $signingCertificate.Thumbprint
+            if ($hasSlotA) {
+                Assert-AuthenticodeSigner -Path $slotAKernelPath -Thumbprint $signingCertificate.Thumbprint
+            }
         }
         else {
             $bootHash = [string](@($manifest.payload | Where-Object { $_.path -eq "payload/yvano-bootloader.efi" })[0].sha256)
             $kernelHash = [string](@($manifest.payload | Where-Object { $_.path -eq "payload/yvano-kernel.efi" })[0].sha256)
             if ((Get-Sha256 -Path $bootloaderDestination) -ne $bootHash -or (Get-Sha256 -Path $kernelPath) -ne $kernelHash) {
                 throw "USB'deki güncellenmiş EFI dosyalarının SHA-256 değeri eşleşmiyor."
+            }
+            if ($hasSlotA -and (Get-Sha256 -Path $slotAKernelPath) -ne $kernelHash) {
+                throw "A/B Slot A kernel SHA-256 değeri eşleşmiyor."
             }
         }
         Write-Host "USB güncellemesi tamamlandı: $CurrentVersion -> $releaseVersion" -ForegroundColor Green

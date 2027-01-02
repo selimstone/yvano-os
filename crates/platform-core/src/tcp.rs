@@ -30,7 +30,7 @@ pub enum TcpState {
     /// Local FIN was sent.
     FinWait,
     /// Both peers have closed the connection.
-    Closed,
+    ClosedComplete,
     /// Peer reset the connection.
     Failed,
 }
@@ -226,7 +226,7 @@ impl TcpClient {
             }
             self.receive_next = self.receive_next.wrapping_add(1);
             self.state = if self.state == TcpState::FinWait {
-                TcpState::Closed
+                TcpState::ClosedComplete
             } else {
                 TcpState::CloseWait
             };

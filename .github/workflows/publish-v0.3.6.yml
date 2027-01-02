@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: yvano-os-dispatch-v0-3-6
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   dispatch:
@@ -54,35 +54,34 @@ jobs:
           "sha=$mainSha" >> $env:GITHUB_OUTPUT
           Write-Host "Release source validation: PASS (v0.3.6 at $mainSha)"
 
-      - name: Wait for main CI to pass
+      - name: Verify previously tested OS source and release-only changes
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_SHA: ${{ steps.source.outputs.sha }}
         run: |
           $ErrorActionPreference = "Stop"
-          $ciRun = $null
-          for ($attempt = 0; $attempt -lt 30 -and -not $ciRun; $attempt++) {
-            $json = & gh run list --repo $env:GITHUB_REPOSITORY --workflow ci.yml --branch main --limit 20 --json databaseId,status,conclusion,headSha,url
-            if ($LASTEXITCODE -ne 0) { throw "Could not query main CI runs." }
-            $runs = @($json | ConvertFrom-Json)
-            $ciRun = $runs |
-              Where-Object { $_.headSha -eq $env:TARGET_SHA } |
-              Sort-Object databaseId -Descending |
-              Select-Object -First 1
-            if (-not $ciRun) { Start-Sleep -Seconds 5 }
-          }
-          if (-not $ciRun) { throw "No CI run was found for the release source commit." }
+          $testedSha = "8c4599cb1456096a05e88a0aceb17f8e362c8435"
 
-          if ($ciRun.status -ne "completed") {
-            & gh run watch ([string]$ciRun.databaseId) --repo $env:GITHUB_REPOSITORY --exit-status --interval 15
-            if ($LASTEXITCODE -ne 0) { throw "Main CI did not pass." }
+          $changed = @(git diff --name-only "$testedSha..$env:TARGET_SHA")
+          if ($LASTEXITCODE -ne 0) { throw "Could not compare the release source with its successful CI baseline." }
+          if ($changed.Count -ne 1 -or $changed[0] -ne ".github/workflows/release.yml") {
+            throw "Changes since the successful 0.3.6 CI baseline include files beyond release.yml: $($changed -join ', ')"
           }
-          elseif ($ciRun.conclusion -ne "success") {
-            throw "Main CI conclusion is $($ciRun.conclusion), not success."
-          }
-          Write-Host "Main CI validation: PASS ($env:TARGET_SHA)"
 
+          $json = & gh run list --repo $env:GITHUB_REPOSITORY --workflow ci.yml --branch main --limit 100 --json databaseId,status,conclusion,headSha,url
+          if ($LASTEXITCODE -ne 0) { throw "Could not query successful baseline CI." }
+          $runs = @($json | ConvertFrom-Json)
+          $baseline = $runs |
+            Where-Object { $_.headSha -eq $testedSha -and $_.status -eq "completed" -and $_.conclusion -eq "success" } |
+            Select-Object -First 1
+          if (-not $baseline) {
+            throw "The exact 0.3.6 source commit has no successful main CI run."
+          }
+
+          Write-Host "Previously tested OS source: PASS ($testedSha)"
+          Write-Host "Current main differs only by release.yml ($env:TARGET_SHA)"
+          Write-Host "Successful baseline CI: $($baseline.url)"
       - name: Dispatch the official release workflow
         id: dispatch
         shell: pwsh

@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
-Write-Host "Building YVANO OS development branch mvp/0.3.0..." -ForegroundColor Cyan
+Write-Host "Building YVANO OS development branch mvp/0.3.1..." -ForegroundColor Cyan
 # The font rasterizer adds transitive crates; Cargo resolves and records them before building.
 cargo build --release --target x86_64-unknown-uefi -p yvano-bootloader -p yvano-kernel
 

@@ -235,7 +235,12 @@ impl HardwareInventory {
             len: 0,
             truncated: discovery_truncated || reported_len > slots.len(),
         };
-        for function in slots.iter().take(reported_len.min(slots.len())).flatten().copied() {
+        for function in slots
+            .iter()
+            .take(reported_len.min(slots.len()))
+            .flatten()
+            .copied()
+        {
             if inventory.len == MAX_PCI_FUNCTIONS {
                 inventory.truncated = true;
                 break;

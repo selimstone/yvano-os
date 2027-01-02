@@ -76,8 +76,7 @@ impl ParsedManifest<'_> {
         let Some(entry) = self.payload.get(index) else {
             return false;
         };
-        bytes.len() as u64 == entry.size_bytes
-            && crate::sha256::matches(bytes, &entry.sha256)
+        bytes.len() as u64 == entry.size_bytes && crate::sha256::matches(bytes, &entry.sha256)
     }
 }
 
@@ -242,7 +241,6 @@ impl<'a> Object<'a> {
         Ok(found)
     }
 }
-
 
 fn parse_payload(value: &[u8]) -> Result<[PayloadEntry<'_>; 3], ManifestError> {
     let value = trim(value);
@@ -640,7 +638,8 @@ mod tests {
             .position(|window| window == b"payload/YVANO.VERSION")
             .unwrap();
         let mut input = VALID.to_vec();
-        input[changed..changed + b"payload/YVANO.VERSION".len()].copy_from_slice(b"payload/OTHER.VERSION");
+        input[changed..changed + b"payload/YVANO.VERSION".len()]
+            .copy_from_slice(b"payload/OTHER.VERSION");
         assert_eq!(parse_manifest(&input), Err(ManifestError::InvalidField));
     }
 

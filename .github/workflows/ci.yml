@@ -26,6 +26,9 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Test hardware-independent platform core on host
+        run: cargo test --locked -p yvano-platform-core
+
       - name: Run Clippy
         run: cargo clippy --workspace --target x86_64-unknown-uefi -- -D warnings
 

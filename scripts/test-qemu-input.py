@@ -281,6 +281,7 @@ def main() -> int:
     log_path = Path(sys.argv[2])
     screenshot_dir = Path(sys.argv[3])
     wait_for_log(log_path, "Software framebuffer backbuffer: READY", 18.0)
+    wait_for_log(log_path, "Inter font atlas: READY", 18.0)
     serial = wait_for_log(log_path, "Interactive framebuffer desktop initialized.", 18.0)
     match = re.search(r"Framebuffer resolution: (\d+)x(\d+)", serial)
     if not match:
@@ -329,16 +330,21 @@ def main() -> int:
         qmp.screendump(screenshot_dir / "06-desktop-context-menu.png")
         press_key(qmp, "esc")
 
-        # Capture a clean Start menu before any application windows are open.
+        # Search is a visual placeholder only. Clicking it must not open Start.
         dock_y = height - 38
+        move_to(200, dock_y)
+        left_click(qmp)
+        wait_for_log(log_path, "Taskbar search click no-op: PASS")
+
+        # The dedicated launcher button is the only taskbar control that opens Start.
         move_to(84, dock_y)
         left_click(qmp)
         wait_for_log(log_path, "Desktop Start menu click: PASS")
         qmp.screendump(screenshot_dir / "04-start-menu.png")
         press_key(qmp, "esc")
 
-        # Sweep every hoverable taskbar group. This drives repeated entry,
-        # movement within a target, and exit transitions in the guest.
+        # Sweep the Start button, inert search field, three app slots, the
+        # now-empty sixth-slot position and system tray to catch hover artifacts.
         hover_targets = [
             (84, dock_y),
             (260, dock_y),

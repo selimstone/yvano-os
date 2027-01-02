@@ -1,99 +1,186 @@
 # YVANO OS
 
 <p align="center">
-  <strong>Rust ile geliştirilen, x86-64 UEFI tabanlı bağımsız işletim sistemi prototipi.</strong>
+  <strong>Rust ile sıfırdan geliştirilen, x86-64 UEFI tabanlı deneysel masaüstü işletim sistemi.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/selimstone/yvano-os/actions/workflows/ci.yml">
-    <img alt="CI" src="https://github.com/selimstone/yvano-os/actions/workflows/ci.yml/badge.svg?branch=main">
+    <img alt="MVP 0.3.5 CI" src="https://github.com/selimstone/yvano-os/actions/workflows/ci.yml/badge.svg?branch=mvp%2F0.3.5">
   </a>
   <a href="https://github.com/selimstone/yvano-os/actions/workflows/update-tooling.yml">
-    <img alt="Update Tooling" src="https://github.com/selimstone/yvano-os/actions/workflows/update-tooling.yml/badge.svg?branch=main">
+    <img alt="Update Tooling" src="https://github.com/selimstone/yvano-os/actions/workflows/update-tooling.yml/badge.svg?branch=mvp%2F0.3.5">
   </a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024%20Edition-orange?logo=rust">
-  <img alt="Platform" src="https://img.shields.io/badge/Platform-x86__64%20UEFI-blue">
-  <img alt="Version" src="https://img.shields.io/badge/Version-0.3.5-6478d0">
+  <img alt="Target" src="https://img.shields.io/badge/Target-x86__64--unknown--uefi-blue">
+  <img alt="Kernel" src="https://img.shields.io/badge/Kernel-no__std-6478d0">
+  <img alt="Version" src="https://img.shields.io/badge/MVP-0.3.5-6478d0">
   <img alt="License" src="https://img.shields.io/badge/License-MIT-green">
 </p>
 
-YVANO OS, klasik bir masaüstü işletim sistemi deneyiminin temel bileşenlerini Rust ve no_std yaklaşımıyla, UEFI üzerinde sıfırdan geliştirmeyi amaçlayan deneysel bir işletim sistemi projesidir.
+YVANO OS; bootloader, kernel, grafik katmanı, girdi yolu ve temel masaüstü deneyimini Rust ile bir araya getiren bağımsız bir işletim sistemi araştırma projesidir. UEFI üzerinden başlar, GOP framebuffer üzerinde kendi masaüstünü çizer ve temel kullanıcı etkileşimlerini firmware servislerinden bağımsız çalışan bir kernel içinde işler.
 
-Proje; ayrı bir UEFI bootloader ve kernel, GOP framebuffer üzerinde çalışan grafik masaüstü, PS/2 klavye/fare girdisi, pencere yönetimi, yerleşik uygulamalar ve donanım altyapısına yönelik bağımsız no_std modüller içerir.
+Bu README, projenin **MVP 0.3.5 geliştirme dalını** belgelemektedir.
 
-**Bu geliştirme dalı:** `mvp/0.3.5` — `main` dalı, bu çalışma birleştirilene kadar MVP 0.3.4 olarak kalır.
-
-> YVANO OS hâlâ geliştirme aşamasında bir prototiptir. Günlük kullanım için tamamlanmış bir işletim sistemi, dahili diske kurulum aracı veya Windows yerine geçebilecek kararlı bir ürün değildir.
+> **Proje durumu:** YVANO OS deneysel bir MVP prototipidir. Günlük kullanım için tamamlanmış bir işletim sistemi değildir; genel donanım uyumluluğu, kalıcı kullanıcı dosya sistemi, USB HID, modern depolama sürücüleri ve GPU hızlandırması henüz sağlanmamıştır. Bu dal, main dalına birleştirilmiş kararlı bir sürüm veya resmî GitHub Release olarak değerlendirilmemelidir.
 
 ---
 
 ## İçindekiler
 
+- [MVP 0.3.5](#mvp-035)
 - [Öne çıkan özellikler](#öne-çıkan-özellikler)
 - [Masaüstü deneyimi](#masaüstü-deneyimi)
+- [Grafik ve imleç mimarisi](#grafik-ve-imleç-mimarisi)
+- [Duvar kâğıdı ve güç işlemleri](#duvar-kâğıdı-ve-güç-işlemleri)
 - [Teknik mimari](#teknik-mimari)
 - [Hızlı başlangıç](#hızlı-başlangıç)
 - [Test ve doğrulama](#test-ve-doğrulama)
-- [Güncelleme altyapısı](#güncelleme-altyapısı)
-- [Sürüm geçmişi](#sürüm-geçmişi)
-- [Mevcut sınırlar](#mevcut-sınırlar)
+- [Bilinen sınırlar](#bilinen-sınırlar)
 - [Proje yapısı](#proje-yapısı)
+- [Sürüm geçmişi](#sürüm-geçmişi)
 - [Katkı ve lisans](#katkı-ve-lisans)
+
+## MVP 0.3.5
+
+MVP 0.3.5'in odağı masaüstü etkileşimlerinin daha kararlı çizilmesi, YVANO'ya ait bir imleç seti, kullanıcı tarafından seçilebilen duvar kâğıtları ve UEFI güç işlemlerinin iyileştirilmesidir.
+
+### Bu dalda öne çıkan değişiklikler
+
+| Alan | MVP 0.3.5 kapsamı |
+|---|---|
+| İmleç çizimi | Harici cursor dosyaları yerine Rust kaynak kodunda tanımlanan özgün YVANO imleç geometrileri |
+| Yeniden çizim | Eski ve yeni imleç konumları ile değişen UI bölgelerini damage-region sistemi üzerinden yenileme |
+| Katman sırası | Hasarlı bölgeleri arka plandan üst UI katmanlarına doğru yeniden oluşturup imleci en son çizme |
+| Dock ve Başlat menüsü | Pointer hareketinde gereksiz geniş alan yenilemelerini azaltan hedef odaklı invalidation yolları |
+| Duvar kâğıdı | Dört yerleşik tema ve seçim bilgisini UEFI NVRAM değişkeninde saklama |
+| Yeniden başlatma | UEFI COLD ResetSystem isteği geri dönerse x86 chipset reset ve 8042 reset darbesini yedek yol olarak deneme |
+| QEMU girdisi | Emüle PS/2 klavye/fare olaylarıyla masaüstü etkileşim ve framebuffer regresyon senaryoları |
+
+Bu değişiklikler, masaüstü çiziminin ve etkileşimlerin kapsamını genişletir; tek başına gerçek donanım uyumluluğu veya her firmware üzerinde güç işlemlerinin başarı garantisi anlamına gelmez.
 
 ## Öne çıkan özellikler
 
-| Alan | Mevcut durum |
+| Bileşen | Açıklama |
 |---|---|
-| Önyükleme | x86-64 UEFI bootloader ve ayrı Rust kernel imajı |
+| UEFI açılışı | Ayrı Rust UEFI bootloader ve kernel imajı |
+| Kernel | x86-64 hedefli, no_std Rust kernel |
 | Grafik | UEFI GOP framebuffer üzerinde CPU tabanlı çizim |
-| Masaüstü | Katmanlı duvar kâğıtları, çözünürlüğe duyarlı merkez dock ve Başlat menüsü |
-| Girdi | i8042 / PS/2 polling ile klavye ve fare |
-| Pencere yönetimi | Odaklama, taşıma, boyutlandırma, küçültme, büyütme/geri yükleme ve kapatma |
-| Uygulamalar | Dosya Yöneticisi, Terminal, Sistem Bilgisi ve Ayarlar görünümü |
-| Dosya işlemleri | Geçici RAMFS üzerinde dosya/klasör oluşturma, okuma, kopyalama, yeniden adlandırma ve silme |
-| Görsel katman | Inter ve DejaVu Sans Mono glif atlasları, alpha blending ve dirty-region çizimi |
-| Güç kontrolleri | Başlat menüsünden UEFI kapatma ve yeniden başlatma isteği |
+| Masaüstü | Koyu tema, katmanlı duvar kâğıdı, merkez dock ve Başlat menüsü |
+| Pencere yöneticisi | Odaklama, z-sırası, taşıma, boyutlandırma, küçültme, büyütme/geri yükleme ve kapatma |
+| Girdi | i8042 / PS/2 polling üzerinden klavye ve fare |
+| İmleç | Kaynak kodda tanımlanmış YVANO imleç şekilleri ve damage-aware yeniden çizim |
+| Kişiselleştirme | Dört duvar kâğıdı seçeneği; seçim UEFI NVRAM'de saklanır |
+| Yerleşik uygulamalar | Dosya Yöneticisi, Terminal, Sistem Bilgisi ve Ayarlar |
+| Dosya sistemi | Sınırlı ve geçici RAMFS |
+| Tipografi | Inter ve DejaVu Sans Mono gliflerinin boot öncesinde rasterize edilmesi |
 | Platform altyapısı | PCI keşfi, QEMU e1000 ağ yolu, ATA PIO ve sınırlı FAT32 algoritmaları |
-| Güvenli önyükleme | Microsoft imzalı shim üzerinden MOK imzalı imaj zinciri; izole OVMF/QEMU CI testi |
+| Önyükleme güvenliği | CI içinde shim, MOK ve imzalı EFI imajlarıyla izole Secure Boot senaryosu |
 
 ## Masaüstü deneyimi
 
-MVP 0.3.5, 3.1 tasarım çizgisini korurken masaüstü çizimini küçük hasar bölgeleri üzerinden birleştirir. Arayüz; koyu tema, seçilebilir katmanlı dağ silueti duvar kâğıtları ve ekran boyutuna göre yerleşen kompakt merkez dock etrafında şekillenir.
+YVANO masaüstü, koyu grafit ve mavi tonlarına dayalı bir arayüz kullanır. Uygulama başlatıcısı ve temel uygulamalar ekranın alt-orta bölümündeki dock üzerinden erişilebilir. Başlat menüsü uygulama kartları ve klavyeyle kullanılabilen bir arama alanı sunar.
 
-- **Dock ve Başlat menüsü:** Uygulamalar merkez dock üzerinden açılır. Başlat menüsünde uygulama kartları ve klavyeyle çalışan arama bulunur.
-- **Pencere kontrolleri:** Başlık çubuğundaki kırmızı, sarı ve yeşil kontroller sırasıyla kapatma, küçültme ve büyütme/geri yükleme işlemlerine bağlıdır.
-- **Fare imleci:** Ok, el, metin ve boyutlandırma imleçleri YVANO için Rust içinde sıfırdan tanımlanmış geometrik/piksel şekilleridir. Üçüncü taraf `.cur` veya `.ani` dosyası kullanılmaz. İmlecin eski ve yeni piksel alanları damage manager ile arka plandan en üst katmana yeniden çizilir; imleç en son çizilir ve save-under piksel tamponu kullanılmaz.
-- **Dosya Yöneticisi:** Home, Belgeler ve Projeler alanlarında gezinme; dosya ve klasör oluşturma, önizleme, kopyalama, yeniden adlandırma ve silme işlemleri sunulur.
-- **Terminal:** help, clear, about, status, ls, pwd, cd, cat, mkdir, touch, write, cp, mv ve rm gibi yerleşik komutlar desteklenir. Komutlar sınırlı RAM dosya sistemi üzerinde çalışır; harici süreç başlatılmaz.
-- **Sistem Bilgisi ve Ayarlar:** Sistem Bilgisi mevcut platform durumunu gösterir. Ayarlar ekranından dört yerleşik duvar kâğıdı seçilebilir; seçim UEFI NVRAM'de saklanır. Diğer donanım ayarları için servis henüz yoktur.
-- **Bildirim ve saat:** Bildirim paneli ve CMOS RTC üzerinden okunan saat/tarih masaüstüne entegredir.
-- **Güç menüsü:** Yeniden başlatma önce UEFI ResetSystem'i, çağrı geri dönerse x86 uyumlu chipset reset'i ve 8042 reset darbesini dener. Kapatma UEFI ResetSystem isteğidir. Firmware ve chipset desteği gerçek donanıma bağlıdır; bu değişiklik için QEMU görsel/yeniden başlatma doğrulaması henüz yapılmamıştır.
+### Dock ve Başlat menüsü
 
-Masaüstünün ayrıntılı kapsamı için [Etkileşimli Masaüstü](docs/INTERACTIVE-DESKTOP.md), [Grafik ve İmleç Mimarisi](docs/GRAPHICS.md) ve [MVP 0.3.5 Durum Raporu](docs/MVP-0.3.5-STATUS.md) belgelerine bakın.
+- Dock üzerinde Başlat düğmesi ve yerleşik uygulama kısayolları bulunur.
+- Başlat menüsü Files, System Info, Settings ve Terminal uygulamalarını listeler.
+- Arama alanı klavye girdisini, geri silmeyi ve eşleşen uygulamanın Enter ile açılmasını destekler.
+- Güç işlemleri için onay adımı gösterilir.
+
+### Pencere yönetimi
+
+- Pencereler odaklanabilir ve z-sırasına göre çizilir.
+- Başlık çubuğu üzerinden pencere taşıma ve boyutlandırma desteklenir.
+- Kapatma, küçültme, büyütme ve eski boyuta döndürme kontrolleri bulunur.
+- Pencere taşınırken açığa çıkan alanların yeniden çizimi damage-region mekanizmasına katılır.
+
+### Yerleşik uygulamalar
+
+**Dosya Yöneticisi**
+- Home, Belgeler ve Projeler gibi RAMFS alanları arasında gezinir.
+- Sınırlı RAM dosya sistemi üzerinde dosya/klasör oluşturma, önizleme, kopyalama, yeniden adlandırma ve silme işlemleri sunar.
+
+**Terminal**
+- Yerleşik komutlar: help, clear, about, status, ls, pwd, cd, cat, mkdir, touch, write, cp, mv ve rm.
+- Komutlar sınırlı RAMFS üzerinde çalışır; genel amaçlı süreç başlatma veya harici program çalıştırma yoktur.
+
+**Sistem Bilgisi**
+- Kernel'in bildirdiği framebuffer, girdi ve platform durumunu gösterir.
+
+**Ayarlar**
+- Dört yerleşik duvar kâğıdından birini seçmeye izin verir.
+- Seçim UEFI NVRAM'e kaydedilir; kayıt hatası arayüzde ve seri tanı çıktısında bildirilir.
+- Diğer donanım ayarları için genel bir ayar servisi henüz yoktur.
+
+## Grafik ve imleç mimarisi
+
+Grafik katmanı, UEFI Graphics Output Protocol tarafından sağlanan framebuffer adresi ve mod bilgisiyle çalışır. GOP bilgileri Boot Services kapanmadan önce alınır; sonrasında kernel doğrudan framebuffer belleğine CPU yazımları yapar.
+
+MVP 0.3.5'te çizim ve pointer yenilemesi şu prensiplerle düzenlenmiştir:
+
+1. **Damage region:** Değişen alanlar dikdörtgen bölgeler olarak işaretlenir. İmlecin eski ve yeni sınırları da bu sürece katılır.
+2. **Katmanlı yeniden oluşturma:** Hasarlı alan, arka plan ve ilgili masaüstü/pencere katmanları üzerinden yeniden çizilir.
+3. **İmlecin son katmanda çizilmesi:** UI yenilemesi tamamlandıktan sonra imleç yeniden çizilir; bu, imlecin dock veya menü çiziminin altında kalmasını önlemeyi amaçlar.
+4. **Hedef odaklı invalidation:** Start menüsü ve dock üzerindeki pointer hareketlerinde, yalnızca değişen hedeflerin alanları yenilenebildiğinde tam yüzey çiziminden kaçınılır.
+
+İmleç şekilleri harici .cur veya .ani dosyalarına bağlı değildir; kaynak kodda geometrik/piksel biçiminde tanımlanır. Temel görsel dil koyu dış hat, açık gövde ve cyan vurgu renginden oluşur. Kaynakta ok, el, metin, boyutlandırma ve ek pointer durumları için şekil tanımları bulunur; tüm durumların masaüstünün her noktasında etkin olması garanti edilmez.
+
+### Font sistemi
+
+- **Inter:** Arayüz metinleri için 12 ve 18 piksel boyutlarında önceden rasterize edilen glifler.
+- **DejaVu Sans Mono:** Terminal için 16 piksel monospace glif atlası.
+- ASCII karakterleri ve Türkçe alfabenin temel özel harfleri sabit boyutlu cache içinde tutulur.
+- Font parse ve rasterization işlemleri UEFI Boot Services kapanmadan önce yapılır; çalışma zamanında glifler sabit önbellekten okunur.
+
+Bu yapı tam Unicode kapsamı veya serbest font yükleme sistemi değildir.
+
+## Duvar kâğıdı ve güç işlemleri
+
+### Duvar kâğıdı seçenekleri
+
+Ayarlar ekranında dört yerleşik seçenek bulunur:
+
+- Grafit Mavi
+- Kuzey Işıkları
+- Gün Batımı
+- Çam Ormanı
+
+Duvar kâğıtları prosedürel gradyan ve katmanlı dağ sırtlarıyla çizilir. Seçim, özel bir UEFI NVRAM değişkenine bir kimlik değeri olarak kaydedilir. Kernel açılış sırasında bu değişkeni okumayı dener; değişken yoksa varsayılan seçenek kullanılır. Bozuk veya okunamayan değişken durumları hata olarak ele alınır.
+
+QEMU'da seçim bilgisinin oturumlar arasında korunabilmesi için **scripts/run-qemu.ps1**, **build/OVMF_VARS.fd** dosyası mevcutsa onu yeniden kullanır. Firmware değişkenlerini sıfırlamak gerektiğinde QEMU kapalıyken bu dosya silinip betik yeniden çalıştırılabilir.
+
+### Kapatma ve yeniden başlatma
+
+- Kapatma isteği UEFI ResetSystem'in SHUTDOWN türüyle gönderilir.
+- Yeniden başlatma isteği UEFI ResetSystem'in COLD türüyle gönderilir.
+- COLD reset çağrısı geri dönerse x86 CF9 chipset reset ve son çare olarak 8042 reset darbesi denenir.
+
+Firmware veya chipset'in güç kontrol davranışı platforma bağlıdır. QEMU testinin reset isteği yoluna ulaşması, fiziksel bilgisayarda yeniden başlatmanın doğrulandığı anlamına gelmez. Gerçek donanım ve firmware üzerinde ayrıca test edilmelidir.
 
 ## Teknik mimari
 
-YVANO OS, firmware'in sağladığı UEFI ortamından başlayarak kendi kernel koduna geçer. Bootloader, EFI bölümündeki kernel imajını UEFI image servisleriyle yükler; kernel framebuffer ve bellek bilgilerini devraldıktan sonra UEFI Boot Services'i bırakır.
-
 | Katman | Teknoloji / uygulama |
 |---|---|
-| Hedef platform | x86-64 UEFI |
+| Mimari | x86-64 |
+| Firmware arayüzü | UEFI |
+| Derleme hedefi | x86_64-unknown-uefi |
 | Dil | Rust, 2024 Edition |
-| Kernel | no_std, UEFI PE/COFF imajı |
-| Bootloader | Ayrı Rust no_std UEFI uygulaması |
-| Grafik | GOP framebuffer, CPU çizimi, dirty-region güncellemeleri |
-| Font | fontdue ile önceden rasterize edilen Inter ve DejaVu Sans Mono glifleri |
+| Kernel | no_std |
+| Bootloader | Ayrı Rust UEFI uygulaması |
+| Grafik | GOP framebuffer, CPU çizimi, damage-region yenilemesi |
+| Font | fontdue ile önceden rasterize edilen Inter ve DejaVu Sans Mono |
 | Girdi | i8042 / PS/2 polling |
 | Bellek temeli | UEFI bellek haritasından sınırlı 4 KiB fiziksel frame allocator |
-| Platform kitaplığı | Kernel tarafından kullanılan yvano-platform-core no_std crate'i |
 | Tanılama | COM1 seri port |
-| Sanallaştırma testi | QEMU + OVMF |
+| Sanallaştırma | QEMU + OVMF |
+| Platform kitaplığı | yvano-platform-core no_std crate'i |
 
-### Platform-core ve donanım araştırmaları
+### Platform-core
 
-crates/platform-core, kernel ile paylaşılabilen donanımdan bağımsız temel algoritmaları içerir. Bu katmanda blok aygıtı sınır kontrolleri, GPT/MBR metadata ayrıştırma, FAT32 root 8.3 dosya işlemleri, Ethernet/IPv4/UDP/TCP yapı taşları, DHCP/ARP/DNS, SHA-256, manifest doğrulama ve A/B boot-control kayıt mantığı bulunur.
+**crates/platform-core**, kernel ve diğer bileşenlerin kullanabildiği donanımdan bağımsız algoritmaları içerir. Mevcut kapsamda blok aygıtı sınır kontrolleri, GPT/MBR metadata ayrıştırma, FAT32 root 8.3 dosya işlemleri, Ethernet/IPv4/UDP/TCP yapı taşları, DHCP/ARP/DNS, SHA-256, manifest doğrulama ve A/B boot-control kayıt mantığı bulunur.
 
-Kernel entegrasyonunda ayrıca QEMU'nun Intel 82540EM e1000 emülasyonu için MMIO ağ yolu ve legacy primary IDE LBA28 ATA PIO yolu vardır. Bunlar belirli emüle aygıtlarda doğrulanan geliştirme altyapılarıdır; modern dizüstü donanımının genel olarak desteklendiği anlamına gelmez.
+Kernel tarafında ayrıca QEMU'nun Intel 82540EM e1000 emülasyonu için MMIO ağ yolu ve legacy primary IDE LBA28 ATA PIO yolu vardır. Bunlar belirli emüle aygıtlar üzerinde geliştirilen altyapılardır; genel modern donanım desteği anlamına gelmez.
 
 ## Hızlı başlangıç
 
@@ -103,8 +190,9 @@ Kernel entegrasyonunda ayrıca QEMU'nun Intel 82540EM e1000 emülasyonu için MM
 - Git
 - Rust stable ve rustup
 - x86_64-unknown-uefi Rust hedefi
-- QEMU ve OVMF / EDK II UEFI firmware (QEMU'da çalıştırmak için)
-- Windows'ta önerilen ortam: MSYS2 UCRT64
+- rustfmt ve Clippy bileşenleri
+- QEMU ve OVMF / EDK II UEFI firmware
+- Windows QEMU betiğinin varsayılan yolları için MSYS2 UCRT64 kurulumu
 
 Rust hedefini ve kalite araçlarını yükleyin:
 
@@ -115,10 +203,10 @@ rustup target add x86_64-unknown-uefi
 rustup component add rustfmt clippy
 ~~~
 
-### Depoyu klonlama
+### MVP 0.3.5 dalını klonlama
 
 ~~~powershell
-git clone https://github.com/selimstone/yvano-os.git
+git clone --branch mvp/0.3.5 --single-branch https://github.com/selimstone/yvano-os.git
 Set-Location yvano-os
 ~~~
 
@@ -130,7 +218,7 @@ Depo kökünde:
 .\scripts\build.ps1
 ~~~
 
-Başarılı derlemede UEFI medya yapısı şu dosyaları içerir:
+Başarılı derlemede UEFI medya dizini aşağıdaki yapıyı üretir:
 
 ~~~text
 build/
@@ -141,12 +229,10 @@ build/
             └── YVANO.EFI
 ~~~
 
-- BOOTX64.EFI: YVANO UEFI bootloader.
-- YVANO.EFI: Bootloader'ın yüklediği kernel imajı.
+- **BOOTX64.EFI:** YVANO UEFI bootloader.
+- **YVANO.EFI:** Bootloader tarafından yüklenen kernel imajı.
 
 ### QEMU ile çalıştırma
-
-Derleme tamamlandıktan sonra:
 
 ~~~powershell
 .\scripts\run-qemu.ps1
@@ -158,15 +244,15 @@ Derleme tamamlandıktan sonra:
 .\scripts\run-qemu.ps1 -MemoryMB 1024
 ~~~
 
-Varsayılan yapılandırma 512 MiB RAM, 1 sanal CPU ve 1280×720 ekran hedefi kullanır. Betik yalnızca depo içindeki build\esp klasörünü sanal medya olarak bağlar; Windows ana diski QEMU'ya eklenmez.
+Betik varsayılan olarak 512 MiB RAM, bir sanal CPU ve 1280×720 ekran hedefi kullanır. Depo içindeki **build/esp** dizini sanal medya olarak bağlanır; Windows ana diski QEMU'ya eklenmez. Test amacıyla ayrı, geçici bir 64 MiB IDE diski oluşturulur.
 
-Daha ayrıntılı Windows, QEMU ve sorun giderme adımları için [Windows 11 Kurulum ve Test Rehberi](docs/INSTALL-WINDOWS.md) ile [Derleme Rehberi](BUILD.md) belgelerini izleyin.
+QEMU başlatıcısı firmware değişken dosyasını ilk çalıştırmada oluşturur, sonraki çalıştırmalarda mevcut dosyayı korur. Bu sayede UEFI NVRAM değerleri QEMU oturumları arasında saklanabilir.
+
+Daha ayrıntılı kurulum ve sorun giderme bilgileri için [Windows kurulum rehberine](docs/INSTALL-WINDOWS.md) ve [derleme rehberine](BUILD.md) bakın.
 
 ## Test ve doğrulama
 
-GitHub Actions, kod kalitesi ve UEFI çalıştırılabilirlerinin yanında QEMU/OVMF tabanlı entegrasyon senaryoları çalıştırır.
-
-Yerel Rust kontrolleri:
+Temel yerel kontroller:
 
 ~~~powershell
 cargo fmt --all -- --check
@@ -176,55 +262,36 @@ cargo check --locked --workspace --target x86_64-unknown-uefi
 cargo build --locked --release --workspace --target x86_64-unknown-uefi
 ~~~
 
-CI kapsamındaki başlıca doğrulamalar:
+GitHub Actions CI iş akışı, dal push ve pull request'lerinde aşağıdaki alanları kapsar:
 
-- Platform-core için host üzerinde birim testleri.
-- UEFI bootloader ve kernel derlemesi, Clippy ve format kontrolü.
-- Normal OVMF açılışı, 1024 MiB bellek yapılandırması ve Secure Boot açık izole OVMF zinciri.
-- QEMU QMP ile sanal PS/2 fare/klavye olayları; dock hover ve çıkış, menüler, pencere etkileşimleri, dosya işlemleri ve Terminal senaryoları.
-- 1280×720 ve 1024×768 framebuffer senaryolarında imleç/dock ve masaüstü yeniden çizim regresyon kontrolleri.
-- Windows PowerShell build ve güncelleme aracı doğrulama testleri.
+- Rust format kontrolü, platform-core host testleri, Clippy ve UEFI release derlemesi.
+- QEMU + OVMF altında normal UEFI açılışı ve 1024 MiB bellek yapılandırması.
+- İzole OVMF değişken deposunda Microsoft imzalı shim, MOK kaydı ve MOK imzalı YVANO EFI imajlarıyla Secure Boot açılış senaryosu.
+- QEMU QMP üzerinden emüle PS/2 fare/klavye olaylarıyla dock, Başlat menüsü, arama, pencere kontrolleri, pencere taşıma/boyutlandırma, Dosya Yöneticisi ve Terminal etkileşimleri.
+- 1280×720 ve 1024×768 framebuffer çözünürlüklerinde imleç görünürlüğü, durağan kare karşılaştırmaları ve etkileşim sonrası görüntü kararlılığı kontrolleri.
+- QEMU ekran görüntülerinin CI artifact olarak saklanması.
+- Windows PowerShell build betiğinin CI üzerinde çalıştırılması.
 
-**Önemli:** QEMU testleri emüle aygıt ve framebuffer davranışını doğrular. Gerçek bir dizüstü bilgisayarda USB HID, touchpad, Wi-Fi, NVMe, fiziksel USB önyüklemesi veya donanım kapatma/yeniden başlatma uyumluluğunu kanıtlamaz. Güncel test kapsamı ve komutlar [TESTING.md](docs/TESTING.md) içinde tutulur.
+CI tanımları test senaryolarının kapsamını gösterir; her yeni commit'in başarılı olduğunu tek başına kanıtlamaz. Güncel başarı/başarısızlık durumu için [GitHub Actions](https://github.com/selimstone/yvano-os/actions) sonuçlarına bakın.
 
-## Güncelleme altyapısı
+**Doğrulama sınırı:** QEMU/OVMF testleri emüle firmware, framebuffer ve PS/2 aygıt davranışını kapsar. Gerçek dizüstü bilgisayarda USB HID, touchpad, Wi-Fi, NVMe, fiziksel USB önyüklemesi, monitör davranışı veya donanım güç yönetimini kanıtlamaz. Yeniden başlatma ve NVRAM kalıcılığı gerçek donanım üzerinde ayrıca doğrulanmalıdır.
 
-MVP 0.3.2 geliştirme hattı, UEFI imajlarından sürüm paketi üretme ve mevcut YVANO USB medyasını Windows üzerinden güncelleme altyapısını ekler:
+Ayrıntılı kapsam: [Test Rehberi](docs/TESTING.md), [Grafik Katmanı](docs/GRAPHICS.md), [Etkileşimli Masaüstü](docs/INTERACTIVE-DESKTOP.md) ve [MVP 0.3.5 Durum Raporu](docs/MVP-0.3.5-STATUS.md).
 
-- Cargo workspace sürümünden UEFI medya için YVANO.VERSION işaretçisi üretimi.
-- ZIP paket, sürüm manifestosu ve SHA-256 metadata oluşturma.
-- GitHub Release için paketleme ve artifact attestation workflow'u.
-- Windows host üzerinde çalışan Update-Usb.ps1 ve Restore-Usb.ps1 araçları.
-- Secure Boot medyasında shim/MokManager dosyalarını koruma ve YVANO EFI imajlarını yerel MOK anahtarıyla yeniden imzalama.
+## Bilinen sınırlar
 
-Bu altyapı **masaüstü içinden otomatik güncelleme değildir**. Kernel içinde TLS/HTTPS ve GitHub Release indirme istemcisi, işletim sistemi içinde attestation doğrulaması, Slot B payload staging ve Settings güncelleme arayüzü tamamlanmış değildir. USB güncelleme aracı Windows ana makinesinde çalışır. Ayrıntılar: [Güncelleme Sistemi](docs/UPDATE-SYSTEM.md), [Release Rehberi](docs/UPDATE-RELEASES.md) ve [Güncelleme Güvenliği](docs/UPDATE-SECURITY.md).
+YVANO OS henüz genel amaçlı bir masaüstü işletim sistemi değildir. Başlıca sınırlamalar:
 
-## Sürüm geçmişi
-
-| Sürüm | Önemli gelişim |
-|---|---|
-| **0.1.0** | İlk UEFI bootloader/kernel zinciri, UEFI Boot Services devri ve COM1 tanılaması. |
-| **0.2.0** | GOP framebuffer çizimi, PS/2 polling girdisi ve erken etkileşimli masaüstü/pencere yöneticisi. |
-| **0.3.0** | Inter font atlası, RTC, bildirim paneli, Türkçe Q eşlemesi ve RAMFS Dosya Yöneticisi. |
-| **0.3.1** | Dirty-region/backbuffer çizim iyileştirmeleri, masaüstü hover ve pencere redraw düzenlemeleri, UEFI güç menüsü. |
-| **0.3.2** | Platform-core ağ/depolama algoritmaları, QEMU e1000 ve ATA PIO temeli, A/B boot-control ve Windows host-side USB update araçları. |
-| **0.3.4** | 3.1 koyu masaüstü tasarımı, merkez dock, yenilenmiş Başlat menüsü ve pencere kontrolleri. |
-| **0.3.5** | YVANO'ya özel damage-aware imleç çizimi, UEFI NVRAM'de saklanan dört yerleşik duvar kâğıdı ve UEFI reset çağrısı geri döndüğünde x86 yeniden başlatma fallback'i. |
-
-Bu tablo sürüm dallarındaki gelişimi özetler; her sürümün kapsamı ve sınırlamaları ilgili durum/test belgelerinde ayrıntılıdır.
-
-## Mevcut sınırlar
-
-YVANO OS prototipinin bugün desteklemediği veya tamamlamadığı başlıca alanlar:
-
-- **Kalıcı masaüstü dosya sistemi:** Dosya Yöneticisi ve Terminal'in günlük işlemleri en fazla 32 girişli RAMFS üzerinde çalışır. Veriler yeniden başlatmada kaybolur. Platform-core FAT32 desteği yalnızca sınırlı root 8.3 dosya işlemlerini kapsar; masaüstü File Manager'a bağlanmış kalıcı depolama değildir.
-- **Modern depolama:** AHCI, NVMe ve USB Mass Storage sürücüleri yoktur. ATA PIO yolu yalnızca legacy primary IDE LBA28 kapsamındadır.
-- **USB ve dahili laptop girdisi:** USB HID ve I²C HID sürücüleri yoktur. Masaüstü girdisi PS/2 polling yolunu kullanır.
-- **Ağ:** e1000 yolu QEMU Intel 82540EM emülasyonu için doğrulanmıştır. Fiziksel Wi-Fi/NIC sürücüleri, TLS/HTTPS ve genel amaçlı internet istemcisi yoktur.
-- **Grafik hızlandırma:** Masaüstü GOP framebuffer'a CPU ile çizer. GPU sürücüsü, donanımsal compositor, vsync/page flipping veya genel amaçlı GPU hızlandırması yoktur.
-- **Bellek ve işlem yönetimi:** Tam sanal bellek/page table yöneticisi, genel heap, scheduler ve kullanıcı alanı süreç modeli tamamlanmamıştır.
-- **Ayarlar ve kullanıcı oturumu:** Duvar kâğıdı seçimi dışındaki Settings seçenekleri ve donanım ayarları henüz uygulanmamıştır. Kullanıcı hesabı ve oturum açma/kilitleme altyapısı yoktur.
-- **Fiziksel cihaz doğrulaması:** QEMU/OVMF başarılı testleri gerçek donanım uyumluluğu yerine geçmez.
+- **Kalıcı kullanıcı dosya sistemi yok:** Dosya Yöneticisi ve Terminal en fazla 32 giriş, 32 UTF-8 baytlık adlar ve dosya başına 256 bayt içerik sınırlarına sahip geçici RAMFS kullanır. Veriler yeniden başlatmada kaybolur.
+- **FAT32 masaüstüne bağlı değil:** Platform-core içindeki FAT32 algoritmaları sınırlı root 8.3 işlemleridir; Dosya Yöneticisi için kalıcı disk desteği değildir.
+- **Modern depolama sürücüleri yok:** AHCI, NVMe ve USB Mass Storage sürücüleri henüz bulunmaz. ATA PIO yolu legacy primary IDE LBA28 ile sınırlıdır.
+- **USB ve dahili laptop girdisi yok:** Masaüstü i8042/PS/2 polling kullanır. USB HID ve I²C HID sürücüleri bulunmaz.
+- **Genel ağ desteği yok:** QEMU e1000 yolu emüle Intel 82540EM aygıtı için hazırlanmıştır. Fiziksel Wi-Fi/NIC sürücüleri, TLS/HTTPS ve genel internet istemcisi yoktur.
+- **GPU hızlandırması yok:** Grafik çıktısı GOP framebuffer'a CPU yazımıyla üretilir. GPU sürücüsü, donanımsal compositor, vsync/page flipping veya genel GPU hızlandırması yoktur.
+- **Tam sanal bellek ve süreç modeli yok:** Genel amaçlı page-table yöneticisi, scheduler ve kullanıcı alanı süreç modeli tamamlanmamıştır.
+- **Sınırlı font kapsamı:** Font atlasları ASCII ve Türkçe karakterlerin seçili kümesini kapsar; tam Unicode desteği yoktur.
+- **Ayarlar sınırlı:** Duvar kâğıdı seçimi dışındaki donanım ayarları, kullanıcı hesabı ve oturum kilitleme uygulanmamıştır.
+- **Donanım doğrulaması sınırlı:** QEMU/OVMF testleri fiziksel cihaz uyumluluğu yerine geçmez.
 
 ## Proje yapısı
 
@@ -232,19 +299,40 @@ YVANO OS prototipinin bugün desteklemediği veya tamamlamadığı başlıca ala
 yvano-os/
 ├── bootloader/          # UEFI bootloader
 ├── kernel/              # no_std kernel ve masaüstü
-│   ├── assets/          # Font varlıkları
+│   ├── assets/fonts/    # Inter ve DejaVu Sans Mono varlıkları
 │   └── src/             # Grafik, girdi, pencere ve sistem kodu
 ├── crates/
 │   ├── boot-info/       # Boot bilgisi sözleşmeleri
 │   └── platform-core/   # Donanımdan bağımsız platform algoritmaları
-├── scripts/             # Build, QEMU, update ve test araçları
-├── update/              # Update manifest şeması
+├── scripts/             # Build, QEMU, güncelleme ve test araçları
+├── update/              # Güncelleme manifest şeması
 ├── docs/                # Mimari, test, kurulum ve durum belgeleri
 └── .github/workflows/   # CI, update tooling ve release iş akışları
 ~~~
 
+## Sürüm geçmişi
+
+| Sürüm | Önemli gelişim |
+|---|---|
+| **0.1.0** | İlk UEFI bootloader/kernel zinciri, UEFI Boot Services devri ve COM1 tanılaması |
+| **0.2.0** | GOP framebuffer çizimi, PS/2 polling girdisi ve erken masaüstü/pencere yöneticisi |
+| **0.3.0** | Inter font atlası, RTC, bildirim paneli, Türkçe Q eşlemesi ve RAMFS Dosya Yöneticisi |
+| **0.3.1** | Dirty-region çizim iyileştirmeleri, hover/pencere redraw düzenlemeleri ve UEFI güç menüsü |
+| **0.3.2** | Platform-core ağ/depolama algoritmaları, QEMU e1000 ve ATA PIO temeli, A/B boot-control ve Windows USB update araçları |
+| **0.3.4** | 3.1 koyu masaüstü tasarımı, merkez dock, yenilenmiş Başlat menüsü ve pencere kontrolleri |
+| **0.3.5** | Özgün imleç çizimleri, damage-aware pointer/UI yenilemesi, UEFI NVRAM'de saklanan dört duvar kâğıdı ve x86 cold-reset fallback'i |
+
+Bu tablo geliştirme dallarındaki önemli kilometre taşlarını özetler. MVP 0.3.5, **mvp/0.3.5** dalında geliştirilir; **main** dalına birleştirilmiş veya bağımsız bir GitHub Release olarak yayımlanmış olduğu anlamına gelmez.
+
 ## Katkı ve lisans
 
-Hata bildirimi veya katkı göndermeden önce ilgili sürüm kapsamını ve [test yönergelerini](docs/TESTING.md) inceleyin. Donanım desteği, güvenlik veya veri yazımı içeren değişikliklerde QEMU testinin gerçek donanım doğrulaması olmadığını açıkça belirtin.
+Hata bildirirken mümkünse şu bilgileri ekleyin: kullanılan QEMU/OVMF sürümü veya fiziksel cihaz modeli, framebuffer çözünürlüğü, seri port çıktısı ve hatayı yeniden oluşturma adımları. QEMU'da doğrulanan bir davranışı fiziksel donanımda doğrulanmış gibi raporlamayın.
 
-Proje [MIT Lisansı](LICENSE) ile dağıtılır. Üçüncü taraf font varlıklarının kendi lisans/atıf koşulları ilgili asset klasörlerinde bulunur; imleç çizimleri proje içinde özgün olarak tanımlanmıştır.
+Kod [MIT Lisansı](LICENSE) altında sunulur. Üçüncü taraf font varlıklarının lisans ve atıf koşulları ilgili asset klasöründe bulunur. YVANO imleç şekilleri proje kaynak kodunda tanımlanmıştır.
+
+---
+
+<p align="center">
+  <strong>YVANO OS</strong><br>
+  <sub>Built with Rust · x86-64 · UEFI</sub>
+</p>

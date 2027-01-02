@@ -83,3 +83,9 @@ Sanal USB testi, gerçek bir USB kontrolcüsü veya firmware üzerinde çalışm
 The kernel now links the no_std yvano-platform-core crate. It contains algorithm boundaries for block I/O, GPT/FAT32 metadata, Ethernet/IPv4/UDP/TCP packet parsing, release-version compatibility and update transaction state transitions. CI runs its unit tests on the host and the UEFI kernel runs a startup self-check.
 
 This does not yet provide physical storage or network I/O. A block-device implementation, partition-backed FAT32 file operations, a NIC driver, DHCP/DNS, a TCP state machine and TLS/authenticated HTTP transport are still required before Settings can download or stage an update. The current boot path exits UEFI Boot Services before the desktop, so firmware file/network protocols cannot be called from the desktop loop.
+
+## Network and storage transport progress
+
+The kernel branch now includes an x86 legacy ATA PIO LBA28 driver implementing the shared block-device trait, plus an e1000 polling driver for the QEMU Intel 82540EM model. The network core contains DHCPv4, ARP, DNS A-query parsing and UDP frame construction. The kernel attempts to obtain a DHCP lease, resolve the MAC address of its DNS server and resolve api.github.com.
+
+The update client is not yet able to download a release: TCP connection management, TLS certificate validation, GitHub API/asset HTTP, and artifact-attestation verification in the OS remain to be implemented. Likewise, ATA PIO is not an AHCI/NVMe driver; writable FAT32 staging is still outstanding. These limitations must remain visible in Settings and the release documentation.

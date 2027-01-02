@@ -108,3 +108,18 @@ M9 supplies hardware-independent algorithms only. It does not make storage or ne
 - [ ] Bootloader/Settings update transaction connected to real network and persistent storage
 
 The implemented SHA-256 proves byte equality against a trusted expected digest; it does not authenticate the publisher by itself. GitHub artifact attestation verification remains a separate required step in the release client.
+
+## M11 — QEMU network and ATA device bring-up (MVP 0.3.2)
+
+- [x] Primary IDE PIO LBA28 driver implementing the shared BlockDevice contract
+- [x] Read-only sector-0 probe; startup never writes to an attached disk
+- [x] e1000 polling RX/TX path on QEMU 82540EM
+- [x] DHCPv4 Discover / Offer / Request / ACK packet path
+- [x] ARP neighbour request/reply validation
+- [x] DNS A query and compressed-answer parser for api.github.com
+- [ ] QEMU CI passes the end-to-end ATA + e1000 + DHCP + ARP + DNS assertions
+- [ ] Physical SATA/AHCI/NVMe, xHCI/USB mass storage, and Wi-Fi drivers
+- [ ] TCP connection state machine, TLS verification and GitHub HTTPS transport
+- [ ] Writable FAT32 directory/file operations and inactive-slot staging
+
+M11 is an early x86-compatible QEMU bring-up path. It does not yet guarantee support for the user's laptop NIC or NVMe controller, and DNS resolution alone is not an authenticated HTTPS connection.

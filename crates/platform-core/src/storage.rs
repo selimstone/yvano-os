@@ -302,7 +302,6 @@ pub fn parse_gpt_entries(bytes: &[u8], header: GptHeader) -> Result<GptTable, St
     Ok(table)
 }
 
-
 /// A validated primary MBR partition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MbrPartition {
@@ -330,10 +329,7 @@ pub struct MbrTable {
 /// Parse a legacy MBR and reject invalid or out-of-range primary partitions.
 /// Extended partitions are reported as unsupported rather than partially parsed.
 pub fn parse_mbr(sector: &[u8], device_blocks: u64) -> Result<MbrTable, StorageError> {
-    if sector.len() < DEFAULT_SECTOR_SIZE
-        || sector[510..512] != [0x55, 0xaa]
-        || device_blocks < 2
-    {
+    if sector.len() < DEFAULT_SECTOR_SIZE || sector[510..512] != [0x55, 0xaa] || device_blocks < 2 {
         return Err(StorageError::InvalidMbr);
     }
 
@@ -491,7 +487,6 @@ pub fn parse_fat32_bpb(sector: &[u8]) -> Result<Fat32Geometry, StorageError> {
     })
 }
 
-
 /// Interpreted FAT32 cluster-chain entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fat32ClusterLink {
@@ -640,14 +635,20 @@ mod tests {
         assert_eq!(parsed.len, 1);
         assert_eq!(parsed.entries[0].unwrap().first_lba, 2048);
 
-        assert_eq!(parse_mbr(&sector, 3000), Err(StorageError::InvalidMbrPartition));
+        assert_eq!(
+            parse_mbr(&sector, 3000),
+            Err(StorageError::InvalidMbrPartition)
+        );
     }
 
     #[test]
     fn decodes_fat32_cluster_markers() {
         assert_eq!(decode_fat32_cluster(0), Fat32ClusterLink::Free);
         assert_eq!(decode_fat32_cluster(0x0fff_fff7), Fat32ClusterLink::Bad);
-        assert_eq!(decode_fat32_cluster(0x0fff_ffff), Fat32ClusterLink::EndOfChain);
+        assert_eq!(
+            decode_fat32_cluster(0x0fff_ffff),
+            Fat32ClusterLink::EndOfChain
+        );
         assert_eq!(decode_fat32_cluster(17), Fat32ClusterLink::Next(17));
     }
 

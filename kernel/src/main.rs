@@ -80,21 +80,19 @@ fn main() -> Status {
     // startup never writes to an attached system disk.
     let mut ata_sector_zero = [0u8; 512];
     let ata_storage_ready = match unsafe { ata::AtaPio::probe(ata::AtaDrive::Master) } {
-        Ok(mut device) => match yvano_platform_core::storage::read_exact(
-            &mut device,
-            0,
-            1,
-            &mut ata_sector_zero,
-        ) {
-            Ok(()) => {
-                serial_write(b"ATA primary master sector read: PASS\r\n");
-                true
+        Ok(mut device) => {
+            match yvano_platform_core::storage::read_exact(&mut device, 0, 1, &mut ata_sector_zero)
+            {
+                Ok(()) => {
+                    serial_write(b"ATA primary master sector read: PASS\r\n");
+                    true
+                }
+                Err(_) => {
+                    serial_write(b"ATA primary master read: FAILED\r\n");
+                    false
+                }
             }
-            Err(_) => {
-                serial_write(b"ATA primary master read: FAILED\r\n");
-                false
-            }
-        },
+        }
         Err(_) => {
             serial_write(b"ATA primary master: NOT AVAILABLE\r\n");
             false
@@ -328,13 +326,11 @@ fn main() -> Status {
                             dns_server_mac = Some(reply.sender_mac);
                             serial_write(b"DNS server ARP resolution: PASS\r\n");
                             let mut dns_payload = [0u8; 512];
-                            if let Ok(dns_len) =
-                                yvano_platform_core::dns::build_a_query(
-                                    DNS_TRANSACTION_ID,
-                                    "api.github.com",
-                                    &mut dns_payload,
-                                )
-                            {
+                            if let Ok(dns_len) = yvano_platform_core::dns::build_a_query(
+                                DNS_TRANSACTION_ID,
+                                "api.github.com",
+                                &mut dns_payload,
+                            ) {
                                 match yvano_platform_core::network::build_udp_ipv4_frame(
                                     interface.mac_address(),
                                     reply.sender_mac,
@@ -345,9 +341,13 @@ fn main() -> Status {
                                     &dns_payload[..dns_len],
                                     &mut transmit_buffer,
                                 ) {
-                                    Ok(frame_len) if interface.send(&transmit_buffer[..frame_len]) => {
+                                    Ok(frame_len)
+                                        if interface.send(&transmit_buffer[..frame_len]) =>
+                                    {
                                         dns_query_sent = true;
-                                        serial_write(b"DNS api.github.com query transmitted: PASS\r\n");
+                                        serial_write(
+                                            b"DNS api.github.com query transmitted: PASS\r\n",
+                                        );
                                     }
                                     _ => serial_write(b"DNS query transmit failed.\r\n"),
                                 }

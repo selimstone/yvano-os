@@ -51,6 +51,11 @@ fn main() -> Status {
     let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
+    serial_write(if yvano_platform_core::self_check() {
+        b"Platform core parsers and update policy: PASS\\r\\n"
+    } else {
+        b"Platform core self-check: FAIL\\r\\n"
+    });
     serial_write(if inter_ready {
         b"Inter font atlas: READY\r\n"
     } else {

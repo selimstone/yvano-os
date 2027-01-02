@@ -659,7 +659,6 @@ mod tests {
         assert_eq!(decode_fat32_cluster(17), Fat32ClusterLink::Next(17));
     }
 
-
     #[test]
     fn validates_gpt_header_and_partition_array_crc() {
         let mut entries = [0u8; 128];
@@ -719,10 +718,7 @@ mod tests {
             fat32_cluster_lba(2048, geometry, 1),
             Err(StorageError::InvalidFat32Cluster)
         );
-        assert_eq!(
-            fat32_entry_location(2048, geometry, 2),
-            Ok((2080, 8))
-        );
+        assert_eq!(fat32_entry_location(2048, geometry, 2), Ok((2080, 8)));
     }
 
     #[test]

@@ -35,6 +35,11 @@ fn main() -> Status {
     let inter_ready = font::initialize();
 
     let mut framebuffer = capture_framebuffer();
+    let software_backbuffer_ready = if let Some(fb) = framebuffer.as_mut() {
+        fb.enable_backbuffer()
+    } else {
+        false
+    };
     uefi::println!("");
     uefi::println!("YVANO OS");
     uefi::println!("Kernel successfully started.");
@@ -51,6 +56,11 @@ fn main() -> Status {
     let mut frame_allocator = memory::PhysicalFrameAllocator::from_memory_map(&memory_map);
 
     serial_initialize();
+    serial_write(if software_backbuffer_ready {
+        b"Software framebuffer backbuffer: READY\\r\\n"
+    } else {
+        b"Software framebuffer backbuffer: UNAVAILABLE; direct GOP rendering\\r\\n"
+    });
     serial_write(if inter_ready {
         b"Inter font atlas: READY\r\n"
     } else {
@@ -129,6 +139,7 @@ fn main() -> Status {
         serial_write_u64(height as u64);
         serial_write(b"\r\n");
         desktop.draw(fb);
+        fb.present_dirty();
         serial_write(b"Interactive framebuffer desktop initialized.\r\n");
 
         let mut clock_poll_counter = 0u32;
@@ -282,6 +293,7 @@ fn main() -> Status {
             if before != after {
                 let interaction_changed = before.interaction_changed(after);
                 let used_window_move_fast_path = desktop.redraw_changes(fb, before, after);
+                fb.present_dirty();
                 if window_drag_moved
                     && used_window_move_fast_path
                     && !window_move_fast_path_reported

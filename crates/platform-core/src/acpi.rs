@@ -192,7 +192,10 @@ impl RootTable {
 
     /// Return a root-table address by index.
     pub fn address(&self, index: usize) -> Option<u64> {
-        self.addresses.get(index).copied().filter(|address| *address != 0)
+        self.addresses
+            .get(index)
+            .copied()
+            .filter(|address| *address != 0)
     }
 }
 
@@ -465,8 +468,7 @@ pub fn parse_madt(bytes: &[u8]) -> Result<MadtInfo, AcpiError> {
                 if entry_length < 10 {
                     return Err(AcpiError::InvalidMadtEntry);
                 }
-                info.interrupt_override_count =
-                    info.interrupt_override_count.saturating_add(1);
+                info.interrupt_override_count = info.interrupt_override_count.saturating_add(1);
             }
             9 => {
                 if entry_length < 16 {
@@ -484,9 +486,7 @@ pub fn parse_madt(bytes: &[u8]) -> Result<MadtInfo, AcpiError> {
 
 /// Compute an ACPI checksum over a byte sequence.
 pub fn checksum(bytes: &[u8]) -> u8 {
-    bytes
-        .iter()
-        .fold(0u8, |sum, byte| sum.wrapping_add(*byte))
+    bytes.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte))
 }
 
 fn validate_ecam_region(region: EcamRegion) -> Result<(), AcpiError> {
@@ -578,8 +578,7 @@ mod tests {
         for (index, region) in regions.iter().enumerate() {
             let offset = MCFG_HEADER_SIZE + index * 16;
             bytes[offset..offset + 8].copy_from_slice(&region.base_address.to_le_bytes());
-            bytes[offset + 8..offset + 10]
-                .copy_from_slice(&region.segment_group.to_le_bytes());
+            bytes[offset + 8..offset + 10].copy_from_slice(&region.segment_group.to_le_bytes());
             bytes[offset + 10] = region.start_bus;
             bytes[offset + 11] = region.end_bus;
         }
@@ -628,7 +627,10 @@ mod tests {
         };
         let mcfg = parse_mcfg(&make_mcfg(&[region])).unwrap();
         assert_eq!(mcfg.len(), 1);
-        assert_eq!(mcfg.region(0).unwrap().config_address(0, 0, 0, 0), Some(0xe000_0000));
+        assert_eq!(
+            mcfg.region(0).unwrap().config_address(0, 0, 0, 0),
+            Some(0xe000_0000)
+        );
         assert_eq!(
             region.config_address(1, 2, 3, 0x10),
             Some(0xe000_0000 + (1 << 20) + (2 << 15) + (3 << 12) + 0x10)

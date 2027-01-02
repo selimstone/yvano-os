@@ -9,14 +9,15 @@
 - Başlat simgesi geometrik Y işaretiyle yenilendi.
 - Başlat menüsüne Kapat ve Yeniden Başlat kontrolleri eklendi; terminalde poweroff/shutdown/kapat ve reboot/restart komutları UEFI Runtime ResetSystem çağrısına bağlandı. Firmware çağrısı geri dönerse hata bildirimi gösterilir.
 - UEFI SBAT ve arayüz sürüm bilgileri MVP 0.3.1 olarak güncellendi.
-- QEMU giriş testine görev çubuğu hover geçişleri, hızlı terminal yazımı, birleşik pencere redraw işareti ve sanal güç kapatma senaryosu eklendi.
+- QEMU giriş testine görev çubuğu hover geçişleri, hızlı terminal yazımı, birleşik pencere redraw işareti, Başlat menüsünden warm reboot ve sanal güç kapatma senaryoları eklendi.
 
 ## Son doğrulama durumu
 
-- CI run [#53226257406](https://github.com/selimstone/yvano-os/actions/runs/53226257406), commit `04739a3ba2c393f4870df6256d4fc953e99a9af8` üzerinde tamamen başarılıdır: `cargo fmt`, Clippy, UEFI derlemesi, lockfile kontrolü, Secure Boot açık izole OVMF açılışı, normal OVMF açılışı, 1024 MB OVMF açılışı, QEMU masaüstü etkileşimi ve Windows PowerShell build/Authenticode kontrolleri PASS.
-- QEMU masaüstü etkileşim testi başarıyla tamamlandı: pencere taşıma/yeniden çizim, görev çubuğu hover geçişleri, hızlı terminal yazımı, dosya yöneticisi/çoklu pencere akışı ve Başlat menüsünden UEFI kapatma PASS. Sanal kapatma testi yalnızca düğmeye basma olayını gönderir; guest kapandığında QMP bağlantısının kapanması beklenir.
+- CI PR run [#53227956230](https://github.com/selimstone/yvano-os/actions/runs/53227956230), commit `89811cabc4d9aa1062b7c62414b401ab76ac072e` üzerinde tamamen başarılıdır. `cargo fmt`, Clippy, UEFI derlemesi, lockfile kontrolü, Secure Boot açık izole OVMF açılışı, normal OVMF açılışı, 1024 MB OVMF açılışı, QEMU masaüstü etkileşimi, Windows PowerShell build ve Authenticode kontrolleri PASS.
+- Aynı CI koşusunda QEMU masaüstü etkileşim testi 1280×720 çözünürlükte geçti. Pencere taşıma ve yeniden çizim, hover geçişleri, hızlı terminal yazımı, dosya yöneticisi işlemleri ve uygulama geçişleri doğrulandı.
+- QEMU logları `QEMU UEFI Runtime Reboot from Start menu: PASS` ve `QEMU UEFI Runtime Shutdown from Start menu: PASS` işaretlerini verdi. Reboot testi QMP RESET olayını ve masaüstünün yeniden başlatma sonrası ikinci kez hazırlanmasını bekler.
+- Ekran görüntüleri CI artifact olarak saklandı: [QEMU desktop screenshots](https://github.com/selimstone/yvano-os/actions/runs/53227956230/artifacts).
 - QEMU testleri 1280×720 sanal GOP ekranında işlevsel etkileşimi doğrular; gerçek donanımın GPU/tarama davranışını kanıtlamaz. Piksel başına frame-time/flicker ölçümü henüz yoktur.
-
 ## Henüz tamamlanmayan kapsam
 
 - GOP framebuffer doğrudan CPU ile çizilir. Donanımsal compositor, çift tamponlama, vsync ve GPU hızlandırması yoktur; siyah ekran/flicker sorununun tüm fiziksel donanımlarda çözüldüğü iddia edilmez.
@@ -25,7 +26,7 @@
 - Saat kaynağı CMOS RTC'dir. Ağ zamanı/NTP, saat dilimi ve RTC düzeltme/ayarlama sistemi yoktur; fiziksel RTC'nin iki dakika geri kalması bu sürümde otomatik düzeltilmez.
 - RAMFS geçicidir; yeniden başlatmada dosyalar silinir. Kalıcı blok aygıtı/FAT sürücüsü henüz yoktur.
 - USB HID/I2C HID ve fiziksel dizüstü touchpad/klavye doğrulaması yapılmamıştır; mevcut giriş yolu PS/2 polling'dir.
-- Yeniden başlatma komutu koda eklenmiştir; ancak ayrı bir uçtan uca QEMU reboot döngüsü testi henüz yapılmamıştır. Menüden kapatma QEMU'da doğrulanmıştır.
+- Yeniden başlatma ve kapatma yolları QEMU/OVMF üzerinde uçtan uca doğrulanmıştır; bu test gerçek donanım ACPI/firmware davranışını garanti etmez.
 
 ## Güvenlik sınırı
 

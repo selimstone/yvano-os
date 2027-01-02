@@ -16,6 +16,7 @@ $DriveLetter = $DriveLetter.ToUpperInvariant()
 $DriveRoot = "$($DriveLetter):\"
 $EfiBootDirectory = Join-Path $DriveRoot "EFI\BOOT"
 $BackupRoot = Join-Path $DriveRoot "YVANO-UPDATE-BACKUPS"
+$stageDirectory = $null
 
 function Get-Sha256 {
     param([Parameter(Mandatory = $true)][string]$Path)
@@ -137,7 +138,9 @@ try {
             schema_version = 1
             product = "YVANO OS"
             repository = $Repository
-            purpose = "pre-restore-safety-copy"
+            from_version = [string]$manifest.to_version
+            to_version = [string]$manifest.to_version
+            secure_boot = [bool]$secureBoot
             created_at_utc = (Get-Date).ToUniversalTime().ToString("o")
             files = @($safetyEntries)
         }
@@ -199,9 +202,9 @@ try {
         throw "Geri yükleme başarısız; işlem öncesi USB durumu geri yüklendi. Hata: $($_.Exception.Message)"
     }
     finally {
-        if (Test-Path -LiteralPath $stageDirectory) { Remove-Item -LiteralPath $stageDirectory -Recurse -Force -ErrorAction SilentlyContinue }
+        if ($stageDirectory -and (Test-Path -LiteralPath $stageDirectory)) { Remove-Item -LiteralPath $stageDirectory -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
 finally {
-    if (Test-Path -LiteralPath $stageDirectory) { Remove-Item -LiteralPath $stageDirectory -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($stageDirectory -and (Test-Path -LiteralPath $stageDirectory)) { Remove-Item -LiteralPath $stageDirectory -Recurse -Force -ErrorAction SilentlyContinue }
 }

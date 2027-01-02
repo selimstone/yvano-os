@@ -788,7 +788,12 @@ def main() -> int:
 
         def run_terminal_command(text: str) -> None:
             for character in text:
-                key = {" ": "spc", ".": "dot"}.get(character, character)
+                key = {
+                    " ": "spc",
+                    ".": "dot",
+                    "/": "slash",
+                    "-": "minus",
+                }.get(character, character)
                 press_key(qmp, key)
             press_key(qmp, "ret")
 

@@ -79,3 +79,18 @@ Bir kilometre taşı ancak çıkış kriteri test edilip belgelendiğinde tamaml
 - [ ] Boot-success doğrulamalı A/B veya atomik rollback
 
 M8'in tamamlanan maddeleri Windows host üzerinden paketleme ve USB medyası güncelleme kapsamındadır. Sanal USB CI testi gerçek disk donanımını, firmware uyumluluğunu veya fiziksel Secure Boot açılışını doğrulamaz. CI testinde GitHub Release/attestation çağrıları taklit edilir; gerçek Release attestation doğrulaması ancak imzalı bir Release yayımlandığında ayrıca sınanabilir. Kernel içi otomatik güncelleme veya fiziksel USB doğrulaması tamamlandı anlamına gelmez.
+
+## M9 — Hardware-independent platform core (MVP 0.3.2)
+
+- [x] Shared no_std platform-core crate linked by the kernel
+- [x] Bounds-checked block-device I/O contract
+- [x] GPT header/entry CRC and partition-boundary parser
+- [x] FAT32 BPB geometry validation
+- [x] Ethernet II, IPv4, UDP and TCP bounded packet decoders
+- [x] Strict version policy and update transaction/boot-health state machine
+- [ ] Host unit tests pass in GitHub Actions on the branch
+- [ ] Physical block-device drivers and persistent FAT32 read/write
+- [ ] NIC drivers, DHCP/DNS, TCP connection management and TLS
+- [ ] Release client, authenticated download and kernel Settings integration
+
+M9 supplies hardware-independent algorithms only. It does not make storage or networking available on a physical machine until matching drivers and service integration are implemented.
